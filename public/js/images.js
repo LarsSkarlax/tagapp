@@ -4,6 +4,7 @@
 // sind weder im Excel-Export noch in der JSON-Sicherung enthalten.
 
 import { LocalImages } from './storage/local-store.js';
+import { esc, hue, initials } from './ui.js';
 
 const FULL_MAX = 1600;  // längste Seite in Pixeln für die große Ansicht
 const THUMB_MAX = 320;  // für Vorschaubilder in Listen
@@ -107,9 +108,16 @@ export async function hydrateImages(root, images) {
   }));
 }
 
-/** HTML für ein kleines Vorschaubild (erstes Foto eines Geräts). */
+/**
+ * HTML für ein kleines Vorschaubild (erstes Foto eines Geräts).
+ * Ohne Foto: farbiges Feld mit Initialen (Farbe je Kategorie), damit Listen
+ * ruhig aussehen. In kleinen Listen (size = 'small') dann lieber gar nichts.
+ */
 export function thumbHtml(item, size = '') {
   const first = item.images?.[0];
-  if (!first) return '';
+  if (!first) {
+    if (size === 'small') return '';
+    return `<span class="thumb ph ${size}" style="--h:${hue(item.category || item.name)}" aria-hidden="true">${esc(initials(item.name))}</span>`;
+  }
   return `<span class="thumb ${size}"><img data-image="${first.id}" data-variant="thumb" alt="" loading="lazy"></span>`;
 }

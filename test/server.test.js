@@ -197,7 +197,7 @@ test('API: Verbrauchsmaterial, Sets und Wissen', async () => {
 test('Liefert die Web-App aus', async () => {
   const res = await fetch(`${base}/`);
   assert.equal(res.status, 200);
-  assert.match(await res.text(), /Technik-Inventar/);
+  assert.match(await res.text(), /<title>Technik AG<\/title>/);
   const shared = await fetch(`${base}/shared/inventory.js`);
   assert.equal(shared.status, 200);
 });

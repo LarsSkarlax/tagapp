@@ -146,6 +146,23 @@ export function historyHtml(entries, { withEntity = true } = {}) {
 export const loginHint = (what = 'Zum Bearbeiten') =>
   `<p class="login-hint">${esc(what)} bitte <button class="link" data-action="login">anmelden</button>.</p>`;
 
+/** Symbol aus dem Satz in index.html, z. B. icon('calendar'). */
+export const icon = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+
+/** Initialen für Platzhalter: „Lars Skarlax“ → „LS“, „Gaffa“ → „G“. */
+export function initials(name = '') {
+  const words = String(name).replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean);
+  if (!words.length) return '?';
+  return (words.length > 1 ? words[0][0] + words[1][0] : words[0][0]).toUpperCase();
+}
+
+/** Gleichbleibender Farbton (0–359) für einen Text, z. B. je Kategorie. */
+export function hue(text = '') {
+  let h = 0;
+  for (const c of String(text).toLowerCase()) h = (h * 31 + c.codePointAt(0)) % 360;
+  return h;
+}
+
 /** „1 Gerät“, „3 Geräte“ */
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export const countText = (c) => `${plural(c.entries, 'Gerät', 'Geräte')}, ${plural(c.pieces, 'Teil', 'Teile')}`;

@@ -16,10 +16,10 @@ export function applyTheme() {
   const t = getTheme();
   if (t === 'auto') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', isDark() ? '#000000' : '#1f2937');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', isDark() ? '#000000' : '#14162e');
   const btn = document.getElementById('theme-button');
   if (btn) {
-    btn.textContent = isDark() ? '☀︎' : '☾';
+    btn.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-${isDark() ? 'sun' : 'moon'}"/></svg>`;
     btn.title = isDark() ? 'Hell anzeigen' : 'Dunkel anzeigen';
     btn.setAttribute('aria-label', btn.title);
   }

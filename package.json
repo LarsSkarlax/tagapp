@@ -1,7 +1,7 @@
 {
   "name": "technik-inventar",
   "version": "0.1.0",
-  "description": "Inventar-App der Veranstaltungstechnik-AG am AEG Sankt Augustin",
+  "description": "Technik AG – App der Veranstaltungstechnik-AG am AEG Sankt Augustin (Inventar, Veranstaltungen, Wissen)",
   "type": "module",
   "private": true,
   "main": "src/server.js",

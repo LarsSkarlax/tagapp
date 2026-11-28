@@ -523,8 +523,9 @@ registerActions({
   },
   'stock-book': (el) => openStockDialog(el.dataset.id),
   'add-to-set': (el) => openAddToSetDialog(el.dataset.id),
-  'show-restock': () => {
-    state.kind = 'nachkaufen';
+  // Inventar gefiltert öffnen, z. B. von der Startseite: data-kind="nachkaufen" / "set" / …
+  'show-restock': (el) => {
+    state.kind = el.dataset.kind ?? 'nachkaufen';
     state.search = '';
     state.category = '';
     state.locationId = '';

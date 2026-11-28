@@ -51,7 +51,7 @@ function consumptionText(event) {
   return used.length ? used.map((c) => `${amountText(c.used, c)} ${c.name}`).join(', ') : '';
 }
 
-function returnCheckBadge(event) {
+export function returnCheckBadge(event) {
   const s = summarizeReturnCheck(event);
   if (!s.total) return '<span class="pill">Keine Geräte</span>';
   if (event.returnCheck.completedAt) {
@@ -67,19 +67,59 @@ function returnCheckBadge(event) {
 
 // ---------- Liste ----------
 
-export async function viewEvents() {
-  const events = await svc().listEvents();
-  const t = today();
-  const upcoming = events.filter((e) => (e.date || '9999') >= t).reverse();
-  const past = events.filter((e) => (e.date || '9999') < t);
-  const card = (e) => `
-    <li><a class="card check" href="#/veranstaltungen/${esc(e.id)}">
+const DAY = 86400000;
+const asDate = (iso) => new Date(`${iso}T12:00:00`);
+
+/** Tage von heute bis zum Datum (0 = heute, negativ = vorbei). */
+export const daysUntil = (iso, t = today()) => Math.round((asDate(iso) - asDate(t)) / DAY);
+
+/** „Heute“, „Morgen“, „in 5 Tagen“, „in 3 Wochen“, „vor 2 Tagen“ … */
+export function relativeDay(iso, t = today()) {
+  const d = daysUntil(iso, t);
+  if (d === 0) return 'Heute';
+  if (d === 1) return 'Morgen';
+  if (d === -1) return 'Gestern';
+  const n = Math.abs(d);
+  const span = n < 14 ? `${n} Tagen` : n < 60 ? `${Math.round(n / 7)} Wochen` : `${Math.round(n / 30)} Monaten`;
+  return d > 0 ? `in ${span}` : `vor ${span}`;
+}
+
+/** Kalenderblatt: Wochentag, Tag, Monat. */
+export function dateBadge(iso, t = today()) {
+  if (!iso) return '<span class="date-badge none" aria-hidden="true">?</span>';
+  const d = asDate(iso);
+  const part = (o) => d.toLocaleDateString('de-DE', o).replace('.', '');
+  return `<span class="date-badge ${iso === t ? 'today' : iso < t ? 'past' : ''}" aria-hidden="true">
+    <span class="db-wd">${part({ weekday: 'short' })}</span><span class="db-day">${d.getDate()}</span><span class="db-mon">${part({ month: 'short' })}</span>
+  </span>`;
+}
+
+/** Eine Zeile für eine Veranstaltung (Liste und Startseite). */
+export function eventRow(e, t = today()) {
+  // Das Datum steht schon auf dem Kalenderblatt; hier nur „in 6 Tagen“ o. Ä.
+  const when = e.date ? relativeDay(e.date, t) : 'ohne Datum';
+  return `
+    <li><a class="card item event-row" href="#/veranstaltungen/${esc(e.id)}">
+      ${dateBadge(e.date, t)}
       <div class="item-main">
         <strong>${esc(e.title)}</strong>
-        <span class="muted">${esc([e.date ? fmtDate(e.date) : 'ohne Datum', e.location].filter(Boolean).join(' · '))}</span>
+        <span class="muted small">${esc([when, e.location].filter(Boolean).join(' · '))}</span>
       </div>
       <div class="item-side">${returnCheckBadge(e)}</div>
     </a></li>`;
+}
+
+/** Anstehend (nächste zuerst, ohne Datum am Ende) und vergangen (letzte zuerst). */
+export function splitEvents(events, t = today()) {
+  const upcoming = events.filter((e) => (e.date || '9999') >= t).reverse();
+  const past = events.filter((e) => (e.date || '9999') < t);
+  return { upcoming, past };
+}
+
+export async function viewEvents() {
+  const events = await svc().listEvents();
+  const t = today();
+  const { upcoming, past } = splitEvents(events, t);
   return `
     <div class="toolbar">
       <h1>Veranstaltungen</h1>
@@ -87,8 +127,8 @@ export async function viewEvents() {
     </div>
     ${ctx.canEdit() ? '' : loginHint('Um Veranstaltungen anzulegen oder Geräte abzuhaken,')}
     ${!events.length ? '<p class="empty">Noch keine Veranstaltungen. Leg eine an, plane die Geräte ein und hake sie danach bei der Rückkontrolle ab.</p>' : ''}
-    ${upcoming.length ? `<h3>Anstehend</h3><ul class="list">${upcoming.map(card).join('')}</ul>` : ''}
-    ${past.length ? `<h3>Vergangen</h3><ul class="list">${past.map(card).join('')}</ul>` : ''}`;
+    ${upcoming.length ? `<h3>Anstehend</h3><ul class="list">${upcoming.map((e) => eventRow(e, t)).join('')}</ul>` : ''}
+    ${past.length ? `<h3>Vergangen</h3><ul class="list">${past.map((e) => eventRow(e, t)).join('')}</ul>` : ''}`;
 }
 
 // ---------- Einzelne Veranstaltung ----------
