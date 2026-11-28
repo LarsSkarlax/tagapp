@@ -8,7 +8,7 @@
 import { emptyData, migrate } from '../../shared/inventory.js';
 
 const DB_NAME = 'technik-inventar';
-const DB_VERSION = 2; // 2: eigener Speicher für Fotos
+const DB_VERSION = 3; // 2: eigener Speicher für Fotos, 3: für Datei-Anhänge
 const KEY = 'main';
 
 let dbPromise;
@@ -17,7 +17,7 @@ export function openDb() {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      for (const name of ['data', 'meta', 'images']) {
+      for (const name of ['data', 'meta', 'images', 'attachments']) {
         if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
       }
     };
@@ -106,4 +106,11 @@ export class LocalImages {
   put(id, { full, thumb }) { return idbSet('images', id, { full, thumb }); }
   async get(id, variant = 'full') { return (await idbGet('images', id))?.[variant] ?? null; }
   delete(id) { return idbDelete('images', id); }
+}
+
+/** Datei-Anhänge der Anleitungen im Browser: pro Anhang ein Blob. Nicht Teil von Sicherung/Export. */
+export class LocalAttachments {
+  put(id, blob) { return idbSet('attachments', id, blob); }
+  get(id) { return idbGet('attachments', id).then((b) => b ?? null); }
+  delete(id) { return idbDelete('attachments', id); }
 }

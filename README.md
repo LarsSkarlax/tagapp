@@ -25,16 +25,20 @@ App der Veranstaltungstechnik-AG am AEG Sankt Augustin: Inventar, Lager, Veranst
   - *Verlauf*
   Weitere Bausteine (Packliste, Team, Ablaufplan …) werden in `public/js/views/events.js` als neuer Eintrag in `SECTIONS` ergänzt.
 - **Wissen:** Anleitungen und Tipps der AG („Mischpult einschalten“, „Funkstrecken koppeln“), sortiert nach Bereich (z. B. Licht, Ton, Stage). Einfache Formatierung: `# Überschrift`, `- Liste`, `1. Schritt`, `> Hinweis`, `**fett**`, Links. Anleitungen lassen sich mit Geräten und Sets verknüpfen und erscheinen dann auch auf deren Seite.
+  - **Dateien anhängen:** PDF-Handbücher, Fotos, Text, Audio/Video oder beliebige andere Dateien (z. B. Szenen-Dateien vom Pult), bis zu 20 pro Anleitung mit je 25 MB. Hochladen mit „+ Datei“, schon beim Schreiben im Dialog oder am Computer per Ziehen auf die Seite. PDFs, Bilder, Text, Audio und Video lassen sich mit „Ansehen“ direkt in der App öffnen (auf Android-Handys ohne eingebauten PDF-Betrachter öffnet „Öffnen“ die Datei), alles andere wird heruntergeladen. Die Dateinamen werden bei der Suche mit durchsucht.
+  - **Mitgeliefert:** Die erste Anleitung „So funktioniert die App“ erklärt alle Funktionen. Sie ist bei jedem neuen Datenbestand dabei und wird bei bestehenden einmalig ergänzt. Sie lässt sich bearbeiten oder löschen (und im Wissen wieder hinzufügen). Der Text steht in `public/shared/guide.js`; wer ihn dort ändert und `GUIDE_REVISION` erhöht, aktualisiert ihn überall, wo niemand ihn selbst bearbeitet hat.
 - **Einstellungen (⚙︎):** Darstellung, Speicherort, Datei, Sicherung · **Benutzer** mit **Team-Labels** (z. B. Licht, Ton, Stage – mit Übersicht „wer macht was“) · **Verlauf** aller Änderungen.
 - **Dark Mode:** Mond-/Sonnen-Knopf oben oder unter Einstellungen (Automatisch/Dunkel/Hell). Das dunkle Design ist extra gedimmt für die Arbeit hinter der Bühne.
 - **Bedienung je Gerät:** Am Computer stehen die Bereiche oben in der Kopfzeile, auf dem Handy als Leiste unten (mit dem Daumen erreichbar). Dialoge kommen auf dem Handy von unten. Geräte ohne Foto bekommen in Listen ein farbiges Kürzel (Farbe je Kategorie).
 
-## Fotos
+## Fotos und Datei-Anhänge
 
-Fotos werden **nur intern** gespeichert und sind weder im Excel-Export noch in der JSON-Sicherung enthalten:
+Fotos und die Dateien im Wissen werden **nur intern** gespeichert und sind weder im Excel-Export noch in der JSON-Sicherung enthalten (dort steht nur, welche Dateien es gibt):
 - ohne Server im Browser (IndexedDB, getrennt von den übrigen Daten),
-- mit Server als Dateien im Ordner `data/bilder/` (änderbar mit `IMAGE_DIR`).
-Wer die Fotos sichern will, kopiert diesen Ordner.
+- mit Server als Dateien in den Ordnern `data/bilder/` (änderbar mit `IMAGE_DIR`) und `data/anhaenge/` (änderbar mit `ATTACHMENT_DIR`).
+Wer sie sichern will, kopiert diese Ordner.
+
+Der Server liefert Anhänge mit festem Dateityp aus (`nosniff`); HTML, SVG und unbekannte Typen gibt es nur zum Herunterladen, damit aus einer hochgeladenen Datei kein Skript im Namen der App laufen kann.
 
 ## Anmeldung und Rechte
 
@@ -72,7 +76,7 @@ $env:HOST="0.0.0.0"; npm start  # Windows PowerShell
 
 Dann auf dem iPad/Handy `http://<IP-des-Rechners>:3000` öffnen. Für den Dauerbetrieb im Schulnetz gehört der Server hinter HTTPS (z. B. Reverse-Proxy), sonst gehen Passwörter unverschlüsselt durchs WLAN.
 
-Weitere Einstellungen über Umgebungsvariablen: `PORT` (Standard 3000), `DATA_FILE` (Standard `data/inventar.json`).
+Weitere Einstellungen über Umgebungsvariablen: `PORT` (Standard 3000), `DATA_FILE` (Standard `data/inventar.json`), `IMAGE_DIR` (Fotos) und `ATTACHMENT_DIR` (Datei-Anhänge, Standard `data/anhaenge` neben der Datendatei).
 
 **Ohne Server:** Der Ordner `public/` ist eine reine statische Web-App und kann z. B. über GitHub Pages veröffentlicht werden. Dann speichert jedes Gerät für sich. (Installierbar als App und offline-fähig ist sie nur über `https://` oder `localhost`.)
 
@@ -89,6 +93,7 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
   index.html, style.css
   sw.js, manifest.webmanifest   PWA: installierbar + offline
   shared/inventory.js           Fachlogik + Rechte + Verlauf – läuft im Browser UND auf dem Server
+  shared/guide.js               mitgelieferte Anleitung „So funktioniert die App“
   shared/auth.js                Passwort-Hashing und Tokens (Web Crypto)
   shared/xlsx.js                kleiner Excel-Schreiber ohne fremde Bibliothek
   shared/excel-export.js        Inventar -> Excel
@@ -97,6 +102,7 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
   js/ui.js                      gemeinsame Bausteine der Oberfläche
   js/theme.js                   Hell/Dunkel
   js/images.js                  Fotos verkleinern, speichern, anzeigen
+  js/attachments.js             Datei-Anhänge im Wissen (lokal/Server)
   js/markdown.js                kleiner, sicherer Markdown-Leser für Anleitungen
   js/views/                     ein Modul pro Bereich: home (Start), search, inventory, storage, events, knowledge, settings
   js/storage/local-store.js     Speicher im Browser (IndexedDB)
@@ -106,6 +112,7 @@ src/
   server.js, app.js             optionaler Server mit REST-API
   storage/JsonFileStore.js      Speicher als JSON-Datei auf dem Server
   storage/ImageStore.js         Fotos als Dateien auf dem Server
+  storage/AttachmentStore.js    Datei-Anhänge als Dateien auf dem Server
 test/                           automatische Tests (node:test)
 docs/IDEEN.md                   Ideen für später
 ```
@@ -139,6 +146,10 @@ Anmeldung über den Header `Authorization: Bearer <token>`. Lesen geht ohne Anme
 | POST | `/api/events/:id/sets/:setId/check` | ganzes Set als vorhanden abhaken |
 | POST | `/api/events/:id/return-check/complete`, `/reopen` | Rückkontrolle abschließen (`bookConsumption`: Verbrauch abbuchen) / wieder öffnen |
 | GET/POST | `/api/articles`, GET/PUT/DELETE `/api/articles/:id` | Anleitungen (Wissen) |
+| POST | `/api/articles/restore-guide` | mitgelieferte Anleitung zur App wieder anlegen |
+| POST | `/api/articles/:id/attachments` | Datei anhängen (Inhalt roh als Body, Name im Header `X-File-Name`, max. 25 MB) |
+| DELETE | `/api/articles/:id/attachments/:attId` | Datei löschen |
+| GET | `/api/attachments/:attId[/:name][?download]` | Datei ansehen bzw. herunterladen |
 | POST | `/api/items/:id/images` | Foto hochladen (`full`/`thumb` als JPEG-Daten-URL) |
 | DELETE | `/api/items/:id/images/:imageId` | Foto löschen |
 | GET | `/api/images/:imageId[?v=thumb]` | Foto anzeigen |

@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   InventoryService, ConflictError, ValidationError, NotFoundError, AuthError, ForbiddenError,
-  migrate, summarizeReturnCheck, locationIndex, placeIndex, stockStatus, needsRestock, amountText, eventConsumption,
+  migrate, emptyData, attachmentInfo, sanitizeFileName, MAX_ATTACHMENT_BYTES, summarizeReturnCheck, locationIndex, placeIndex, stockStatus, needsRestock, amountText, eventConsumption,
 } from '../public/shared/inventory.js';
 import { MemoryStore } from './memory-store.js';
+import { GUIDE_ID, GUIDE_REVISION } from '../public/shared/guide.js';
 
 const ADMIN = { id: 'u-admin', username: 'admin', displayName: 'Ada Admin', role: 'admin', active: true };
 const setup = (actor = ADMIN, store = new MemoryStore()) => new InventoryService(store, { actor: () => actor });
@@ -134,11 +135,11 @@ test('Alte Daten (Version 1 mit „Kontrollen“) werden übernommen', () => {
     }],
   };
   const data = migrate(v1);
-  assert.equal(data.schemaVersion, 4);
+  assert.equal(data.schemaVersion, 5);
   assert.equal(data.items[0].locationId, null);
   assert.equal(data.items[0].kind, 'geraet', 'Alte Einträge sind normale Geräte');
   assert.equal(data.items[0].setId, null);
-  assert.deepEqual(data.articles, []);
+  assert.deepEqual(data.articles.map((a) => a.id), [GUIDE_ID], 'Nur die mitgelieferte Anleitung');
   assert.deepEqual(data.users, []);
   assert.equal(data.checks, undefined);
   assert.equal(data.revision, 5);
@@ -468,7 +469,7 @@ test('Wissen: Anleitungen mit Geräten verknüpfen', async () => {
   const article = await s.createArticle({ title: 'X32 einschalten', topic: 'Ton', body: '1. Strom an\n2. Warten', itemIds: [pult.id, 'gibtsnicht'] });
   assert.deepEqual(article.itemIds, [pult.id], 'Unbekannte Geräte werden ignoriert');
   await s.createArticle({ title: 'Allgemeines', body: '' });
-  assert.deepEqual((await s.listArticles()).map((a) => a.title), ['X32 einschalten', 'Allgemeines'], 'Mit Bereich zuerst');
+  assert.deepEqual((await s.listArticles()).map((a) => a.title), ['So funktioniert die App', 'X32 einschalten', 'Allgemeines'], 'Mit Bereich zuerst');
 
   const updated = await s.updateArticle(article.id, { body: 'Neu', itemIds: [] }, 1);
   assert.equal(updated.version, 2);
@@ -482,9 +483,84 @@ test('Wissen: Anleitungen mit Geräten verknüpfen', async () => {
 
   await assert.rejects(s.createArticle({ title: '' }), ValidationError);
   await assert.rejects(setup(null).createArticle({ title: 'X' }), AuthError);
-  assert.equal((await setup(null, s.store).listArticles()).length, 2, 'Lesen darf jeder');
+  assert.equal((await setup(null, s.store).listArticles()).length, 3, 'Lesen darf jeder');
   await s.deleteArticle(article.id);
   await assert.rejects(s.getArticle(article.id), NotFoundError);
+});
+
+test('Wissen: mitgelieferte Anleitung zur App', async () => {
+  const s = setup();
+  const guide = await s.getArticle(GUIDE_ID);
+  assert.equal(guide.title, 'So funktioniert die App');
+  assert.ok(guide.builtin);
+  for (const word of ['Inventar', 'Lager', 'Veranstaltungen', 'Rückkontrolle', 'Wissen', 'Verbrauchsmaterial', 'Set', 'Excel', 'PDF', 'Benutzer', 'Team-Labels', 'Verlauf', 'Sicherung', 'Server']) {
+    assert.ok(guide.body.includes(word), `Anleitung erklärt „${word}“`);
+  }
+
+  // Umstieg von v4: Anleitung kommt einmal dazu, vorhandene bleiben.
+  const v4 = migrate({ schemaVersion: 4, articles: [{ id: 'a1', title: 'Pult', topic: '', body: '', itemIds: [] }] });
+  assert.deepEqual(v4.articles.map((a) => a.id), [GUIDE_ID, 'a1']);
+  assert.deepEqual(v4.articles[1].attachments, []);
+  assert.equal(migrate(v4).articles.length, 2, 'Nicht doppelt');
+
+  // Wer sie löscht, bekommt sie nicht ungefragt zurück – kann sie aber wiederherstellen.
+  await s.deleteArticle(GUIDE_ID, 1);
+  assert.ok(!migrate(await s.store.read()).articles.some((a) => a.id === GUIDE_ID));
+  await assert.rejects(setup(null, s.store).restoreGuide(), AuthError);
+  assert.equal((await s.restoreGuide()).id, GUIDE_ID);
+  assert.equal((await s.restoreGuide()).id, GUIDE_ID, 'Zweimal schadet nicht');
+  assert.equal((await s.listArticles()).filter((a) => a.id === GUIDE_ID).length, 1);
+
+  // Neue App-Version bringt neuen Text – aber nur, wenn niemand ihn geändert hat.
+  const oldGuide = (extra) => ({ ...emptyData(), articles: [{ ...emptyData().articles[0], body: 'alter Text', builtinRevision: GUIDE_REVISION - 1, ...extra }] });
+  assert.notEqual(migrate(oldGuide()).articles[0].body, 'alter Text');
+  assert.equal(migrate(oldGuide({ version: 2 })).articles[0].body, 'alter Text', 'Eigene Änderungen bleiben');
+});
+
+test('Wissen: Datei-Anhänge', async () => {
+  const s = setup();
+  const article = await s.createArticle({ title: 'X32 Handbuch' });
+  assert.deepEqual(article.attachments, []);
+  const id = globalThis.crypto.randomUUID();
+  const withFile = await s.addArticleAttachment(article.id, { id, name: 'C:\\Downloads\\X32 Handbuch.pdf', size: 1234 });
+  assert.equal(withFile.version, 2);
+  assert.deepEqual(
+    { ...withFile.attachments[0], createdAt: undefined },
+    { id, name: 'X32 Handbuch.pdf', type: 'pdf', size: 1234, createdAt: undefined, createdBy: { id: ADMIN.id, name: ADMIN.displayName } },
+  );
+  const [h] = await s.listHistory({ entityId: article.id });
+  assert.equal(h.text, 'Datei angehängt: X32 Handbuch.pdf');
+  assert.equal((await s.findAttachment(id)).name, 'X32 Handbuch.pdf');
+  assert.equal(await s.findAttachment(globalThis.crypto.randomUUID()), null);
+
+  await assert.rejects(setup(null, s.store).addArticleAttachment(article.id, { id: globalThis.crypto.randomUUID(), name: 'a.pdf', size: 1 }), AuthError);
+  await assert.rejects(s.addArticleAttachment(article.id, { id: '../x', name: 'a.pdf', size: 1 }), ValidationError);
+  await assert.rejects(s.addArticleAttachment(article.id, { id: globalThis.crypto.randomUUID(), name: 'a.pdf', size: 0 }), ValidationError);
+  await assert.rejects(s.addArticleAttachment(article.id, { id: globalThis.crypto.randomUUID(), name: 'a.pdf', size: MAX_ATTACHMENT_BYTES + 1 }), ValidationError);
+  await assert.rejects(s.addArticleAttachment(article.id, { id: globalThis.crypto.randomUUID(), name: '  ', size: 1 }), ValidationError);
+  for (let n = 1; n < 20; n += 1) await s.addArticleAttachment(article.id, { id: globalThis.crypto.randomUUID(), name: `f${n}.txt`, size: 1 });
+  await assert.rejects(s.addArticleAttachment(article.id, { id: globalThis.crypto.randomUUID(), name: 'zu viel.txt', size: 1 }), ValidationError);
+
+  const fewer = await s.removeArticleAttachment(article.id, id);
+  assert.equal(fewer.attachments.length, 19);
+  await assert.rejects(s.removeArticleAttachment(article.id, id), NotFoundError);
+  const res = await s.deleteArticle(article.id);
+  assert.equal(res.attachments.length, 19, 'Aufrufer bekommt die Liste zum Aufräumen');
+});
+
+test('Dateitypen und Dateinamen', () => {
+  assert.deepEqual(attachmentInfo('Handbuch.PDF'), { ext: 'pdf', mime: 'application/pdf', kind: 'pdf', viewable: true });
+  assert.equal(attachmentInfo('foto.jpeg').kind, 'image');
+  assert.equal(attachmentInfo('notiz.txt').mime, 'text/plain; charset=utf-8');
+  for (const name of ['seite.html', 'bild.svg', 'szene.scn', 'ohne-endung']) {
+    assert.deepEqual([attachmentInfo(name).mime, attachmentInfo(name).viewable], ['application/octet-stream', false], name);
+  }
+  assert.equal(sanitizeFileName('../../etc/passwd'), 'passwd');
+  assert.equal(sanitizeFileName('a"b<c>.pdf'), 'abc.pdf');
+  const long = sanitizeFileName(`${'x'.repeat(200)}.pdf`);
+  assert.equal(long.length, 120);
+  assert.ok(long.endsWith('.pdf'));
+  assert.throws(() => sanitizeFileName('..'), ValidationError);
 });
 
 test('Team-Labels für Benutzer', async () => {

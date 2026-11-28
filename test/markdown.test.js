@@ -30,4 +30,6 @@ test('Markdown: kein HTML, nur sichere Links', () => {
   );
   assert.equal(renderInline('a * b * c und 2*3'), 'a * b * c und 2*3', 'Einzelne Sternchen bleiben stehen');
   assert.equal(renderInline('nicht `zu'), 'nicht `zu');
+  assert.equal(renderInline('Siehe [Lager](#/lager).'), 'Siehe <a href="#/lager">Lager</a>.', 'Links in die App');
+  assert.equal(renderInline('[x](#/a"b)'), 'x (#/a&quot;b)');
 });

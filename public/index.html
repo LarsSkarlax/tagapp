@@ -165,6 +165,8 @@
       </div>
       <label>Text<textarea name="body" rows="14" maxlength="50000" placeholder="# Überschrift&#10;- Punkt&#10;1. Schritt&#10;**fett**, Links wie https://…"></textarea></label>
       <p class="muted small">Formatieren: <code># Überschrift</code>, <code>- Liste</code>, <code>1. Schritt</code>, <code>**fett**</code>, <code>`Code`</code>, Links werden automatisch erkannt.</p>
+      <label id="article-files-row">Dateien anhängen <span class="muted small">(z. B. PDF-Handbuch, Fotos, Szenen-Datei · je bis 25 MB)</span>
+        <input type="file" name="files" id="article-files" multiple></label>
       <details class="more">
         <summary>Verknüpfte Geräte <span id="article-item-count" class="muted"></span></summary>
         <input type="search" id="article-item-filter" data-input="article-item-filter" placeholder="Filtern …" aria-label="Geräte filtern">
@@ -203,6 +205,18 @@
     </div>
   </dialog>
   <input type="file" id="photo-input" accept="image/*" multiple hidden>
+
+  <dialog id="attachment-dialog" class="photo-viewer file-viewer">
+    <div class="file-frame"></div>
+    <div class="photo-bar">
+      <span id="attachment-caption" class="small"></span>
+      <span class="spacer"></span>
+      <a id="attachment-open" class="btn small" target="_blank" rel="noopener">In neuem Tab öffnen</a>
+      <a id="attachment-download" class="btn small">Herunterladen</a>
+      <button type="button" class="btn small" data-close>Schließen</button>
+    </div>
+  </dialog>
+  <input type="file" id="attachment-input" multiple hidden>
 
   <dialog id="location-dialog">
     <form id="location-form">

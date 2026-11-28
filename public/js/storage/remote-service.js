@@ -26,14 +26,16 @@ export class RemoteService {
     } catch { return false; }
   }
 
-  async #call(method, path, body) {
+  async #call(method, path, body, { file, fileName } = {}) {
     const res = await fetch(`${this.baseUrl}/api${path}`, {
       method,
       headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        // Dateien gehen als rohe Bytes raus, alles andere als JSON.
+        ...(file ? { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(fileName) }
+          : body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: file ?? (body !== undefined ? JSON.stringify(body) : undefined),
       cache: 'no-store',
     });
     const rev = res.headers.get('X-Revision');
@@ -116,6 +118,14 @@ export class RemoteService {
   createArticle(input) { return this.#call('POST', '/articles', input); }
   updateArticle(id, input, version) { return this.#call('PUT', `/articles/${id}`, { ...input, version }); }
   deleteArticle(id, version) { return this.#call('DELETE', `/articles/${id}?version=${encodeURIComponent(version ?? '')}`); }
+  restoreGuide() { return this.#call('POST', '/articles/restore-guide', {}); }
+
+  // Datei-Anhänge: die Datei selbst wird hochgeladen, der Server speichert sie.
+  uploadArticleAttachment(articleId, file) { return this.#call('POST', `/articles/${articleId}/attachments`, undefined, { file, fileName: file.name }); }
+  removeArticleAttachment(articleId, attachmentId) { return this.#call('DELETE', `/articles/${articleId}/attachments/${attachmentId}`); }
+  attachmentUrl(att, { download = false } = {}) {
+    return `${this.baseUrl}/api/attachments/${att.id}/${encodeURIComponent(att.name)}${download ? '?download' : ''}`;
+  }
 
   // Fotos: werden als JPEG (Daten-URL) hochgeladen und vom Server als Dateien gespeichert.
   async uploadItemImage(itemId, { full, thumb, width, height }) {

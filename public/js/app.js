@@ -12,6 +12,7 @@
 import { createBackend } from './backend.js';
 import { applyTheme, toggleTheme } from './theme.js';
 import { hydrateImages } from './images.js';
+import { hydrateAttachments } from './views/knowledge.js';
 import { $, $$, actions, changes, esc, toast, registerActions, initials } from './ui.js';
 import { initSearch } from './views/search.js';
 import { initHome, viewHome } from './views/home.js';
@@ -51,6 +52,7 @@ async function render() {
   try {
     main.innerHTML = await PAGES[page](id ? decodeURIComponent(id) : undefined, section);
     hydrateImages(main, backend.images);
+    hydrateAttachments(main, backend.attachments);
   } catch (err) {
     main.innerHTML = `<p class="empty">${esc(err.message)}</p><p><a href="#/${page}">Zurück</a></p>`;
   }

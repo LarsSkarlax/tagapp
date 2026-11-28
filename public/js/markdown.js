@@ -1,15 +1,18 @@
 // Sehr kleiner, sicherer Markdown-Leser für die Anleitungen im Bereich „Wissen“.
 //
 // Unterstützt: # Überschriften, - Listen, 1. nummerierte Schritte, > Hinweise,
-// ``` Code-Blöcke, `Code`, **fett**, *kursiv*, [Text](https://…) und Links,
+// ``` Code-Blöcke, `Code`, **fett**, *kursiv*, [Text](https://…), Links in die
+// App selbst wie [Inventar](#/inventar) und Links,
 // die einfach so im Text stehen. Alles andere wird als normaler Text gezeigt.
 // Es wird zuerst alles maskiert, deshalb kann im Text kein HTML/Skript landen.
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const SAFE_URL = /^(https?:\/\/|mailto:)/i;
+const APP_URL = /^#\/[\w\-/]*$/; // Seite innerhalb der App, z. B. #/lager
 
 function link(url, label) {
+  if (APP_URL.test(url)) return `<a href="${esc(url)}">${esc(label ?? url)}</a>`;
   // Satzzeichen am Ende gehören meistens nicht zum Link („siehe https://x.de.“).
   const trail = /[.,;:!?)]+$/.exec(url)?.[0] ?? '';
   const clean = trail ? url.slice(0, -trail.length) : url;
@@ -27,7 +30,7 @@ export function renderInline(text) {
     const slots = [];
     const keep = (html) => `\u0000${slots.push(html) - 1}\u0000`;
     let s = raw
-      .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (_, label, url) => keep(SAFE_URL.test(url) ? link(url, label) : esc(`${label} (${url})`)))
+      .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (_, label, url) => keep(SAFE_URL.test(url) || APP_URL.test(url) ? link(url, label) : esc(`${label} (${url})`)))
       .replace(/\b(?:https?:\/\/|mailto:)[^\s<>"]+/gi, (url) => keep(link(url)));
     s = esc(s)
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
