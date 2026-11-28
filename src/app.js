@@ -76,6 +76,8 @@ export function createApp(store, { imageDir = 'data/bilder' } = {}) {
     for (const img of res.images) await images.delete(img.id);
     return res;
   }));
+  app.post('/api/items/:id/stock', route((s, req) => s.adjustStock(req.params.id, req.body)));
+  app.post('/api/items/:id/contents', route((s, req) => s.addToSet(req.params.id, req.body?.itemIds)));
 
   // Fotos (nur intern gespeichert – nicht in Sicherung oder Excel)
   app.post('/api/items/:id/images', route(async (s, req) => {
@@ -116,8 +118,16 @@ export function createApp(store, { imageDir = 'data/bilder' } = {}) {
   app.delete('/api/events/:id', route((s, req) => s.deleteEvent(req.params.id)));
   app.put('/api/events/:id/items', route((s, req) => s.setEventItems(req.params.id, req.body?.itemIds, ver(req))));
   app.patch('/api/events/:id/items/:itemId', route((s, req) => s.updateEventItem(req.params.id, req.params.itemId, req.body)));
+  app.post('/api/events/:id/sets/:setId/check', route((s, req) => s.checkEventSet(req.params.id, req.params.setId)));
   app.post('/api/events/:id/return-check/complete', route((s, req) => s.completeReturnCheck(req.params.id, req.body)));
   app.post('/api/events/:id/return-check/reopen', route((s, req) => s.reopenReturnCheck(req.params.id)));
+
+  // Wissen
+  app.get('/api/articles', route((s) => s.listArticles()));
+  app.get('/api/articles/:id', route((s, req) => s.getArticle(req.params.id)));
+  app.post('/api/articles', route((s, req) => s.createArticle(req.body), 201));
+  app.put('/api/articles/:id', route((s, req) => s.updateArticle(req.params.id, req.body, ver(req))));
+  app.delete('/api/articles/:id', route((s, req) => s.deleteArticle(req.params.id, ver(req))));
 
   // Sicherung & Excel
   app.get('/api/export', route((s) => s.exportData()));

@@ -97,6 +97,8 @@ export class RemoteService {
   createItem(input) { return this.#call('POST', '/items', input); }
   updateItem(id, input, version) { return this.#call('PUT', `/items/${id}`, { ...input, version }); }
   deleteItem(id, version) { return this.#call('DELETE', `/items/${id}?version=${encodeURIComponent(version ?? '')}`); }
+  adjustStock(id, input) { return this.#call('POST', `/items/${id}/stock`, input); }
+  addToSet(setId, itemIds) { return this.#call('POST', `/items/${setId}/contents`, { itemIds }); }
 
   listEvents() { return this.#call('GET', '/events'); }
   getEvent(id) { return this.#call('GET', `/events/${id}`); }
@@ -105,8 +107,15 @@ export class RemoteService {
   deleteEvent(id) { return this.#call('DELETE', `/events/${id}`); }
   setEventItems(id, itemIds, version) { return this.#call('PUT', `/events/${id}/items`, { itemIds, version }); }
   updateEventItem(eventId, itemId, patch) { return this.#call('PATCH', `/events/${eventId}/items/${itemId}`, patch); }
+  checkEventSet(eventId, setId) { return this.#call('POST', `/events/${eventId}/sets/${setId}/check`, {}); }
   completeReturnCheck(eventId, options) { return this.#call('POST', `/events/${eventId}/return-check/complete`, options); }
   reopenReturnCheck(eventId) { return this.#call('POST', `/events/${eventId}/return-check/reopen`, {}); }
+
+  listArticles() { return this.#call('GET', '/articles'); }
+  getArticle(id) { return this.#call('GET', `/articles/${id}`); }
+  createArticle(input) { return this.#call('POST', '/articles', input); }
+  updateArticle(id, input, version) { return this.#call('PUT', `/articles/${id}`, { ...input, version }); }
+  deleteArticle(id, version) { return this.#call('DELETE', `/articles/${id}?version=${encodeURIComponent(version ?? '')}`); }
 
   // Fotos: werden als JPEG (Daten-URL) hochgeladen und vom Server als Dateien gespeichert.
   async uploadItemImage(itemId, { full, thumb, width, height }) {

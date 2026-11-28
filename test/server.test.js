@@ -156,6 +156,44 @@ test('Datei-Speicher übersteht Neustart', async () => {
   assert.ok(data.history.length > 5);
 });
 
+test('API: Verbrauchsmaterial, Sets und Wissen', async () => {
+  const gaffa = (await api('POST', '/api/items', { name: 'Gaffa', kind: 'verbrauch', quantity: 4, unit: 'Rollen', minStock: 1 })).body;
+  const booked = await api('POST', `/api/items/${gaffa.id}/stock`, { change: -1, note: 'Probe' });
+  assert.equal(booked.status, 200);
+  assert.equal(booked.body.quantity, 3);
+  assert.equal((await api('POST', `/api/items/${gaffa.id}/stock`, { change: -9 })).status, 400);
+  assert.equal((await api('POST', `/api/items/${gaffa.id}/stock`, { change: 1 }, null)).status, 401);
+
+  const kiste = (await api('POST', '/api/items', { name: 'Funk-Case', kind: 'set' })).body;
+  const sender = (await api('POST', '/api/items', { name: 'Handsender', quantity: 2 })).body;
+  const moved = await api('POST', `/api/items/${kiste.id}/contents`, { itemIds: [sender.id] });
+  assert.equal(moved.body.moved, 1);
+  assert.equal((await api('GET', `/api/items/${sender.id}`)).body.setId, kiste.id);
+
+  const ev = (await api('POST', '/api/events', { title: 'Musical', itemIds: [kiste.id, sender.id, gaffa.id] })).body;
+  const checked = await api('POST', `/api/events/${ev.id}/sets/${kiste.id}/check`, {});
+  assert.equal(checked.status, 200);
+  assert.deepEqual(checked.body.items.map((e) => e.status), ['vorhanden', 'vorhanden', 'offen']);
+  await api('PATCH', `/api/events/${ev.id}/items/${gaffa.id}`, { returned: 0 });
+  await api('POST', `/api/events/${ev.id}/return-check/complete`, {});
+  assert.equal((await api('GET', `/api/items/${gaffa.id}`)).body.quantity, 2, 'Verbrauch abgebucht');
+
+  const art = await api('POST', '/api/articles', { title: 'Funk aufbauen', topic: 'Ton', body: '- Antennen', itemIds: [kiste.id] });
+  assert.equal(art.status, 201);
+  assert.equal((await api('GET', '/api/articles', undefined, null)).body.length, 1, 'Lesen ohne Anmeldung');
+  assert.equal((await api('PUT', `/api/articles/${art.body.id}`, { title: 'Funk', version: 1 })).body.version, 2);
+  assert.equal((await api('PUT', `/api/articles/${art.body.id}`, { title: 'X', version: 1 })).status, 409);
+  assert.equal((await api('POST', '/api/articles', { title: 'X' }, null)).status, 401);
+
+  const me = (await api('GET', '/api/auth/status')).body.user;
+  const labelled = await api('PUT', `/api/users/${me.id}`, { teams: ['Ton', 'Licht'], version: me.version });
+  assert.deepEqual(labelled.body.teams, ['Ton', 'Licht']);
+
+  const backup = (await api('GET', '/api/export')).body;
+  assert.equal(backup.articles.length, 1, 'Wissen ist in der Sicherung');
+  assert.equal(backup.schemaVersion, 4);
+});
+
 test('Liefert die Web-App aus', async () => {
   const res = await fetch(`${base}/`);
   assert.equal(res.status, 200);

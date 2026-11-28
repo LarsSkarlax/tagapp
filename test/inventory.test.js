@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   InventoryService, ConflictError, ValidationError, NotFoundError, AuthError, ForbiddenError,
-  migrate, summarizeReturnCheck, locationIndex,
+  migrate, summarizeReturnCheck, locationIndex, placeIndex, stockStatus, needsRestock, amountText, eventConsumption,
 } from '../public/shared/inventory.js';
 import { MemoryStore } from './memory-store.js';
 
@@ -134,8 +134,11 @@ test('Alte Daten (Version 1 mit „Kontrollen“) werden übernommen', () => {
     }],
   };
   const data = migrate(v1);
-  assert.equal(data.schemaVersion, 3);
+  assert.equal(data.schemaVersion, 4);
   assert.equal(data.items[0].locationId, null);
+  assert.equal(data.items[0].kind, 'geraet', 'Alte Einträge sind normale Geräte');
+  assert.equal(data.items[0].setId, null);
+  assert.deepEqual(data.articles, []);
   assert.deepEqual(data.users, []);
   assert.equal(data.checks, undefined);
   assert.equal(data.revision, 5);
@@ -144,6 +147,7 @@ test('Alte Daten (Version 1 mit „Kontrollen“) werden übernommen', () => {
   assert.equal(event.date, '2027-06-20');
   assert.equal(event.returnCheck.completedAt, '2027-06-21T10:00:00.000Z');
   assert.deepEqual([event.items[0].quantity, event.items[0].returned, event.items[0].status], [4, 3, 'fehlt']);
+  assert.equal(event.items[0].kind, 'geraet');
 });
 
 test('Export und Import', async () => {
@@ -309,4 +313,194 @@ test('Notizen: langer, beliebiger Text', async () => {
   const item = await s.createItem({ name: 'Mischpult', notes });
   assert.equal(item.notes, notes.trim());
   await assert.rejects(s.createItem({ name: 'X', notes: 'x'.repeat(10001) }), ValidationError);
+});
+
+// ---------- Verbrauchsmaterial ----------
+
+test('Verbrauchsmaterial: Bestand, Einheit, Mindestbestand und Warnung', async () => {
+  const s = setup();
+  const gaffa = await s.createItem({ name: 'Gaffa schwarz', kind: 'verbrauch', quantity: 5, unit: 'Rollen', minStock: 2 });
+  assert.equal(gaffa.kind, 'verbrauch');
+  assert.equal(amountText(gaffa.quantity, gaffa), '5 Rollen');
+  assert.equal(stockStatus(gaffa), 'ok');
+
+  let item = await s.adjustStock(gaffa.id, { change: -3, note: 'Theater' });
+  assert.equal(item.quantity, 2);
+  assert.equal(stockStatus(item), 'niedrig', 'Beim Mindestbestand: nachkaufen');
+  assert.ok(needsRestock(item));
+  await assert.rejects(s.adjustStock(gaffa.id, { change: -3 }), /nur noch 2 Rollen/);
+  await assert.rejects(s.adjustStock(gaffa.id, { change: 0 }), ValidationError);
+  item = await s.adjustStock(gaffa.id, { change: -2 });
+  assert.equal(stockStatus(item), 'leer');
+  item = await s.adjustStock(gaffa.id, { change: 10 });
+  assert.equal(item.quantity, 10);
+  item = await s.adjustStock(gaffa.id, { counted: 7 });
+  assert.equal(item.quantity, 7);
+  assert.ok(!needsRestock(item));
+
+  const texts = (await s.listHistory({ entityId: gaffa.id })).map((h) => h.text);
+  assert.equal(texts[0], 'Gezählt −3: Bestand 10 → 7 Rollen');
+  assert.equal(texts[1], 'Aufgefüllt +10: Bestand 0 → 10 Rollen');
+  assert.ok(texts.includes('Entnommen −3: Bestand 5 → 2 Rollen · Theater'));
+
+  // Ohne Mindestbestand gibt es erst bei 0 eine Warnung.
+  const kabelbinder = await s.createItem({ name: 'Kabelbinder', kind: 'verbrauch', quantity: 1, minStock: '' });
+  assert.equal(kabelbinder.minStock, null);
+  assert.equal(stockStatus(kabelbinder), 'ok');
+  assert.equal(amountText(1, kabelbinder), '1 Stück');
+
+  // Normale Geräte haben keinen Bestand zum Buchen.
+  const mic = await s.createItem({ name: 'SM58', quantity: 4, unit: 'egal', minStock: 3 });
+  assert.equal(mic.unit, '');
+  assert.equal(mic.minStock, null);
+  assert.equal(stockStatus(mic), null);
+  await assert.rejects(s.adjustStock(mic.id, { change: -1 }), ValidationError);
+  await assert.rejects(s.createItem({ name: 'X', kind: 'irgendwas' }), ValidationError);
+  await assert.rejects(setup(null).adjustStock(gaffa.id, { change: 1 }), AuthError);
+});
+
+test('Verbrauchsmaterial bei Veranstaltungen: Verbrauch wird beim Abschließen abgebucht', async () => {
+  const s = setup();
+  const batt = await s.createItem({ name: 'Batterien AA', kind: 'verbrauch', quantity: 20, unit: 'Stück', minStock: 8 });
+  const mic = await s.createItem({ name: 'SM58', quantity: 2 });
+  const event = await s.createEvent({ title: 'Konzert', itemIds: [batt.id, mic.id] });
+  assert.equal(event.items[0].quantity, 1, 'Verbrauchsmaterial: nicht gleich den ganzen Bestand einplanen');
+  await s.updateEventItem(event.id, batt.id, { quantity: 8 });
+
+  let e = await s.updateEventItem(event.id, batt.id, { returned: 3 });
+  const entry = e.items.find((x) => x.itemId === batt.id);
+  assert.equal(entry.status, 'vorhanden', 'Verbraucht ist nicht „fehlt“');
+  assert.deepEqual(eventConsumption(e).map((c) => [c.name, c.used]), [['Batterien AA', 5]]);
+  await assert.rejects(s.updateEventItem(event.id, batt.id, { returned: 9 }), ValidationError);
+  await s.updateEventItem(event.id, mic.id, { status: 'vorhanden' });
+
+  await s.completeReturnCheck(event.id);
+  assert.equal((await s.getItem(batt.id)).quantity, 15);
+  assert.equal((await s.getItem(mic.id)).quantity, 2, 'Geräte werden nicht abgebucht');
+  const [h] = await s.listHistory({ entityId: batt.id });
+  assert.equal(h.text, 'Verbraucht bei „Konzert“: −5 · Bestand 20 → 15 Stück');
+
+  // Wieder öffnen, doch eine Batterie mehr zurück -> nur die Differenz wird korrigiert.
+  await s.reopenReturnCheck(event.id);
+  await s.updateEventItem(event.id, batt.id, { returned: 4 });
+  await s.completeReturnCheck(event.id);
+  assert.equal((await s.getItem(batt.id)).quantity, 16);
+  await s.reopenReturnCheck(event.id);
+  await s.completeReturnCheck(event.id);
+  assert.equal((await s.getItem(batt.id)).quantity, 16, 'Nochmal abschließen bucht nichts doppelt');
+
+  // Ohne Abbuchen
+  const e2 = await s.createEvent({ title: 'Probe', itemIds: [batt.id] });
+  await s.updateEventItem(e2.id, batt.id, { returned: 0 });
+  await s.completeReturnCheck(e2.id, { bookConsumption: false });
+  assert.equal((await s.getItem(batt.id)).quantity, 16);
+});
+
+// ---------- Sets ----------
+
+test('Sets: Inhalt, Lagerort des Sets, keine Sets im Set', async () => {
+  const s = setup();
+  const raum = await s.createLocation({ name: 'Technikraum' });
+  const regal = await s.createLocation({ name: 'Regal 2', parentId: raum.id });
+  const kiste = await s.createItem({ name: 'Funk-Case 1', kind: 'set', quantity: 5, locationId: regal.id, inventoryNumber: 'C-01' });
+  assert.equal(kiste.quantity, 1, 'Ein Set ist ein Stück');
+  const sender = await s.createItem({ name: 'Handsender', quantity: 4, setId: kiste.id, locationId: raum.id });
+  assert.equal(sender.locationId, null, 'Teile eines Sets haben keinen eigenen Lagerort');
+  const empf = await s.createItem({ name: 'Empfänger', quantity: 4, locationId: raum.id });
+  const batt = await s.createItem({ name: 'Batterien AA', kind: 'verbrauch', quantity: 8, setId: kiste.id });
+
+  const res = await s.addToSet(kiste.id, [empf.id]);
+  assert.equal(res.moved, 1);
+  const [items, locations] = [await s.listItems(), await s.listLocations()];
+  const place = placeIndex(items, locations);
+  const moved = place.get(empf.id);
+  assert.equal(moved.setId, kiste.id);
+  assert.equal(place.path(moved), 'Technikraum › Regal 2 › Funk-Case 1');
+  assert.equal(place.locationIdOf(moved), regal.id);
+  assert.deepEqual(place.contents(kiste.id).map((i) => i.name), ['Batterien AA', 'Empfänger', 'Handsender']);
+  assert.ok((await s.listHistory({ entityId: empf.id })).some((h) => h.text === 'In Set „Funk-Case 1“ gelegt (vorher: Technikraum)'));
+
+  const zweites = await s.createItem({ name: 'Licht-Case', kind: 'set' });
+  await assert.rejects(s.addToSet(kiste.id, [zweites.id]), /selbst ein Set/);
+  await assert.rejects(s.createItem({ name: 'X', setId: sender.id }), /kein Set/);
+  await assert.rejects(s.updateItem(kiste.id, { kind: 'geraet' }), /enthält noch Teile/);
+  const set2 = await s.updateItem(zweites.id, { setId: kiste.id });
+  assert.equal(set2.setId, null, 'Sets liegen nie in Sets');
+
+  // Teil herausnehmen
+  const out = await s.updateItem(batt.id, { setId: null, locationId: raum.id });
+  assert.equal(out.setId, null);
+  assert.match((await s.listHistory({ entityId: batt.id }))[0].text, /Set: Funk-Case 1 → –, Lagerort: – → Technikraum/);
+
+  // Set löschen: Teile bleiben am Lagerort des Sets
+  const del = await s.deleteItem(kiste.id);
+  assert.equal(del.movedItems, 2);
+  const after = await s.getItem(sender.id);
+  assert.deepEqual([after.setId, after.locationId], [null, regal.id]);
+});
+
+test('Sets bei Veranstaltungen: ganzes Set auf einmal abhaken', async () => {
+  const s = setup();
+  const kiste = await s.createItem({ name: 'Funk-Case 1', kind: 'set' });
+  const sender = await s.createItem({ name: 'Handsender', quantity: 4, setId: kiste.id });
+  const empf = await s.createItem({ name: 'Empfänger', quantity: 4, setId: kiste.id });
+  const batt = await s.createItem({ name: 'Batterien AA', kind: 'verbrauch', quantity: 8, setId: kiste.id });
+  const pult = await s.createItem({ name: 'Mischpult' });
+  const event = await s.createEvent({ title: 'Musical', itemIds: [kiste.id, sender.id, empf.id, batt.id, pult.id] });
+  assert.equal(event.items.find((e) => e.itemId === batt.id).quantity, 8, 'Material im Set: alles, was hineingehört');
+  assert.equal(event.items.find((e) => e.itemId === sender.id).setId, kiste.id);
+
+  await s.updateEventItem(event.id, sender.id, { returned: 3 });
+  const e = await s.checkEventSet(event.id, kiste.id);
+  const status = Object.fromEntries(e.items.map((x) => [x.name, x.status]));
+  assert.deepEqual(status, { 'Funk-Case 1': 'vorhanden', Handsender: 'fehlt', Empfänger: 'vorhanden', 'Batterien AA': 'vorhanden', Mischpult: 'offen' });
+  assert.equal(e.items.find((x) => x.itemId === batt.id).returned, 8);
+  const [h] = await s.listHistory({ entityId: event.id });
+  assert.equal(h.text, 'Funk-Case 1: 3 Teile auf einmal als „Vorhanden“ markiert');
+  await assert.rejects(s.checkEventSet(event.id, pult.id + 'x'), NotFoundError);
+});
+
+// ---------- Wissen & Team-Labels ----------
+
+test('Wissen: Anleitungen mit Geräten verknüpfen', async () => {
+  const s = setup();
+  const pult = await s.createItem({ name: 'Mischpult X32' });
+  const article = await s.createArticle({ title: 'X32 einschalten', topic: 'Ton', body: '1. Strom an\n2. Warten', itemIds: [pult.id, 'gibtsnicht'] });
+  assert.deepEqual(article.itemIds, [pult.id], 'Unbekannte Geräte werden ignoriert');
+  await s.createArticle({ title: 'Allgemeines', body: '' });
+  assert.deepEqual((await s.listArticles()).map((a) => a.title), ['X32 einschalten', 'Allgemeines'], 'Mit Bereich zuerst');
+
+  const updated = await s.updateArticle(article.id, { body: 'Neu', itemIds: [] }, 1);
+  assert.equal(updated.version, 2);
+  await assert.rejects(s.updateArticle(article.id, { body: 'alt' }, 1), ConflictError);
+  const [h] = await s.listHistory({ entityId: pult.id });
+  assert.match(h.text, /Text geändert, nicht mehr verknüpft: Mischpult X32/);
+
+  await s.updateArticle(article.id, { itemIds: [pult.id] }, 2);
+  await s.deleteItem(pult.id);
+  assert.deepEqual((await s.getArticle(article.id)).itemIds, [], 'Gelöschte Geräte verschwinden aus der Anleitung');
+
+  await assert.rejects(s.createArticle({ title: '' }), ValidationError);
+  await assert.rejects(setup(null).createArticle({ title: 'X' }), AuthError);
+  assert.equal((await setup(null, s.store).listArticles()).length, 2, 'Lesen darf jeder');
+  await s.deleteArticle(article.id);
+  await assert.rejects(s.getArticle(article.id), NotFoundError);
+});
+
+test('Team-Labels für Benutzer', async () => {
+  const store = new MemoryStore();
+  const first = setup(null, store);
+  const { user } = await first.setupFirstAdmin({ username: 'lars', displayName: 'Lars', password: 'geheim123' });
+  const admin = setup(user, store);
+  const max = await admin.createUser({ username: 'max', displayName: 'Max', password: 'geheim123', teams: ['Licht', ' licht ', 'Ton', ''] });
+  assert.deepEqual(max.teams, ['Licht', 'Ton'], 'ohne Doppelte und Leere');
+  assert.deepEqual(user.teams, []);
+
+  const asMax = setup(max, store);
+  const self = await asMax.updateUser(max.id, { teams: 'Stage, Licht' }, max.version);
+  assert.deepEqual(self.teams, ['Stage', 'Licht'], 'Eigene Labels darf man selbst ändern');
+  await assert.rejects(asMax.updateUser(user.id, { teams: ['Ton'] }), ForbiddenError);
+  await assert.rejects(admin.updateUser(max.id, { teams: Array.from({ length: 11 }, (_, i) => `T${i}`) }), ValidationError);
+  const [h] = await admin.listHistory({ entityId: max.id });
+  assert.equal(h.text, 'Labels: Licht, Ton → Stage, Licht');
 });
