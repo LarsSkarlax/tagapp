@@ -1,14 +1,14 @@
 // Service Worker: speichert die App-Dateien zwischen, damit die App auch
 // ohne Internet startet (z. B. in der Aula ohne WLAN).
 // Bei jeder Änderung an den Dateien VERSION hochzählen.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = `technik-inventar-${VERSION}`;
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/app.js', 'js/backend.js', 'js/ui.js',
-  'js/views/inventory.js', 'js/views/events.js', 'js/views/settings.js',
+  'js/views/search.js', 'js/views/inventory.js', 'js/views/storage.js', 'js/views/events.js', 'js/views/settings.js',
   'js/storage/local-store.js', 'js/storage/remote-service.js', 'js/storage/file-sync.js',
-  'shared/inventory.js', 'shared/xlsx.js', 'shared/excel-export.js',
+  'shared/inventory.js', 'shared/auth.js', 'shared/xlsx.js', 'shared/excel-export.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

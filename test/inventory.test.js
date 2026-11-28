@@ -1,9 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { InventoryService, ConflictError, ValidationError, NotFoundError, migrate, summarizeReturnCheck } from '../public/shared/inventory.js';
+import {
+  InventoryService, ConflictError, ValidationError, NotFoundError, AuthError, ForbiddenError,
+  migrate, summarizeReturnCheck, locationIndex,
+} from '../public/shared/inventory.js';
 import { MemoryStore } from './memory-store.js';
 
-const setup = () => new InventoryService(new MemoryStore());
+const ADMIN = { id: 'u-admin', username: 'admin', displayName: 'Ada Admin', role: 'admin', active: true };
+const setup = (actor = ADMIN, store = new MemoryStore()) => new InventoryService(store, { actor: () => actor });
 
 test('Gerät anlegen, bearbeiten, löschen', async () => {
   const s = setup();
@@ -12,9 +16,9 @@ test('Gerät anlegen, bearbeiten, löschen', async () => {
   assert.equal(item.version, 1);
   assert.equal(item.condition, 'ok');
 
-  const updated = await s.updateItem(item.id, { location: 'Schrank 1' }, 1);
+  const updated = await s.updateItem(item.id, { locationDetail: 'Schrank 1' }, 1);
   assert.equal(updated.version, 2);
-  assert.equal(updated.location, 'Schrank 1');
+  assert.equal(updated.locationDetail, 'Schrank 1');
   assert.equal(updated.quantity, 4);
 
   await s.deleteItem(item.id, 2);
@@ -130,7 +134,9 @@ test('Alte Daten (Version 1 mit „Kontrollen“) werden übernommen', () => {
     }],
   };
   const data = migrate(v1);
-  assert.equal(data.schemaVersion, 2);
+  assert.equal(data.schemaVersion, 3);
+  assert.equal(data.items[0].locationId, null);
+  assert.deepEqual(data.users, []);
   assert.equal(data.checks, undefined);
   assert.equal(data.revision, 5);
   const [event] = data.events;
@@ -148,4 +154,130 @@ test('Export und Import', async () => {
   await t.importData(exported);
   assert.equal((await t.listItems())[0].name, 'A');
   await assert.rejects(t.importData({ foo: 1 }), ValidationError);
+});
+
+test('v2 → v3: Freitext-Lagerort wird zur Platz-Angabe', () => {
+  const data = migrate({ schemaVersion: 2, items: [{ id: 'a', name: 'X', location: 'Schrank 2' }], events: [] });
+  assert.equal(data.items[0].locationDetail, 'Schrank 2');
+  assert.equal(data.items[0].location, undefined);
+  assert.equal(data.items[0].locationId, null);
+});
+
+// ---------------- Lager ----------------
+
+test('Lager: Wagen mit Boxen, Pfad, Geräte zuordnen', async () => {
+  const s = setup();
+  const wagen = await s.createLocation({ name: 'Kabelwagen 1' });
+  const box = await s.createLocation({ name: 'Box 3', parentId: wagen.id });
+  const xlr = await s.createItem({ name: 'XLR 10m', quantity: 12, locationId: box.id, locationDetail: 'rechts' });
+  const loc = locationIndex(await s.listLocations());
+  assert.equal(loc.path(xlr.locationId), 'Kabelwagen 1 › Box 3');
+  assert.deepEqual(loc.children(wagen.id).map((l) => l.name), ['Box 3']);
+
+  await assert.rejects(s.createItem({ name: 'Y', locationId: 'gibtsnicht' }), NotFoundError);
+  await assert.rejects(s.updateLocation(wagen.id, { parentId: box.id }), ValidationError, 'Keine Kreise');
+  await assert.rejects(s.deleteLocation(wagen.id), ValidationError, 'Erst Boxen löschen');
+
+  const res = await s.deleteLocation(box.id);
+  assert.equal(res.movedItems, 1);
+  assert.equal((await s.getItem(xlr.id)).locationId, wagen.id, 'Gerät wandert in den Wagen');
+});
+
+test('Lager: Geräte-Änderungen erscheinen lesbar im Verlauf', async () => {
+  const s = setup();
+  const a = await s.createLocation({ name: 'Box 1' });
+  const b = await s.createLocation({ name: 'Box 2' });
+  const item = await s.createItem({ name: 'DI-Box', quantity: 2, locationId: a.id });
+  await s.updateItem(item.id, { locationId: b.id, quantity: 3 }, 1);
+  const [last] = await s.listHistory({ entityId: item.id });
+  assert.equal(last.user.name, 'Ada Admin');
+  assert.match(last.text, /Anzahl: 2 → 3/);
+  assert.match(last.text, /Lagerort: Box 1 → Box 2/);
+  assert.equal((await s.getItem(item.id)).updatedBy.name, 'Ada Admin');
+});
+
+// ---------------- Anmeldung & Rechte ----------------
+
+test('Ohne Anmeldung: lesen ja, ändern nein', async () => {
+  const store = new MemoryStore();
+  const admin = setup(ADMIN, store);
+  await admin.createItem({ name: 'Mischpult' });
+  const guest = setup(null, store);
+  assert.equal((await guest.listItems()).length, 1);
+  await assert.rejects(guest.createItem({ name: 'X' }), AuthError);
+  await assert.rejects(guest.createEvent({ title: 'X' }), AuthError);
+  await assert.rejects(guest.createLocation({ name: 'X' }), AuthError);
+  await assert.rejects(guest.listHistory(), AuthError);
+  await assert.rejects(guest.exportData(), AuthError);
+});
+
+test('Erster Admin, Anmelden, Token, Abmelden', async () => {
+  const store = new MemoryStore();
+  const s = setup(null, store);
+  assert.equal(await s.hasUsers(), false);
+  const { token, user } = await s.setupFirstAdmin({ displayName: 'Lars', username: 'Lars', password: 'geheim123' });
+  assert.equal(user.role, 'admin');
+  assert.equal(user.username, 'lars');
+  assert.equal(user.password, undefined, 'Kein Passwort-Hash nach außen');
+  await assert.rejects(s.setupFirstAdmin({ username: 'x', password: 'geheim123' }), ForbiddenError, 'Nur einmal');
+
+  assert.equal((await s.userForToken(token)).id, user.id);
+  await assert.rejects(s.login('lars', 'falsch'), AuthError);
+  await assert.rejects(s.login('niemand', 'geheim123'), AuthError);
+  const again = await s.login('LARS ', 'geheim123');
+  assert.notEqual(again.token, token);
+
+  await s.logout(token);
+  assert.equal(await s.userForToken(token), null);
+  assert.ok(await s.userForToken(again.token));
+  const raw = await store.read();
+  assert.ok(!JSON.stringify(raw.sessions).includes(again.token), 'Tokens nur als Hash gespeichert');
+  assert.ok(!JSON.stringify(raw.users).includes('geheim123'), 'Passwort nicht im Klartext');
+});
+
+test('Benutzerverwaltung: Rollen und Rechte', async () => {
+  const store = new MemoryStore();
+  const boot = setup(null, store);
+  const { user: admin } = await boot.setupFirstAdmin({ displayName: 'Ada', username: 'ada', password: 'geheim123' });
+  const asAdmin = setup(admin, store);
+  const max = await asAdmin.createUser({ displayName: 'Max', username: 'max', password: 'passwort1' });
+  assert.equal(max.role, 'mitglied');
+  await assert.rejects(asAdmin.createUser({ displayName: 'Max 2', username: 'max', password: 'passwort1' }), ValidationError);
+  await assert.rejects(asAdmin.createUser({ displayName: 'Kurz', username: 'k', password: 'abc' }), ValidationError);
+
+  const asMax = setup(max, store);
+  await assert.rejects(asMax.createUser({ displayName: 'X', username: 'xx', password: 'passwort1' }), ForbiddenError);
+  await assert.rejects(asMax.updateUser(admin.id, { displayName: 'Hack' }), ForbiddenError);
+  await assert.rejects(asMax.updateUser(max.id, { role: 'admin' }), ForbiddenError);
+  await assert.rejects(asMax.exportData(), ForbiddenError);
+  await asMax.createItem({ name: 'Mitglieder dürfen Geräte anlegen' });
+
+  // Eigenes Passwort nur mit dem aktuellen
+  await assert.rejects(asMax.updateUser(max.id, { password: 'neuespasswort', currentPassword: 'falsch' }), ValidationError);
+  await asMax.updateUser(max.id, { password: 'neuespasswort', currentPassword: 'passwort1' });
+  await boot.login('max', 'neuespasswort');
+
+  // Der letzte Admin kann sich nicht selbst entmachten
+  await assert.rejects(asAdmin.updateUser(admin.id, { role: 'mitglied' }), ValidationError);
+
+  // Deaktivieren beendet Sitzungen
+  const { token } = await boot.login('max', 'neuespasswort');
+  await asAdmin.updateUser(max.id, { active: false });
+  assert.equal(await boot.userForToken(token), null);
+  await assert.rejects(boot.login('max', 'neuespasswort'), AuthError);
+});
+
+test('Verlauf: wer hat was abgehakt', async () => {
+  const store = new MemoryStore();
+  const admin = setup(ADMIN, store);
+  const mic = await admin.createItem({ name: 'SM58', quantity: 2 });
+  const event = await admin.createEvent({ title: 'Abiball', itemIds: [mic.id] });
+  const max = setup({ id: 'u-max', displayName: 'Max', role: 'mitglied' }, store);
+  const e = await max.updateEventItem(event.id, mic.id, { status: 'fehlt' });
+  assert.deepEqual(e.items[0].checkedBy, { id: 'u-max', name: 'Max' });
+  const [entry] = await admin.listHistory({ entityId: mic.id });
+  assert.equal(entry.user.name, 'Max');
+  assert.match(entry.text, /SM58: als „Fehlt“ markiert/);
+  const completed = await admin.completeReturnCheck(event.id);
+  assert.equal(completed.returnCheck.completedBy.name, 'Ada Admin');
 });

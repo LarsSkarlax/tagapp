@@ -11,7 +11,11 @@ export class RemoteService {
     this.revision = null;
     this.listeners = new Set();
     this.timer = null;
+    this.token = null;
+    this.onUnauthorized = null; // wird aufgerufen, wenn die Anmeldung abgelaufen ist
   }
+
+  setToken(token) { this.token = token; }
 
   get kind() { return 'server'; }
 
@@ -25,7 +29,10 @@ export class RemoteService {
   async #call(method, path, body) {
     const res = await fetch(`${this.baseUrl}/api${path}`, {
       method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+      },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       cache: 'no-store',
     });
@@ -36,9 +43,10 @@ export class RemoteService {
       const err = new Error(data.error ?? `Fehler ${res.status}`);
       err.status = res.status;
       err.current = data.current;
+      if (res.status === 401 && this.token && !path.startsWith('/auth/')) this.onUnauthorized?.();
       throw err;
     }
-    if (method !== 'GET') this.#notify('self');
+    if (method !== 'GET' && !path.startsWith('/auth/')) this.#notify('self');
     return data;
   }
 
@@ -64,7 +72,25 @@ export class RemoteService {
     }, 5000);
   }
 
-  revisionNow() { return this.#call('GET', '/revision').then((r) => r.revision); }
+  // Anmeldung & Benutzer
+  async hasUsers() { return (await this.#call('GET', '/auth/status')).hasUsers; }
+  async userForToken() { return (await this.#call('GET', '/auth/status')).user; }
+  setupFirstAdmin(input) { return this.#call('POST', '/auth/setup', input); }
+  login(username, password) { return this.#call('POST', '/auth/login', { username, password }); }
+  logout() { return this.#call('POST', '/auth/logout', {}); }
+  listUsers() { return this.#call('GET', '/users'); }
+  createUser(input) { return this.#call('POST', '/users', input); }
+  updateUser(id, input, version) { return this.#call('PUT', `/users/${id}`, { ...input, version }); }
+
+  listHistory({ entityId, limit, before } = {}) {
+    const q = new URLSearchParams(Object.entries({ entityId, limit, before }).filter(([, v]) => v !== undefined && v !== null));
+    return this.#call('GET', `/history?${q}`);
+  }
+
+  listLocations() { return this.#call('GET', '/locations'); }
+  createLocation(input) { return this.#call('POST', '/locations', input); }
+  updateLocation(id, input, version) { return this.#call('PUT', `/locations/${id}`, { ...input, version }); }
+  deleteLocation(id, version) { return this.#call('DELETE', `/locations/${id}?version=${encodeURIComponent(version ?? '')}`); }
 
   listItems() { return this.#call('GET', '/items'); }
   getItem(id) { return this.#call('GET', `/items/${id}`); }

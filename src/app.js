@@ -11,65 +11,98 @@ const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
  * ganz ohne ihn (dann speichert jedes Gerät für sich). Mit Server teilen sich
  * alle Geräte im Netz einen Datenbestand.
  *
- * Die REST-API bildet 1:1 die Methoden von InventoryService ab, damit der
- * Browser zwischen "lokal" und "Server" umschalten kann, ohne dass sich die
- * Oberfläche ändert.
+ * Die REST-API bildet die Methoden von InventoryService ab, damit der Browser
+ * zwischen "lokal" und "Server" umschalten kann, ohne dass sich die
+ * Oberfläche ändert. Anmeldung: Header `Authorization: Bearer <token>`.
  */
 export function createApp(store) {
-  const service = new InventoryService(store);
+  const base = new InventoryService(store);
   const app = express();
-  app.use(express.json({ limit: '5mb' }));
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '10mb' }));
+
+  // Wer ist angemeldet? Für jede Anfrage ein eigener Service mit diesem Benutzer.
+  const tokenOf = (req) => /^Bearer (\S+)$/.exec(req.get('authorization') ?? '')?.[1] ?? null;
+  app.use('/api', async (req, res, next) => {
+    try {
+      req.token = tokenOf(req);
+      req.user = await base.userForToken(req.token);
+      req.service = new InventoryService(store, { actor: () => req.user });
+      next();
+    } catch (err) { next(err); }
+  });
 
   // Jede Antwort trägt die aktuelle Revision, damit Geräte merken,
   // wenn jemand anderes etwas geändert hat.
-  const send = async (res, status, body) => {
-    res.set('X-Revision', String(await service.revision()));
-    res.status(status).json(body);
-  };
   const route = (fn, status = 200) => async (req, res, next) => {
-    try { await send(res, status, await fn(req)); } catch (err) { next(err); }
+    try {
+      const body = await fn(req.service, req);
+      res.set('X-Revision', String(await base.revision()));
+      res.status(status).json(body);
+    } catch (err) { next(err); }
   };
   const ver = (req) => req.body?.version ?? req.query.version;
 
   app.get('/api/health', route(async () => ({ ok: true, mode: 'server' })));
-  app.get('/api/revision', route(async () => ({ revision: await service.revision() })));
+  app.get('/api/revision', route(async (s) => ({ revision: await s.revision() })));
 
-  app.get('/api/items', route(() => service.listItems()));
-  app.get('/api/items/:id', route((req) => service.getItem(req.params.id)));
-  app.post('/api/items', route((req) => service.createItem(req.body), 201));
-  app.put('/api/items/:id', route((req) => service.updateItem(req.params.id, req.body, ver(req))));
-  app.delete('/api/items/:id', route((req) => service.deleteItem(req.params.id, ver(req))));
+  // Anmeldung & Benutzer
+  app.get('/api/auth/status', route(async (s, req) => ({ hasUsers: await s.hasUsers(), user: req.user })));
+  app.post('/api/auth/setup', route((s, req) => s.setupFirstAdmin(req.body)));
+  app.post('/api/auth/login', route((s, req) => s.login(req.body?.username, req.body?.password)));
+  app.post('/api/auth/logout', route((s, req) => s.logout(req.token)));
+  app.get('/api/users', route((s) => s.listUsers()));
+  app.post('/api/users', route((s, req) => s.createUser(req.body), 201));
+  app.put('/api/users/:id', route((s, req) => s.updateUser(req.params.id, req.body, ver(req))));
 
-  app.get('/api/events', route(() => service.listEvents()));
-  app.get('/api/events/:id', route((req) => service.getEvent(req.params.id)));
-  app.post('/api/events', route((req) => service.createEvent(req.body), 201));
-  app.put('/api/events/:id', route((req) => service.updateEvent(req.params.id, req.body, ver(req))));
-  app.delete('/api/events/:id', route((req) => service.deleteEvent(req.params.id)));
-  app.put('/api/events/:id/items', route((req) => service.setEventItems(req.params.id, req.body?.itemIds, ver(req))));
-  app.patch('/api/events/:id/items/:itemId', route((req) => service.updateEventItem(req.params.id, req.params.itemId, req.body)));
-  app.post('/api/events/:id/return-check/complete', route((req) => service.completeReturnCheck(req.params.id, req.body)));
-  app.post('/api/events/:id/return-check/reopen', route((req) => service.reopenReturnCheck(req.params.id)));
+  // Verlauf
+  app.get('/api/history', route((s, req) => s.listHistory(req.query)));
 
-  app.get('/api/export', route(() => service.exportData()));
+  // Lager
+  app.get('/api/locations', route((s) => s.listLocations()));
+  app.post('/api/locations', route((s, req) => s.createLocation(req.body), 201));
+  app.put('/api/locations/:id', route((s, req) => s.updateLocation(req.params.id, req.body, ver(req))));
+  app.delete('/api/locations/:id', route((s, req) => s.deleteLocation(req.params.id, ver(req))));
+
+  // Inventar
+  app.get('/api/items', route((s) => s.listItems()));
+  app.get('/api/items/:id', route((s, req) => s.getItem(req.params.id)));
+  app.post('/api/items', route((s, req) => s.createItem(req.body), 201));
+  app.put('/api/items/:id', route((s, req) => s.updateItem(req.params.id, req.body, ver(req))));
+  app.delete('/api/items/:id', route((s, req) => s.deleteItem(req.params.id, ver(req))));
+
+  // Veranstaltungen
+  app.get('/api/events', route((s) => s.listEvents()));
+  app.get('/api/events/:id', route((s, req) => s.getEvent(req.params.id)));
+  app.post('/api/events', route((s, req) => s.createEvent(req.body), 201));
+  app.put('/api/events/:id', route((s, req) => s.updateEvent(req.params.id, req.body, ver(req))));
+  app.delete('/api/events/:id', route((s, req) => s.deleteEvent(req.params.id)));
+  app.put('/api/events/:id/items', route((s, req) => s.setEventItems(req.params.id, req.body?.itemIds, ver(req))));
+  app.patch('/api/events/:id/items/:itemId', route((s, req) => s.updateEventItem(req.params.id, req.params.itemId, req.body)));
+  app.post('/api/events/:id/return-check/complete', route((s, req) => s.completeReturnCheck(req.params.id, req.body)));
+  app.post('/api/events/:id/return-check/reopen', route((s, req) => s.reopenReturnCheck(req.params.id)));
+
+  // Sicherung & Excel
+  app.get('/api/export', route((s) => s.exportData()));
+  app.post('/api/import', route((s, req) => s.importData(req.body)));
   app.get('/api/export/inventar.xlsx', async (req, res, next) => {
     try {
-      const bytes = inventoryToXlsx(await service.listItems());
+      const bytes = inventoryToXlsx(await req.service.listItems(), await req.service.listLocations());
       res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.set('Content-Disposition', 'attachment; filename="inventar.xlsx"');
       res.send(Buffer.from(bytes));
     } catch (err) { next(err); }
   });
-  app.post('/api/import', route((req) => service.importData(req.body)));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Unbekannte Adresse.' }));
   app.use(express.static(publicDir));
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
-    const status = err.status ?? 500;
-    if (status === 500) console.error(err);
+    const status = err.status ?? err.statusCode ?? 500;
+    if (status >= 500) console.error(err);
     res.status(status).json({
-      error: status === 500 ? 'Interner Fehler auf dem Server.' : err.message,
+      error: status >= 500 ? 'Interner Fehler auf dem Server.' : err.message,
       ...(err.current ? { current: err.current } : {}),
     });
   });

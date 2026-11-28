@@ -5,11 +5,11 @@ Sortiert grob danach, was als Nächstes am meisten bringt. Nichts davon ist fest
 ## Als Nächstes sinnvoll
 
 - **Gemeinsame Webversion online:** Server dauerhaft betreiben (z. B. Schulserver, kleiner VPS oder Raspberry Pi im Technikraum) mit HTTPS, damit die App überall installierbar ist.
-- **Anmeldung und Rollen:** Mitglieder melden sich an (z. B. mit Schul-Account/IServ, falls möglich). Rollen wie „Leitung“ (darf löschen, Kontrollen abschließen) und „Mitglied“ (darf abhaken).
+- **Anmeldung erweitern:** Login mit Schul-Account (z. B. IServ/Microsoft, falls möglich), Schutz gegen Passwort-Raten (Sperre nach mehreren Fehlversuchen), feinere Rollen (z. B. „darf löschen“ nur für die Leitung).
 - **Datenbank statt JSON-Datei:** SQLite für den Anfang, später PostgreSQL. Dafür nur eine neue Store-Klasse mit `read()`/`transaction()` schreiben bzw. die Methoden direkt als SQL umsetzen.
 - **Echtzeit-Aktualisierung:** WebSocket oder Server-Sent Events statt Abfrage alle 5 Sekunden.
 - **Offline mit späterem Abgleich:** Änderungen auf dem iPad offline sammeln (z. B. in der Aula ohne WLAN) und beim nächsten Kontakt mit dem Server hochladen. Die `version`-Felder sind dafür schon da.
-- **Änderungsverlauf:** Wer hat wann was geändert? Hilft bei „Wer hat das Kabel zuletzt gesehen?“.
+- **Verlauf filtern und exportieren:** nach Person, Zeitraum, Gerät; als Excel. Änderungen rückgängig machen.
 
 ## Inventar
 
@@ -17,15 +17,20 @@ Sortiert grob danach, was als Nächstes am meisten bringt. Nichts davon ist fest
 - **Fotos** von Geräten (und von Schäden).
 - **Einzelstücke vs. Mengen:** Teure Geräte einzeln mit Seriennummer, Verbrauchsmaterial (Gaffa, Batterien) als Menge mit Mindestbestand und Warnung „bald nachkaufen“.
 - **Sets/Koffer:** z. B. „Funkmikrofon-Koffer“ enthält 4 Sender, 4 Empfänger, Netzteile. Beim Abhaken das ganze Set auf einmal.
+- **Ganzen Wagen/Box zur Veranstaltung mitnehmen:** In der Geräteauswahl „Kabelwagen 1“ anklicken, und alles darin ist eingeplant. Bei der Rückkontrolle nach Box sortiert abhaken („Box 3 komplett?“).
+- **Wagen-Inventur:** Unabhängig von Veranstaltungen einen Wagen durchgehen und abhaken, ob alles in der richtigen Box liegt.
+- **Packliste je Wagen/Box drucken** (zum Aufkleben in den Deckel), mit QR-Code zur Seite in der App.
+- **Fotos von Wagen und Boxen**, damit man sieht, wie es eingeräumt aussehen soll.
 - **Eigene Felder** pro Kategorie (z. B. Kabellänge, Steckertyp, Leistung in Watt).
 - **Kaufdatum, Preis, Garantie, Rechnung** als Anhang; Wert des Gesamtinventars.
 - **Wartung und Prüfungen:** DGUV V3 (Prüfung elektrischer Geräte) mit Prüfdatum und Erinnerung, Lampenstunden bei Scheinwerfern/Beamern.
 - **Reparaturen verfolgen:** Wer kümmert sich, wo ist das Gerät gerade, Kosten.
-- **Import aus Excel/CSV**, Export als CSV/PDF (z. B. für die Schulleitung oder den Förderverein).
+- **Import aus Excel/CSV** (der Export nach Excel ist schon da), Export als PDF (z. B. für die Schulleitung oder den Förderverein).
+- **Veranstaltung als Excel/PDF** (Geräteliste und Ergebnis der Rückkontrolle).
 
 ## Veranstaltungen
 
-- **Veranstaltungen planen:** Termin, Ort, verantwortliche Personen, benötigte Geräte. Die Packliste wird später automatisch zur Kontroll-Liste.
+- **Weitere Reiter pro Veranstaltung:** Team (wer macht Licht/Ton), Ablaufplan, Bühnenplan/Patchliste, Ansprechpersonen, Dateien (z. B. Rider).
 - **Packliste vor der Veranstaltung abhaken** („ist alles eingepackt?“) und danach mit der Rückgabe vergleichen.
 - **Vorlagen:** „Standard-Setup Aula“, „Schulhof-Konzert“ – einmal anlegen, immer wiederverwenden.
 - **Verfügbarkeit:** Warnung, wenn ein Gerät an zwei Terminen gleichzeitig verplant ist.

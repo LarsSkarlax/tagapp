@@ -18,12 +18,17 @@
 <body>
   <header>
     <span class="brand">🎛️ Technik-Inventar</span>
+    <div class="header-tools">
+      <button id="storage-status" class="badge" type="button" data-action="storage-status">…</button>
+      <button id="user-button" class="badge" type="button" data-action="login">Anmelden</button>
+      <a href="#/einstellungen" class="icon-link" data-page="einstellungen" title="Einstellungen" aria-label="Einstellungen">⚙︎</a>
+    </div>
     <nav>
+      <a href="#/suche" data-page="suche">Suche</a>
       <a href="#/inventar" data-page="inventar">Inventar</a>
+      <a href="#/lager" data-page="lager">Lager</a>
       <a href="#/veranstaltungen" data-page="veranstaltungen">Veranstaltungen</a>
-      <a href="#/einstellungen" data-page="einstellungen">Einstellungen</a>
     </nav>
-    <button id="storage-status" class="badge" type="button" data-action="storage-status">…</button>
   </header>
 
   <main><p class="empty">Lädt …</p></main>
@@ -37,14 +42,45 @@
         <label>Kategorie<input name="category" list="categories" maxlength="60" placeholder="z. B. Mikrofone"></label>
         <label class="narrow">Anzahl<input name="quantity" type="number" min="0" step="1" inputmode="numeric" required></label>
       </div>
-      <div class="row">
-        <label>Lagerort<input name="location" maxlength="120" placeholder="z. B. Schrank 2, Fach oben"></label>
-        <label>Inventarnummer<input name="inventoryNumber" maxlength="60"></label>
-      </div>
+      <fieldset class="group">
+        <legend>Wo gehört es hin?</legend>
+        <div class="row">
+          <label>Lagerort<select name="locationId"></select></label>
+          <label>Platz / Details<input name="locationDetail" maxlength="120" placeholder="z. B. linkes Fach, unten"></label>
+        </div>
+        <p class="muted small">Wagen und Boxen legst du im Bereich „Lager“ an.</p>
+      </fieldset>
+      <details class="more">
+        <summary>Weitere Details</summary>
+        <div class="row">
+          <label>Hersteller<input name="manufacturer" maxlength="80" placeholder="z. B. Shure"></label>
+          <label>Modell<input name="model" maxlength="80" placeholder="z. B. SM58"></label>
+        </div>
+        <div class="row">
+          <label>Inventarnummer<input name="inventoryNumber" maxlength="60"></label>
+          <label>Seriennummer<input name="serialNumber" maxlength="80"></label>
+        </div>
+      </details>
       <label>Zustand<select name="condition"></select></label>
       <label>Notizen<textarea name="notes" rows="3" maxlength="2000"></textarea></label>
       <div class="dialog-actions">
         <button type="button" id="item-delete" class="btn danger">Löschen</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+  <datalist id="categories"></datalist>
+
+  <dialog id="location-dialog">
+    <form id="location-form">
+      <h2>Lagerort</h2>
+      <label>Name *<input name="name" required maxlength="80" placeholder="z. B. Kabelwagen 1 oder Box 3"></label>
+      <label>Liegt in<select name="parentId"></select></label>
+      <label>Notizen<textarea name="notes" rows="2" maxlength="1000" placeholder="z. B. Farbe der Box, Beschriftung"></textarea></label>
+      <div class="dialog-actions">
+        <button type="button" id="location-delete" class="btn danger">Löschen</button>
         <span class="spacer"></span>
         <button type="button" class="btn" data-close>Abbrechen</button>
         <button type="submit" class="btn primary">Speichern</button>
@@ -104,6 +140,56 @@
         <span class="spacer"></span>
         <button type="button" class="btn" data-close>Abbrechen</button>
         <button value="ok" class="btn primary">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="login-dialog">
+    <form id="login-form">
+      <h2>Anmelden</h2>
+      <p id="login-setup-info" class="muted small">Es gibt noch keine Benutzer. Leg dich als Admin an – danach kannst du weitere Mitglieder der AG hinzufügen.</p>
+      <label class="setup-only">Dein Name<input name="displayName" maxlength="60" autocomplete="name" placeholder="z. B. Lars"></label>
+      <label>Benutzername<input name="username" required maxlength="32" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+      <label>Passwort<input name="password" type="password" required autocomplete="current-password"></label>
+      <label class="setup-only">Passwort wiederholen<input name="password2" type="password" autocomplete="new-password"></label>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Anmelden</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="user-menu">
+    <form method="dialog">
+      <h2 id="user-menu-name"></h2>
+      <div class="dialog-actions">
+        <button type="button" class="btn" data-action="goto-account">Konto & Benutzer</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Schließen</button>
+        <button type="button" class="btn danger" data-action="logout">Abmelden</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="user-dialog">
+    <form id="user-form">
+      <h2>Benutzer</h2>
+      <div class="row">
+        <label>Name *<input name="displayName" required maxlength="60" placeholder="Vor- und Nachname"></label>
+        <label>Benutzername *<input name="username" required maxlength="32" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="z. B. max.m"></label>
+      </div>
+      <label id="user-role-row">Rolle<select name="role"></select></label>
+      <label id="user-active-row" class="toggle"><input type="checkbox" name="active"> Aktiv (darf sich anmelden)</label>
+      <label id="user-current-row">Aktuelles Passwort<input name="currentPassword" type="password" autocomplete="current-password"></label>
+      <div class="row">
+        <label id="user-password-label">Passwort<input name="password" type="password" autocomplete="new-password" minlength="6"></label>
+        <label>Wiederholen<input name="password2" type="password" autocomplete="new-password"></label>
+      </div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Speichern</button>
       </div>
     </form>
   </dialog>

@@ -17,12 +17,31 @@ before(async () => {
 });
 after(async () => { server.close(); await rm(dir, { recursive: true, force: true }); });
 
-const api = async (method, url, body) => {
+let token = null;
+const api = async (method, url, body, auth = token) => {
   const res = await fetch(base + url, {
-    method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body),
+    method,
+    headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
+    body: body && JSON.stringify(body),
   });
   return { status: res.status, revision: res.headers.get('X-Revision'), body: await res.json() };
 };
+
+test('API: Anmeldung', async () => {
+  assert.equal((await api('GET', '/api/auth/status')).body.hasUsers, false);
+  assert.equal((await api('POST', '/api/items', { name: 'X' })).status, 401, 'Ohne Anmeldung kein Schreiben');
+  const setup = await api('POST', '/api/auth/setup', { displayName: 'Lars', username: 'lars', password: 'geheim123' });
+  assert.equal(setup.status, 200);
+  assert.equal((await api('POST', '/api/auth/setup', { username: 'x', password: 'geheim123' })).status, 403);
+  assert.equal((await api('POST', '/api/auth/login', { username: 'lars', password: 'falsch' })).status, 401);
+  const login = await api('POST', '/api/auth/login', { username: 'lars', password: 'geheim123' });
+  token = login.body.token;
+  const status = await api('GET', '/api/auth/status');
+  assert.equal(status.body.user.displayName, 'Lars');
+  assert.equal(status.body.user.password, undefined);
+  assert.equal((await api('GET', '/api/users')).body.length, 1);
+  assert.equal((await api('GET', '/api/users', undefined, 'falscher-token')).status, 401);
+});
 
 test('API: Geräte und Konflikte, Daten landen in der Datei', async () => {
   const created = await api('POST', '/api/items', { name: 'Funkstrecke', quantity: 2 });
@@ -63,6 +82,27 @@ test('API: Veranstaltung mit Rückkontrolle', async () => {
   assert.equal(reopened.body.returnCheck.completedAt, null);
 });
 
+test('API: Lager und Verlauf', async () => {
+  const wagen = await api('POST', '/api/locations', { name: 'Kabelwagen 1' });
+  assert.equal(wagen.status, 201);
+  const box = await api('POST', '/api/locations', { name: 'Box 1', parentId: wagen.body.id });
+  const item = await api('POST', '/api/items', { name: 'XLR 5m', quantity: 10, locationId: box.body.id });
+  assert.equal(item.body.updatedBy.name, 'Lars');
+  const history = await api('GET', `/api/history?entityId=${item.body.id}`);
+  assert.equal(history.body[0].user.name, 'Lars');
+  assert.equal((await api('GET', '/api/history', undefined, null)).status, 401);
+  const del = await api('DELETE', `/api/locations/${wagen.body.id}`);
+  assert.equal(del.status, 400, 'Wagen mit Boxen kann nicht gelöscht werden');
+});
+
+test('API: Sicherung nur für Admins, ohne Sitzungen', async () => {
+  const exp = await api('GET', '/api/export');
+  assert.equal(exp.status, 200);
+  assert.equal(exp.body.sessions, undefined);
+  assert.equal(exp.body.users.length, 1);
+  assert.equal((await api('GET', '/api/export', undefined, null)).status, 401);
+});
+
 test('API: Excel-Export', async () => {
   const res = await fetch(`${base}/api/export/inventar.xlsx`);
   assert.equal(res.status, 200);
@@ -74,8 +114,11 @@ test('API: Excel-Export', async () => {
 test('Datei-Speicher übersteht Neustart', async () => {
   const again = new JsonFileStore(file);
   const data = await again.read();
-  assert.equal(data.items.length, 1);
+  assert.equal(data.items.length, 2);
   assert.equal(data.events.length, 1);
+  assert.equal(data.locations.length, 2);
+  assert.equal(data.users.length, 1);
+  assert.ok(data.history.length > 5);
 });
 
 test('Liefert die Web-App aus', async () => {

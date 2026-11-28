@@ -5,15 +5,19 @@
 // SECTIONS ergänzt: { id, label, render(event) }.
 
 import { CONDITION_LABEL, RETURN_STATUS_LABEL, summarizeReturnCheck } from '../../shared/inventory.js';
-import { $, $$, esc, fmtDate, today, groupBy, toast, confirmDialog, textDialog, registerActions, registerChanges } from '../ui.js';
+import {
+  $, $$, esc, fmtDate, fmtDateTime, today, groupBy, toast, confirmDialog, textDialog, registerActions, registerChanges,
+  changedBy, loginHint, historyHtml,
+} from '../ui.js';
 
-let ctx; // { backend, render, handleError }
+let ctx; // { backend, render, handleError, canEdit }
 const state = { onlyOpen: false };
 
 const SECTIONS = [
   { id: 'uebersicht', label: 'Übersicht', render: sectionOverview },
   { id: 'geraete', label: 'Geräte', render: sectionItems },
   { id: 'rueckkontrolle', label: 'Rückkontrolle', render: sectionReturnCheck },
+  { id: 'verlauf', label: 'Verlauf', render: sectionHistory },
 ];
 
 export function initEvents(context) {
@@ -57,8 +61,9 @@ export async function viewEvents() {
   return `
     <div class="toolbar">
       <h1>Veranstaltungen</h1>
-      <button class="btn primary" data-action="new-event">+ Veranstaltung</button>
+      ${ctx.canEdit() ? '<button class="btn primary" data-action="new-event">+ Veranstaltung</button>' : ''}
     </div>
+    ${ctx.canEdit() ? '' : loginHint('Um Veranstaltungen anzulegen oder Geräte abzuhaken,')}
     ${!events.length ? '<p class="empty">Noch keine Veranstaltungen. Leg eine an, plane die Geräte ein und hake sie danach bei der Rückkontrolle ab.</p>' : ''}
     ${upcoming.length ? `<h3>Anstehend</h3><ul class="list">${upcoming.map(card).join('')}</ul>` : ''}
     ${past.length ? `<h3>Vergangen</h3><ul class="list">${past.map(card).join('')}</ul>` : ''}`;
@@ -92,7 +97,7 @@ function sectionOverview(event) {
   const s = summarizeReturnCheck(event);
   const pieces = event.items.reduce((sum, e) => sum + e.quantity, 0);
   const check = !s.total ? 'Noch keine Geräte eingeplant.'
-    : event.returnCheck.completedAt ? `Abgeschlossen am ${fmtDate(event.returnCheck.completedAt)}: ${s.vorhanden} vorhanden, ${s.fehlt} fehlt, ${s.beschaedigt} beschädigt.`
+    : event.returnCheck.completedAt ? `Abgeschlossen am ${fmtDate(event.returnCheck.completedAt)}${event.returnCheck.completedBy ? ` von ${event.returnCheck.completedBy.name}` : ''}: ${s.vorhanden} vorhanden, ${s.fehlt} fehlt, ${s.beschaedigt} beschädigt.`
       : `${s.total - s.offen} von ${s.total} Geräten geprüft.`;
   return `
     <section class="card pad">
@@ -103,8 +108,9 @@ function sectionOverview(event) {
         <dt>Rückkontrolle</dt><dd>${esc(check)}</dd>
         <dt>Notizen</dt><dd class="pre">${esc(event.notes) || '–'}</dd>
       </dl>
-      <button class="btn" data-action="edit-event">Bearbeiten</button>
-      <button class="btn danger" data-action="delete-event">Löschen</button>
+      <p class="muted small">${changedBy(event)}</p>
+      ${ctx.canEdit() ? `<button class="btn" data-action="edit-event">Bearbeiten</button>
+      <button class="btn danger" data-action="delete-event">Löschen</button>` : ''}
     </section>`;
 }
 
@@ -112,6 +118,7 @@ function sectionOverview(event) {
 
 async function sectionItems(event) {
   const closed = Boolean(event.returnCheck.completedAt);
+  const locked = closed || !ctx.canEdit();
   const inventory = new Map((await svc().listItems()).map((i) => [i.id, i]));
   const groups = groupBy(event.items, (e) => e.category || 'Ohne Kategorie');
   const row = (e) => {
@@ -126,7 +133,7 @@ async function sectionItems(event) {
         </div>
         <div class="entry-actions">
           ${warn}
-          ${closed ? `<span class="qty">${e.quantity}×</span>` : `
+          ${locked ? `<span class="qty">${e.quantity}×</span>` : `
             <label class="returned">Anzahl <input type="number" min="0" inputmode="numeric" value="${e.quantity}" data-change="event-item-quantity"></label>
             <button class="seg ghost" data-action="remove-event-item" title="Entfernen" aria-label="Entfernen">✕</button>`}
         </div>
@@ -135,8 +142,9 @@ async function sectionItems(event) {
   return `
     <div class="toolbar">
       <p class="muted small">Welche Geräte nehmt ihr mit? Diese Liste wird nach der Veranstaltung zur Rückkontrolle.</p>
-      ${closed ? '' : '<button class="btn primary" data-action="choose-event-items">Geräte auswählen …</button>'}
+      ${locked ? '' : '<button class="btn primary" data-action="choose-event-items">Geräte auswählen …</button>'}
     </div>
+    ${!closed && !ctx.canEdit() ? loginHint('Um die Geräteliste zu ändern,') : ''}
     ${closed ? '<p class="muted small">Die Rückkontrolle ist abgeschlossen, die Geräteliste kann nicht mehr geändert werden.</p>' : ''}
     ${event.items.length
       ? [...groups].map(([cat, list]) => `<h3>${esc(cat)}</h3><ul class="list">${list.map(row).join('')}</ul>`).join('')
@@ -181,8 +189,9 @@ function sectionReturnCheck(event) {
     return `<p class="empty">Es sind noch keine Geräte eingeplant. <a href="#/veranstaltungen/${esc(event.id)}/geraete">Geräte auswählen</a></p>`;
   }
   const closed = Boolean(event.returnCheck.completedAt);
+  const locked = closed || !ctx.canEdit();
   const pct = Math.round(((s.total - s.offen) / s.total) * 100);
-  const entries = event.items.filter((e) => !state.onlyOpen || closed || e.status === 'offen');
+  const entries = event.items.filter((e) => !state.onlyOpen || locked || e.status === 'offen');
   const groups = groupBy(entries, (e) => e.category || 'Ohne Kategorie');
 
   const entryHtml = (e) => `
@@ -191,8 +200,9 @@ function sectionReturnCheck(event) {
         <strong>${esc(e.name)}</strong>
         <span class="muted">${e.quantity}× mitgenommen${e.inventoryNumber ? ` · <span class="mono">${esc(e.inventoryNumber)}</span>` : ''}</span>
         ${e.note ? `<span class="note">${esc(e.note)}</span>` : ''}
+        ${e.checkedBy && e.status !== 'offen' ? `<span class="checked-by">${esc(RETURN_STATUS_LABEL[e.status])} · ${esc(e.checkedBy.name)}, ${esc(fmtDateTime(e.updatedAt))}</span>` : ''}
       </div>
-      ${closed ? `<span class="pill pill-${e.status}">${RETURN_STATUS_LABEL[e.status]}${e.returned !== null && e.returned !== e.quantity ? ` (${e.returned}/${e.quantity})` : ''}</span>` : `
+      ${locked ? `<span class="pill pill-${e.status}">${RETURN_STATUS_LABEL[e.status]}${e.returned !== null && e.returned !== e.quantity ? ` (${e.returned}/${e.quantity})` : ''}</span>` : `
       <div class="entry-actions">
         ${e.quantity > 1 ? `<label class="returned">zurück <input type="number" min="0" inputmode="numeric" value="${e.returned ?? ''}" placeholder="${e.quantity}" data-change="returned"></label>` : ''}
         <button class="seg ${e.status === 'vorhanden' ? 'on' : ''}" data-action="set-status" data-status="vorhanden" title="Vorhanden" aria-label="Vorhanden">✓</button>
@@ -204,10 +214,11 @@ function sectionReturnCheck(event) {
 
   return `
     <div class="toolbar">
-      <p class="muted small">${closed ? `Abgeschlossen am ${esc(fmtDate(event.returnCheck.completedAt))}.` : 'Nach der Veranstaltung jedes Gerät abhaken.'}</p>
-      ${closed ? '<button class="btn" data-action="reopen-return-check">Wieder öffnen</button>'
+      <p class="muted small">${closed ? `Abgeschlossen am ${esc(fmtDateTime(event.returnCheck.completedAt))}${event.returnCheck.completedBy ? ` von ${esc(event.returnCheck.completedBy.name)}` : ''}.` : 'Nach der Veranstaltung jedes Gerät abhaken.'}</p>
+      ${!ctx.canEdit() ? '' : closed ? '<button class="btn" data-action="reopen-return-check">Wieder öffnen</button>'
         : '<button class="btn primary" data-action="complete-return-check">Abschließen</button>'}
     </div>
+    ${!closed && !ctx.canEdit() ? loginHint('Zum Abhaken') : ''}
     <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div>
     <p class="summary">
       <span class="pill pill-vorhanden">${s.vorhanden} vorhanden</span>
@@ -215,9 +226,16 @@ function sectionReturnCheck(event) {
       <span class="pill pill-beschaedigt">${s.beschaedigt} beschädigt</span>
       <span class="pill">${s.offen} offen</span>
     </p>
-    ${closed ? '' : `<label class="toggle"><input type="checkbox" data-change="only-open" ${state.onlyOpen ? 'checked' : ''}> Nur offene zeigen</label>`}
+    ${locked ? '' : `<label class="toggle"><input type="checkbox" data-change="only-open" ${state.onlyOpen ? 'checked' : ''}> Nur offene zeigen</label>`}
     ${[...groups].map(([cat, list]) => `<h3>${esc(cat)}</h3><ul class="list">${list.map(entryHtml).join('')}</ul>`).join('')
       || '<p class="empty">Alles abgehakt. 🎉</p>'}`;
+}
+
+// --- Abschnitt: Verlauf (wer hat was gemacht?) ---
+
+async function sectionHistory(event) {
+  if (!ctx.canEdit()) return loginHint('Um den Verlauf zu sehen,');
+  return historyHtml(await svc().listHistory({ entityId: event.id, limit: 200 }), { withEntity: false });
 }
 
 // ---------- Anlegen / Bearbeiten ----------

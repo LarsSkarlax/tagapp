@@ -1,38 +1,46 @@
-// Einstieg der Web-App: Navigation, Speicher auswählen, Ereignisse verteilen.
+// Einstieg der Web-App: Navigation, Speicher auswählen, Anmeldung, Ereignisse verteilen.
 //
 // Bereiche (Reiter oben):
-//   Inventar          -> views/inventory.js
-//   Veranstaltungen   -> views/events.js  (mit eigenen Unter-Reitern)
-//   Einstellungen     -> views/settings.js
+//   Suche             -> views/search.js
+//   Inventar          -> views/inventory.js   (#/inventar/<id> = Detailseite)
+//   Lager             -> views/storage.js     (#/lager/<id> = Wagen/Box)
+//   Veranstaltungen   -> views/events.js      (mit eigenen Unter-Reitern)
+//   Einstellungen     -> views/settings.js    (Allgemein, Benutzer, Verlauf)
 // Ein neuer Bereich = neue Datei in views/ + Eintrag in PAGES + Link in index.html.
 
 import { createBackend } from './backend.js';
-import { $, $$, actions, changes, esc, toast } from './ui.js';
+import { $, $$, actions, changes, esc, toast, registerActions } from './ui.js';
+import { initSearch, viewSearch } from './views/search.js';
 import { initInventory, viewInventory } from './views/inventory.js';
+import { initStorage, viewStorage } from './views/storage.js';
 import { initEvents, viewEvents, viewEvent } from './views/events.js';
 import { initSettings, viewSettings, linkedFile, syncFile } from './views/settings.js';
 
 const PAGES = {
-  inventar: () => viewInventory(),
+  suche: () => viewSearch(),
+  inventar: (id) => viewInventory(id),
+  lager: (id) => viewStorage(id),
   veranstaltungen: (id, section) => (id ? viewEvent(id, section) : viewEvents()),
-  einstellungen: () => viewSettings(),
+  einstellungen: (section) => viewSettings(section),
 };
+const DEFAULT_PAGE = 'suche';
 
 let backend;
 
 function handleError(err) {
   console.error(err);
   toast(err.message ?? String(err), 'error');
-  if (err.status === 409) render();
+  if (err.status === 401) { backend.refreshSession().then(render); openLogin(); }
+  else if (err.status === 409) render();
 }
 
 async function render() {
-  const [, rawPage, id, section] = (location.hash || '#/inventar').split('/');
-  const page = PAGES[rawPage] ? rawPage : 'inventar';
+  const [, rawPage, id, section] = (location.hash || `#/${DEFAULT_PAGE}`).split('/');
+  const page = PAGES[rawPage] ? rawPage : DEFAULT_PAGE;
   for (const a of $$('header nav a')) a.classList.toggle('active', a.dataset.page === page);
   const main = $('main');
   try {
-    main.innerHTML = await PAGES[page](id, section);
+    main.innerHTML = await PAGES[page](id ? decodeURIComponent(id) : undefined, section);
   } catch (err) {
     main.innerHTML = `<p class="empty">${esc(err.message)}</p><p><a href="#/${page}">Zurück</a></p>`;
   }
@@ -42,34 +50,97 @@ async function render() {
 function renderStatus() {
   const el = $('#storage-status');
   if (backend.kind === 'server') {
-    el.textContent = 'Gemeinsamer Server';
+    el.textContent = 'Server';
     el.className = 'badge badge-server';
+    el.title = 'Gemeinsamer Server – alle Geräte sehen dasselbe';
   } else if (linkedFile.status === 'linked') {
     el.textContent = `Datei: ${linkedFile.name}`;
     el.className = 'badge badge-file';
+    el.title = 'Änderungen werden in diese Datei gespeichert';
   } else if (linkedFile.status === 'needs-permission') {
     el.textContent = 'Datei getrennt – tippen';
     el.className = 'badge badge-warn';
+    el.title = '';
   } else {
     el.textContent = 'Nur dieses Gerät';
     el.className = 'badge';
+    el.title = 'Daten liegen nur in diesem Browser';
+  }
+  const user = backend.session.user;
+  const btn = $('#user-button');
+  btn.textContent = user ? `👤 ${user.displayName}` : 'Anmelden';
+  btn.dataset.action = user ? 'user-menu' : 'login';
+  btn.classList.toggle('logged-in', Boolean(user));
+  document.body.classList.toggle('readonly', !user);
+}
+
+// ---------- Anmeldung ----------
+
+function openLogin() {
+  const dlg = $('#login-dialog');
+  const form = $('form', dlg);
+  const setup = !backend.session.hasUsers;
+  form.reset();
+  dlg.classList.toggle('setup', setup);
+  $('h2', dlg).textContent = setup ? 'Ersten Admin anlegen' : 'Anmelden';
+  $('#login-setup-info', dlg).hidden = !setup;
+  for (const el of $$('.setup-only', dlg)) {
+    el.hidden = !setup;
+    for (const input of $$('input', el)) input.required = setup;
+  }
+  $('button[type=submit]', form).textContent = setup ? 'Anlegen und anmelden' : 'Anmelden';
+  if (!dlg.open) dlg.showModal();
+  (setup ? form.elements.displayName : form.elements.username).focus();
+}
+
+async function submitLogin(e) {
+  e.preventDefault();
+  const f = e.target.elements;
+  try {
+    if (!backend.session.hasUsers) {
+      if (f.password.value !== f.password2.value) throw new Error('Die Passwörter stimmen nicht überein.');
+      await backend.setupFirstAdmin({ displayName: f.displayName.value, username: f.username.value, password: f.password.value });
+      toast('Willkommen! Du bist jetzt Admin.');
+    } else {
+      const user = await backend.login(f.username.value, f.password.value);
+      toast(`Hallo ${user.displayName}!`);
+    }
+    $('#login-dialog').close();
+    render();
+  } catch (err) {
+    toast(err.message, 'error');
+    if (err.status === 403) { await backend.refreshSession(); openLogin(); }
   }
 }
+
+registerActions({
+  login: () => openLogin(),
+  'user-menu': () => {
+    const dlg = $('#user-menu');
+    $('#user-menu-name', dlg).textContent = backend.session.user.displayName;
+    dlg.showModal();
+  },
+  logout: async () => {
+    $('#user-menu').close();
+    await backend.logout();
+    toast('Abgemeldet.');
+    render();
+  },
+  'goto-account': () => { $('#user-menu').close(); location.hash = '#/einstellungen/benutzer'; },
+});
+
+// ---------- Ereignisse ----------
 
 async function run(fn, el, event) {
   try { await fn(el, event); } catch (err) { if (err.name !== 'AbortError') handleError(err); }
 }
 
 function wireEvents() {
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 
   document.addEventListener('click', (event) => {
     const el = event.target.closest('[data-action]');
     if (el && !el.disabled && actions[el.dataset.action]) run(actions[el.dataset.action], el, event);
-  });
-  document.addEventListener('keydown', (event) => {
-    const el = event.target;
-    if (event.key === 'Enter' && el.matches?.('li[data-action]')) run(actions[el.dataset.action], el, event);
   });
   document.addEventListener('input', (event) => {
     const el = event.target;
@@ -80,28 +151,34 @@ function wireEvents() {
     if (el.dataset?.change && changes[el.dataset.change]) run(changes[el.dataset.change], el, event);
   });
 
+  $('#login-form').addEventListener('submit', submitLogin);
   for (const btn of $$('[data-close]')) btn.addEventListener('click', () => btn.closest('dialog').close());
 }
 
 // Änderungen (eigene, aus anderen Tabs oder von anderen Geräten) -> neu zeichnen.
 // Ist gerade ein Dialog offen, wird damit gewartet, damit nichts verloren geht.
 let pendingRender = false;
-function onDataChanged(source) {
+async function onDataChanged(source) {
   if (source === 'self') syncFile();
+  if (source === 'other') await backend.refreshSession();
   if ($('dialog[open]')) { pendingRender = true; return; }
   render();
 }
 
 async function start() {
   backend = await createBackend();
-  const context = { backend, render, renderStatus, handleError };
-  initInventory(context);
-  initEvents(context);
-  initSettings(context);
+  const context = {
+    backend, render, renderStatus, handleError,
+    user: () => backend.session.user,
+    canEdit: () => Boolean(backend.session.user),
+  };
+  for (const init of [initSearch, initInventory, initStorage, initEvents, initSettings]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.
     navigator.storage?.persist?.();
+  } else {
+    backend.service.onUnauthorized = () => { backend.refreshSession().then(render); };
   }
   for (const dlg of $$('dialog')) {
     dlg.addEventListener('close', () => { if (pendingRender) { pendingRender = false; render(); } });
@@ -109,6 +186,7 @@ async function start() {
   backend.onChange(onDataChanged);
   wireEvents();
   await render();
+  if (!backend.session.hasUsers) openLogin();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
