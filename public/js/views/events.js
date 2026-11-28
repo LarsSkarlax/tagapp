@@ -204,7 +204,7 @@ function sectionReturnCheck(event) {
       </div>
       ${locked ? `<span class="pill pill-${e.status}">${RETURN_STATUS_LABEL[e.status]}${e.returned !== null && e.returned !== e.quantity ? ` (${e.returned}/${e.quantity})` : ''}</span>` : `
       <div class="entry-actions">
-        ${e.quantity > 1 ? `<label class="returned">zurück <input type="number" min="0" inputmode="numeric" value="${e.returned ?? ''}" placeholder="${e.quantity}" data-change="returned"></label>` : ''}
+        ${e.quantity > 1 ? `<label class="returned">zurück <input type="number" min="0" inputmode="numeric" value="${e.returned ?? ''}" placeholder="–" title="Wie viele sind zurück?" data-change="returned"></label>` : ''}
         <button class="seg ${e.status === 'vorhanden' ? 'on' : ''}" data-action="set-status" data-status="vorhanden" title="Vorhanden" aria-label="Vorhanden">✓</button>
         <button class="seg ${e.status === 'fehlt' ? 'on' : ''}" data-action="set-status" data-status="fehlt" title="Fehlt" aria-label="Fehlt">✗</button>
         <button class="seg ${e.status === 'beschaedigt' ? 'on' : ''}" data-action="set-status" data-status="beschaedigt" title="Beschädigt" aria-label="Beschädigt">!</button>
