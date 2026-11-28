@@ -8,7 +8,7 @@
 import { emptyData, migrate } from '../../shared/inventory.js';
 
 const DB_NAME = 'technik-inventar';
-const DB_VERSION = 1;
+const DB_VERSION = 2; // 2: eigener Speicher für Fotos
 const KEY = 'main';
 
 let dbPromise;
@@ -16,8 +16,10 @@ export function openDb() {
   dbPromise ??= new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
-      req.result.createObjectStore('data');
-      req.result.createObjectStore('meta');
+      const db = req.result;
+      for (const name of ['data', 'meta', 'images']) {
+        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -35,6 +37,16 @@ function wrap(req) {
 export async function idbGet(storeName, key) {
   const db = await openDb();
   return wrap(db.transaction(storeName).objectStore(storeName).get(key));
+}
+
+export async function idbDelete(storeName, key) {
+  const db = await openDb();
+  const tx = db.transaction(storeName, 'readwrite');
+  tx.objectStore(storeName).delete(key);
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
 }
 
 export async function idbSet(storeName, key, value) {
@@ -87,4 +99,11 @@ export class LocalStore {
       return structuredClone(result);
     });
   }
+}
+
+/** Fotos im Browser: pro Foto { full: Blob, thumb: Blob }. Nicht Teil von Sicherung/Export. */
+export class LocalImages {
+  put(id, { full, thumb }) { return idbSet('images', id, { full, thumb }); }
+  async get(id, variant = 'full') { return (await idbGet('images', id))?.[variant] ?? null; }
+  delete(id) { return idbDelete('images', id); }
 }

@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
@@ -11,7 +11,7 @@ let server, base, dir, file;
 before(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'inventar-'));
   file = path.join(dir, 'inventar.json');
-  server = createApp(new JsonFileStore(file)).listen(0);
+  server = createApp(new JsonFileStore(file), { imageDir: path.join(dir, 'bilder') }).listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -93,6 +93,41 @@ test('API: Lager und Verlauf', async () => {
   assert.equal((await api('GET', '/api/history', undefined, null)).status, 401);
   const del = await api('DELETE', `/api/locations/${wagen.body.id}`);
   assert.equal(del.status, 400, 'Wagen mit Boxen kann nicht gelöscht werden');
+});
+
+test('API: Fotos hochladen, anzeigen, löschen – nicht in der Sicherung', async () => {
+  const item = (await api('POST', '/api/items', { name: 'Fotogerät' })).body;
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const dataUrl = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+
+  assert.equal((await api('POST', `/api/items/${item.id}/images`, { full: dataUrl, thumb: dataUrl }, null)).status, 401);
+  const png = `data:image/png;base64,${Buffer.from('nope').toString('base64')}`;
+  assert.equal((await api('POST', `/api/items/${item.id}/images`, { full: png, thumb: png })).status, 400);
+  const fake = `data:image/jpeg;base64,${Buffer.from('<script>').toString('base64')}`;
+  assert.equal((await api('POST', `/api/items/${item.id}/images`, { full: fake, thumb: fake })).status, 400);
+
+  const up = await api('POST', `/api/items/${item.id}/images`, { full: dataUrl, thumb: dataUrl, width: 10, height: 5 });
+  assert.equal(up.status, 201);
+  const [img] = up.body.images;
+  assert.equal(img.createdBy.name, 'Lars');
+
+  const res = await fetch(`${base}/api/images/${img.id}?v=thumb`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), jpeg);
+  assert.equal((await fetch(`${base}/api/images/..%2F..%2Finventar.json`)).status, 404, 'Kein Zugriff auf andere Dateien');
+
+  const backup = await api('GET', '/api/export');
+  assert.ok(!JSON.stringify(backup.body).includes(jpeg.toString('base64')), 'Keine Bilddaten in der Sicherung');
+
+  const del = await api('DELETE', `/api/items/${item.id}/images/${img.id}`);
+  assert.equal(del.body.images.length, 0);
+  assert.equal((await fetch(`${base}/api/images/${img.id}`)).status, 404);
+
+  // Gerät löschen räumt seine Fotos weg
+  const again = await api('POST', `/api/items/${item.id}/images`, { full: dataUrl, thumb: dataUrl });
+  await api('DELETE', `/api/items/${item.id}?version=${again.body.version}`);
+  assert.deepEqual(await readdir(path.join(dir, 'bilder')), []);
 });
 
 test('API: Sicherung nur für Admins, ohne Sitzungen', async () => {

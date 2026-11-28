@@ -5,6 +5,7 @@
 
 import { ROLES, ROLE_LABEL } from '../../shared/inventory.js';
 import { getStorageMode, setStorageMode } from '../backend.js';
+import { getTheme, setTheme } from '../theme.js';
 import { LinkedFile, canLinkFile, downloadJson, pickJsonFile } from '../storage/file-sync.js';
 import {
   $, actions, esc, today, toast, confirmDialog, registerActions, registerChanges, historyHtml, loginHint, fmtDateTime,
@@ -59,7 +60,14 @@ function sectionGeneral() {
       <p class="muted small">Dieser Browser kann nicht direkt in eine Datei speichern (das geht nur in Chrome/Edge am Computer). Die Daten liegen sicher im Speicher dieses Geräts. Nutze „Sicherung speichern“, um eine Datei zu erhalten, z. B. für iCloud oder zum Weitergeben.</p>
     </section>`;
 
+  const theme = getTheme();
   return `
+    <section class="card pad">
+      <h2>Darstellung</h2>
+      <p class="muted small">„Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Umschalten geht auch jederzeit oben mit ☾/☀︎.</p>
+      ${[['auto', 'Automatisch (wie das Gerät)'], ['dark', 'Dunkel'], ['light', 'Hell']].map(([v, label]) =>
+        `<label class="radio"><input type="radio" name="theme" value="${v}" data-change="theme" ${theme === v ? 'checked' : ''}> ${label}</label>`).join('')}
+    </section>
     <section class="card pad">
       <h2>Wo liegen die Daten?</h2>
       <p>Aktuell: <strong>${backend.kind === 'server' ? 'auf dem gemeinsamen Server (alle Geräte sehen dasselbe)' : 'nur auf diesem Gerät'}</strong>.</p>
@@ -71,7 +79,7 @@ function sectionGeneral() {
     ${fileBlock}
     <section class="card pad">
       <h2>Sicherung</h2>
-      <p class="muted small">Speichert alles (Inventar, Lager, Veranstaltungen, Benutzer, Verlauf) als JSON-Datei bzw. stellt eine Sicherung wieder her. Beim Einlesen wird der aktuelle Stand ersetzt. Für eine Tabelle zum Weitergeben gibt es im Inventar den Excel-Export.</p>
+      <p class="muted small">Speichert alles (Inventar, Lager, Veranstaltungen, Benutzer, Verlauf) als JSON-Datei bzw. stellt eine Sicherung wieder her. Beim Einlesen wird der aktuelle Stand ersetzt. Fotos sind bewusst nicht enthalten, sie bleiben nur in der App. Für eine Tabelle zum Weitergeben gibt es im Inventar den Excel-Export.</p>
       ${isAdmin || noUsers ? `
         ${isAdmin ? '<button class="btn" data-action="export-json">Sicherung speichern</button>' : ''}
         <button class="btn" data-action="import-json">Sicherung einlesen …</button>`
@@ -228,5 +236,6 @@ registerActions({
 });
 
 registerChanges({
+  theme: (el) => setTheme(el.value),
   'storage-mode': (el) => { setStorageMode(el.value); location.reload(); },
 });

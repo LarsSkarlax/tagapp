@@ -45,6 +45,8 @@ export const ITEM_FIELD_LABEL = {
   condition: 'Zustand', notes: 'Notizen',
 };
 
+export const MAX_IMAGES_PER_ITEM = 12;
+
 const SESSION_DAYS = 30;
 const MAX_HISTORY = 5000;
 
@@ -112,6 +114,7 @@ export function migrate(input) {
     v = 3;
   }
   for (const key of ['items', 'locations', 'events', 'users', 'sessions', 'history']) data[key] ??= [];
+  for (const item of data.items) item.images ??= [];
   data.schemaVersion = v;
   return data;
 }
@@ -227,7 +230,7 @@ export function sanitizeItem(input) {
     model: text(input.model, 'Modell', { max: 80 }),
     serialNumber: text(input.serialNumber, 'Seriennummer', { max: 80 }),
     condition,
-    notes: text(input.notes, 'Notizen', { max: 2000 }),
+    notes: text(input.notes, 'Notizen', { max: 10000 }),
   };
 }
 
@@ -564,7 +567,7 @@ export class InventoryService {
     return this.store.transaction((data) => {
       if (fields.locationId) find(data.locations, fields.locationId, 'Lagerort');
       const ts = now();
-      const item = { id: newId(), ...fields, version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user) };
+      const item = { id: newId(), ...fields, images: [], version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user) };
       data.items.push(item);
       const where = fields.locationId ? ` in ${locationIndex(data.locations).path(fields.locationId)}` : '';
       this.#log(data, user, { type: 'item', entityId: item.id, entityName: item.name, action: 'create', text: `Gerät angelegt (${item.quantity}×${where})` });
@@ -594,7 +597,45 @@ export class InventoryService {
       checkVersion(item, expectedVersion, 'Dieser Eintrag');
       data.items = data.items.filter((i) => i.id !== id);
       this.#log(data, user, { type: 'item', entityId: id, entityName: item.name, action: 'delete', text: 'Gerät gelöscht' });
-      return { id };
+      // Die Fotos selbst liegen woanders; der Aufrufer räumt sie anhand dieser Liste weg.
+      return { id, images: item.images ?? [] };
+    });
+  }
+
+  // ---------- Fotos ----------
+  // Hier stehen nur die Angaben zu den Fotos (id, Größe, wer, wann). Die
+  // Bilddateien selbst liegen getrennt: im Browser in IndexedDB, auf dem
+  // Server als Dateien. Sie sind deshalb auch nicht in Sicherung/Export.
+
+  async addItemImage(itemId, { id, width, height, size } = {}) {
+    const user = await this.#requireUser();
+    if (!/^[0-9a-f-]{36}$/.test(String(id ?? ''))) throw new ValidationError('Ungültige Bild-ID.');
+    return this.store.transaction((data) => {
+      const item = find(data.items, itemId, 'Eintrag');
+      item.images ??= [];
+      if (item.images.length >= MAX_IMAGES_PER_ITEM) {
+        throw new ValidationError(`Höchstens ${MAX_IMAGES_PER_ITEM} Fotos pro Gerät.`);
+      }
+      const ts = now();
+      item.images.push({
+        id, width: Number(width) || null, height: Number(height) || null, size: Number(size) || null,
+        createdAt: ts, createdBy: userRef(user),
+      });
+      touch(item, user, ts);
+      this.#log(data, user, { type: 'item', entityId: itemId, entityName: item.name, action: 'image', text: 'Foto hinzugefügt' });
+      return item;
+    });
+  }
+
+  async removeItemImage(itemId, imageId) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const item = find(data.items, itemId, 'Eintrag');
+      if (!(item.images ?? []).some((img) => img.id === imageId)) throw new NotFoundError('Foto nicht gefunden.');
+      item.images = item.images.filter((img) => img.id !== imageId);
+      touch(item, user);
+      this.#log(data, user, { type: 'item', entityId: itemId, entityName: item.name, action: 'image', text: 'Foto gelöscht' });
+      return item;
     });
   }
 

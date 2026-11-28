@@ -2,6 +2,7 @@
 
 import { CONDITION_LABEL, locationIndex } from '../../shared/inventory.js';
 import { $, esc, registerChanges } from '../ui.js';
+import { thumbHtml } from '../images.js';
 import { itemMatches } from './inventory.js';
 
 const state = { query: '' };
@@ -28,6 +29,7 @@ export async function viewSearch() {
         </a></li>`).join('')}</ul>` : ''}
       ${foundItems.length ? `<h3>Geräte (${foundItems.length})</h3><ul class="list">${foundItems.map((i) => `
         <li><a class="card item result" href="#/inventar/${esc(i.id)}">
+          ${thumbHtml(i, 'large')}
           <div class="item-main">
             <strong>${esc(i.name)}</strong>
             <span class="where-inline">📍 ${i.locationId ? esc(loc.path(i.locationId)) : '<span class="muted">kein Lagerort</span>'}${i.locationDetail ? ` · ${esc(i.locationDetail)}` : ''}</span>

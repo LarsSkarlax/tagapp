@@ -5,7 +5,7 @@ Inventar-App der Veranstaltungstechnik-AG am AEG Sankt Augustin. Web-App (PWA) f
 ## Bereiche
 
 - **Suche:** Ein Suchfeld für alles (Name, Hersteller, Modell, Inventar-/Seriennummer, Notizen, Name von Wagen/Box). Jedes Ergebnis zeigt sofort, **wo das Gerät hingehört**, z. B. „📍 Kabelwagen 1 › Box 3 · rechts“.
-- **Inventar:** Geräte anlegen, bearbeiten, löschen. Pro Gerät: Name, Kategorie, Anzahl, **Lagerort** (Wagen/Box) und Platz, Hersteller, Modell, Inventar- und Seriennummer, Zustand, Notizen. Jedes Gerät hat eine Detailseite mit Verlauf und den Veranstaltungen, bei denen es dabei war. Filter nach Kategorie und Lagerort. **Excel-Export** (.xlsx) mit den Blättern „Inventar“, „Nach Lagerort“ (Packliste je Wagen/Box) und „Nach Kategorie“.
+- **Inventar:** Geräte anlegen, bearbeiten, löschen. Pro Gerät: Name, Kategorie, Anzahl, **Lagerort** (Wagen/Box) und Platz, Hersteller, Modell, Inventar- und Seriennummer, Zustand, **Notizen** (beliebiger Text, direkt auf der Geräteseite bearbeitbar) und **Fotos** (Kamera oder Galerie, bis zu 12 pro Gerät, werden automatisch verkleinert). Jedes Gerät hat eine Detailseite mit Verlauf und den Veranstaltungen, bei denen es dabei war. Filter nach Kategorie und Lagerort. **Excel-Export** (.xlsx) mit den Blättern „Inventar“, „Nach Lagerort“ (Packliste je Wagen/Box) und „Nach Kategorie“.
 - **Lager:** Lagerorte als Baum, z. B. *Kabelwagen 1* mit *Box 1 – XLR*, *Box 2 – Strom*. Auf der Seite eines Wagens sieht man jede Box mit allem, was hineingehört, und kann direkt Geräte hinzufügen.
 - **Veranstaltungen:** eigener Bereich mit Unter-Reitern
   - *Übersicht* (Datum, Ort, Notizen)
@@ -13,7 +13,15 @@ Inventar-App der Veranstaltungstechnik-AG am AEG Sankt Augustin. Web-App (PWA) f
   - *Rückkontrolle* (nach der Veranstaltung abhaken: ✓ vorhanden, ✗ fehlt, ! beschädigt, Anzahl zurück, Notiz; bei jedem Gerät steht, wer es wann markiert hat)
   - *Verlauf*
   Weitere Bausteine (Packliste, Team, Ablaufplan …) werden in `public/js/views/events.js` als neuer Eintrag in `SECTIONS` ergänzt.
-- **Einstellungen (⚙︎):** Speicherort, Datei, Sicherung · **Benutzer** · **Verlauf** aller Änderungen.
+- **Einstellungen (⚙︎):** Darstellung, Speicherort, Datei, Sicherung · **Benutzer** · **Verlauf** aller Änderungen.
+- **Dark Mode:** Knopf ☾/☀︎ oben oder unter Einstellungen (Automatisch/Dunkel/Hell). Das dunkle Design ist extra gedimmt für die Arbeit hinter der Bühne.
+
+## Fotos
+
+Fotos werden **nur intern** gespeichert und sind weder im Excel-Export noch in der JSON-Sicherung enthalten:
+- ohne Server im Browser (IndexedDB, getrennt von den übrigen Daten),
+- mit Server als Dateien im Ordner `data/bilder/` (änderbar mit `IMAGE_DIR`).
+Wer die Fotos sichern will, kopiert diesen Ordner.
 
 ## Anmeldung und Rechte
 
@@ -73,6 +81,8 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
   js/app.js                     Navigation, Anmeldung
   js/backend.js                 wählt lokal oder Server, merkt sich die Anmeldung
   js/ui.js                      gemeinsame Bausteine der Oberfläche
+  js/theme.js                   Hell/Dunkel
+  js/images.js                  Fotos verkleinern, speichern, anzeigen
   js/views/                     ein Modul pro Bereich: search, inventory, storage, events, settings
   js/storage/local-store.js     Speicher im Browser (IndexedDB)
   js/storage/file-sync.js       JSON-Datei: Export/Import, Datei verbinden (Chrome/Edge), Teilen auf iPad
@@ -80,6 +90,7 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
 src/
   server.js, app.js             optionaler Server mit REST-API
   storage/JsonFileStore.js      Speicher als JSON-Datei auf dem Server
+  storage/ImageStore.js         Fotos als Dateien auf dem Server
 test/                           automatische Tests (node:test)
 docs/IDEEN.md                   Ideen für später
 ```
@@ -109,6 +120,9 @@ Anmeldung über den Header `Authorization: Bearer <token>`. Lesen geht ohne Anme
 | PUT | `/api/events/:id/items` | Geräteliste festlegen (`itemIds`, `version`) |
 | PATCH | `/api/events/:id/items/:itemId` | ein Gerät ändern/abhaken (`quantity`, `status`, `returned`, `note`) |
 | POST | `/api/events/:id/return-check/complete`, `/reopen` | Rückkontrolle abschließen / wieder öffnen |
+| POST | `/api/items/:id/images` | Foto hochladen (`full`/`thumb` als JPEG-Daten-URL) |
+| DELETE | `/api/items/:id/images/:imageId` | Foto löschen |
+| GET | `/api/images/:imageId[?v=thumb]` | Foto anzeigen |
 | GET | `/api/export/inventar.xlsx` | Inventar als Excel |
 | GET | `/api/export`, POST `/api/import` | Sicherung (nur Admin) |
 | GET | `/api/revision` | Änderungszähler |

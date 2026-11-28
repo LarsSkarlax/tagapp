@@ -9,6 +9,7 @@
 import { InventoryService } from '../shared/inventory.js';
 import { LocalStore } from './storage/local-store.js';
 import { RemoteService } from './storage/remote-service.js';
+import { createImageApi } from './images.js';
 
 const MODE_KEY = 'technik-inventar:storageMode';
 const TOKEN_KEY = 'technik-inventar:token';
@@ -39,6 +40,7 @@ export async function createBackend() {
   }
 
   backend.session = session;
+  backend.images = createImageApi(backend);
 
   backend.refreshSession = async () => {
     session.hasUsers = await backend.service.hasUsers();

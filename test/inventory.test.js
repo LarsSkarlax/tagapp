@@ -281,3 +281,32 @@ test('Verlauf: wer hat was abgehakt', async () => {
   const completed = await admin.completeReturnCheck(event.id);
   assert.equal(completed.returnCheck.completedBy.name, 'Ada Admin');
 });
+
+test('Fotos: Angaben am Gerät, Höchstzahl, Löschen liefert Liste zum Aufräumen', async () => {
+  const s = setup();
+  const item = await s.createItem({ name: 'Scheinwerfer' });
+  assert.deepEqual(item.images, []);
+  const id = () => globalThis.crypto.randomUUID();
+  const first = id();
+  let updated = await s.addItemImage(item.id, { id: first, width: 1600, height: 1200, size: 1234 });
+  assert.equal(updated.images[0].createdBy.name, 'Ada Admin');
+  await assert.rejects(s.addItemImage(item.id, { id: '../hack' }), ValidationError);
+  for (let n = 1; n < 12; n++) await s.addItemImage(item.id, { id: id() });
+  await assert.rejects(s.addItemImage(item.id, { id: id() }), ValidationError, 'Höchstens 12');
+  updated = await s.removeItemImage(item.id, first);
+  assert.equal(updated.images.length, 11);
+  await assert.rejects(s.removeItemImage(item.id, first), NotFoundError);
+  const [h] = await s.listHistory({ entityId: item.id });
+  assert.equal(h.text, 'Foto gelöscht');
+  const res = await s.deleteItem(item.id);
+  assert.equal(res.images.length, 11);
+  await assert.rejects(setup(null).addItemImage('x', { id: id() }), AuthError);
+});
+
+test('Notizen: langer, beliebiger Text', async () => {
+  const s = setup();
+  const notes = 'Zeile 1\nZeile 2 – äöü € <b>kein HTML</b>\n'.repeat(150);
+  const item = await s.createItem({ name: 'Mischpult', notes });
+  assert.equal(item.notes, notes.trim());
+  await assert.rejects(s.createItem({ name: 'X', notes: 'x'.repeat(10001) }), ValidationError);
+});

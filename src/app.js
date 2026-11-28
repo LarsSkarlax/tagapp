@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { InventoryService } from '../public/shared/inventory.js';
 import { inventoryToXlsx } from '../public/shared/excel-export.js';
+import { ImageStore, decodeJpegDataUrl } from './storage/ImageStore.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -15,11 +16,12 @@ const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
  * zwischen "lokal" und "Server" umschalten kann, ohne dass sich die
  * Oberfläche ändert. Anmeldung: Header `Authorization: Bearer <token>`.
  */
-export function createApp(store) {
+export function createApp(store, { imageDir = 'data/bilder' } = {}) {
   const base = new InventoryService(store);
+  const images = new ImageStore(imageDir);
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '10mb' }));
+  app.use(express.json({ limit: '15mb' }));
 
   // Wer ist angemeldet? Für jede Anfrage ein eigener Service mit diesem Benutzer.
   const tokenOf = (req) => /^Bearer (\S+)$/.exec(req.get('authorization') ?? '')?.[1] ?? null;
@@ -69,7 +71,42 @@ export function createApp(store) {
   app.get('/api/items/:id', route((s, req) => s.getItem(req.params.id)));
   app.post('/api/items', route((s, req) => s.createItem(req.body), 201));
   app.put('/api/items/:id', route((s, req) => s.updateItem(req.params.id, req.body, ver(req))));
-  app.delete('/api/items/:id', route((s, req) => s.deleteItem(req.params.id, ver(req))));
+  app.delete('/api/items/:id', route(async (s, req) => {
+    const res = await s.deleteItem(req.params.id, ver(req));
+    for (const img of res.images) await images.delete(img.id);
+    return res;
+  }));
+
+  // Fotos (nur intern gespeichert – nicht in Sicherung oder Excel)
+  app.post('/api/items/:id/images', route(async (s, req) => {
+    if (!req.user) throw Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 });
+    const full = decodeJpegDataUrl(req.body?.full, 8 * 1024 * 1024);
+    const thumb = decodeJpegDataUrl(req.body?.thumb, 1024 * 1024);
+    if (!full || !thumb) throw Object.assign(new Error('Das Foto konnte nicht gelesen werden (nur JPEG).'), { status: 400 });
+    const id = globalThis.crypto.randomUUID();
+    await images.put(id, { full, thumb });
+    try {
+      return await s.addItemImage(req.params.id, { id, width: req.body.width, height: req.body.height, size: full.length });
+    } catch (err) {
+      await images.delete(id);
+      throw err;
+    }
+  }, 201));
+  app.delete('/api/items/:id/images/:imageId', route(async (s, req) => {
+    const item = await s.removeItemImage(req.params.id, req.params.imageId);
+    await images.delete(req.params.imageId);
+    return item;
+  }));
+  app.get('/api/images/:imageId', (req, res) => {
+    const file = images.file(req.params.imageId, req.query.v === 'thumb' ? 'thumb' : 'full');
+    if (!file) return res.status(404).json({ error: 'Foto nicht gefunden.' });
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.type('image/jpeg');
+    return res.sendFile(file, (err) => {
+      if (err && !res.headersSent) res.status(404).json({ error: 'Foto nicht gefunden.' });
+    });
+  });
 
   // Veranstaltungen
   app.get('/api/events', route((s) => s.listEvents()));

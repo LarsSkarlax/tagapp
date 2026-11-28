@@ -108,6 +108,23 @@ export class RemoteService {
   completeReturnCheck(eventId, options) { return this.#call('POST', `/events/${eventId}/return-check/complete`, options); }
   reopenReturnCheck(eventId) { return this.#call('POST', `/events/${eventId}/return-check/reopen`, {}); }
 
+  // Fotos: werden als JPEG (Daten-URL) hochgeladen und vom Server als Dateien gespeichert.
+  async uploadItemImage(itemId, { full, thumb, width, height }) {
+    const [fullUrl, thumbUrl] = await Promise.all([blobToDataUrl(full), blobToDataUrl(thumb)]);
+    return this.#call('POST', `/items/${itemId}/images`, { full: fullUrl, thumb: thumbUrl, width, height });
+  }
+  removeItemImage(itemId, imageId) { return this.#call('DELETE', `/items/${itemId}/images/${imageId}`); }
+  imageUrl(imageId, variant = 'full') { return `${this.baseUrl}/api/images/${imageId}${variant === 'thumb' ? '?v=thumb' : ''}`; }
+
   exportData() { return this.#call('GET', '/export'); }
   importData(data) { return this.#call('POST', '/import', data); }
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
 }

@@ -9,6 +9,8 @@
 // Ein neuer Bereich = neue Datei in views/ + Eintrag in PAGES + Link in index.html.
 
 import { createBackend } from './backend.js';
+import { applyTheme, toggleTheme } from './theme.js';
+import { hydrateImages } from './images.js';
 import { $, $$, actions, changes, esc, toast, registerActions } from './ui.js';
 import { initSearch, viewSearch } from './views/search.js';
 import { initInventory, viewInventory } from './views/inventory.js';
@@ -41,6 +43,7 @@ async function render() {
   const main = $('main');
   try {
     main.innerHTML = await PAGES[page](id ? decodeURIComponent(id) : undefined, section);
+    hydrateImages(main, backend.images);
   } catch (err) {
     main.innerHTML = `<p class="empty">${esc(err.message)}</p><p><a href="#/${page}">Zurück</a></p>`;
   }
@@ -114,6 +117,7 @@ async function submitLogin(e) {
 }
 
 registerActions({
+  'toggle-theme': () => toggleTheme(),
   login: () => openLogin(),
   'user-menu': () => {
     const dlg = $('#user-menu');
@@ -166,6 +170,7 @@ async function onDataChanged(source) {
 }
 
 async function start() {
+  applyTheme();
   backend = await createBackend();
   const context = {
     backend, render, renderStatus, handleError,

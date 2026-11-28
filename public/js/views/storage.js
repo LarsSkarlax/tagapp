@@ -5,6 +5,7 @@ import { CONDITION_LABEL, locationIndex } from '../../shared/inventory.js';
 import {
   $, esc, toast, confirmDialog, registerActions, changedBy, locationOptions, locationLinks, loginHint, countText,
 } from '../ui.js';
+import { thumbHtml } from '../images.js';
 
 let ctx; // { backend, render, handleError, canEdit }
 const svc = () => ctx.backend.service;
@@ -17,6 +18,7 @@ export function initStorage(context) {
 
 const itemRow = (i) => `
   <li><a class="card item compact" href="#/inventar/${esc(i.id)}">
+    ${thumbHtml(i, 'small')}
     <div class="item-main">
       <strong>${esc(i.name)}</strong>
       ${i.locationDetail || i.inventoryNumber ? `<span class="muted small">${esc([i.locationDetail, i.inventoryNumber].filter(Boolean).join(' · '))}</span>` : ''}
