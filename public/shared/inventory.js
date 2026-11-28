@@ -295,10 +295,14 @@ export function placeIndex(items, locations, loc = locationIndex(locations)) {
 
 // ---------- Verbrauchsmaterial ----------
 
-/** „3 Rollen“ bei Verbrauchsmaterial, sonst „3×“. */
+// Für „1 Rolle“ statt „1 Rollen“ – die Einheit ist freier Text, daher nur die üblichen.
+const SINGULAR = { rollen: 'Rolle', packungen: 'Packung', dosen: 'Dose', flaschen: 'Flasche', kartons: 'Karton', tuben: 'Tube', kisten: 'Kiste', schachteln: 'Schachtel', tüten: 'Tüte' };
+
+/** „3 Rollen“ / „1 Rolle“ bei Verbrauchsmaterial, sonst „3×“. */
 export function amountText(quantity, item) {
   if (item?.kind !== 'verbrauch') return `${quantity}×`;
-  return `${quantity} ${item.unit || 'Stück'}`;
+  const unit = item.unit || 'Stück';
+  return `${quantity} ${quantity === 1 ? SINGULAR[unit.toLowerCase()] ?? unit : unit}`;
 }
 
 /**

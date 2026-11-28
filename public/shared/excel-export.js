@@ -71,7 +71,7 @@ export function inventoryToXlsx(items, locations = []) {
     const key = i.category || 'Ohne Kategorie';
     const s = perCategory.get(key) ?? { entries: 0, pieces: 0, notOk: 0 };
     s.entries += 1;
-    s.pieces += i.quantity;
+    s.pieces += kind(i) === 'verbrauch' ? 0 : i.quantity; // Material zählt nicht als „Teile“
     if (i.condition !== 'ok') s.notOk += 1;
     perCategory.set(key, s);
   }

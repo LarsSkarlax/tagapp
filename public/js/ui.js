@@ -1,5 +1,7 @@
 // Kleine Hilfsfunktionen für die Oberfläche, die alle Ansichten nutzen.
 
+import { amountText, stockStatus } from '../shared/inventory.js';
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
@@ -92,7 +94,41 @@ export function locationLinks(loc, id) {
   return chain.map((l) => `<a href="#/lager/${esc(l.id)}">${esc(l.name)}</a>`).join(' <span class="muted">›</span> ');
 }
 
-const TYPE_LINK = { item: 'inventar', location: 'lager', event: 'veranstaltungen' };
+/** Wo gehört ein Eintrag hin – als Links, bei Set-Teilen mit dem Set: Technikraum › 🧳 Funk-Case 1 */
+export function placeLinks(place, item) {
+  const set = place.setOf(item);
+  const locationId = place.locationIdOf(item);
+  const base = locationId ? locationLinks(place.loc, locationId) : '';
+  if (!set) return base || '<span class="muted">kein Lagerort</span>';
+  const setLink = `<a href="#/inventar/${esc(set.id)}">🧳 ${esc(set.name)}</a>`;
+  return base ? `${base} <span class="muted">›</span> ${setLink}` : setLink;
+}
+
+/** <option>-Liste für „Wo gehört es hin?“: Lagerorte (loc:…) und Sets (set:…). */
+export function placeOptions(loc, sets, { locationId = null, setId = null } = {}) {
+  const locs = loc.tree().map(({ location, depth }) =>
+    `<option value="loc:${esc(location.id)}" ${!setId && location.id === locationId ? 'selected' : ''}>${'\u00a0\u00a0'.repeat(depth)}${esc(location.name)}</option>`).join('');
+  const setOpts = sets.map((s) => `<option value="set:${esc(s.id)}" ${s.id === setId ? 'selected' : ''}>🧳 ${esc(s.name)}</option>`).join('');
+  return `<option value="">– kein Lagerort –</option>
+    ${locs ? `<optgroup label="Lagerorte">${locs}</optgroup>` : ''}
+    ${setOpts ? `<optgroup label="In einem Set / Case">${setOpts}</optgroup>` : ''}`;
+}
+
+/** „4×“ bzw. „3 Rollen“ */
+export const amount = (item, quantity = item.quantity) => esc(amountText(quantity, item));
+
+/** Warnung bei Verbrauchsmaterial, sonst nichts. */
+export function stockPill(item) {
+  const st = stockStatus(item);
+  if (st === 'leer') return '<span class="pill pill-fehlt">Leer</span>';
+  if (st === 'niedrig') return '<span class="pill pill-beschaedigt">Nachkaufen</span>';
+  return '';
+}
+
+/** Labels (z. B. Team-Bereiche) als kleine Pillen. */
+export const labelPills = (list = []) => list.map((t) => `<span class="pill pill-label">${esc(t)}</span>`).join(' ');
+
+const TYPE_LINK = { item: 'inventar', location: 'lager', event: 'veranstaltungen', article: 'wissen' };
 
 /** Verlaufseinträge als Liste. `withEntity`: auch zeigen, worum es geht. */
 export function historyHtml(entries, { withEntity = true } = {}) {

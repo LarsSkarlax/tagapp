@@ -5,6 +5,7 @@
 //   Inventar          -> views/inventory.js   (#/inventar/<id> = Detailseite)
 //   Lager             -> views/storage.js     (#/lager/<id> = Wagen/Box)
 //   Veranstaltungen   -> views/events.js      (mit eigenen Unter-Reitern)
+//   Wissen            -> views/knowledge.js   (#/wissen/<id> = Anleitung)
 //   Einstellungen     -> views/settings.js    (Allgemein, Benutzer, Verlauf)
 // Ein neuer Bereich = neue Datei in views/ + Eintrag in PAGES + Link in index.html.
 
@@ -16,6 +17,7 @@ import { initSearch, viewSearch } from './views/search.js';
 import { initInventory, viewInventory } from './views/inventory.js';
 import { initStorage, viewStorage } from './views/storage.js';
 import { initEvents, viewEvents, viewEvent } from './views/events.js';
+import { initKnowledge, viewKnowledge } from './views/knowledge.js';
 import { initSettings, viewSettings, linkedFile, syncFile } from './views/settings.js';
 
 const PAGES = {
@@ -23,6 +25,7 @@ const PAGES = {
   inventar: (id) => viewInventory(id),
   lager: (id) => viewStorage(id),
   veranstaltungen: (id, section) => (id ? viewEvent(id, section) : viewEvents()),
+  wissen: (id) => viewKnowledge(id),
   einstellungen: (section) => viewSettings(section),
 };
 const DEFAULT_PAGE = 'suche';
@@ -177,7 +180,7 @@ async function start() {
     user: () => backend.session.user,
     canEdit: () => Boolean(backend.session.user),
   };
-  for (const init of [initSearch, initInventory, initStorage, initEvents, initSettings]) init(context);
+  for (const init of [initSearch, initInventory, initStorage, initEvents, initKnowledge, initSettings]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.

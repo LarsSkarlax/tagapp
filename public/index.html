@@ -33,6 +33,7 @@
       <a href="#/inventar" data-page="inventar">Inventar</a>
       <a href="#/lager" data-page="lager">Lager</a>
       <a href="#/veranstaltungen" data-page="veranstaltungen">Veranstaltungen</a>
+      <a href="#/wissen" data-page="wissen">Wissen</a>
     </nav>
   </header>
 
@@ -40,20 +41,33 @@
   <div id="toasts" aria-live="polite"></div>
 
   <dialog id="item-dialog">
-    <form id="item-form">
+    <form id="item-form" data-kind="geraet">
       <h2>Gerät</h2>
+      <div class="switch" role="radiogroup" aria-label="Art">
+        <label><input type="radio" name="kind" value="geraet" data-change="item-kind" checked> Gerät</label>
+        <label><input type="radio" name="kind" value="verbrauch" data-change="item-kind"> Verbrauchs&shy;material</label>
+        <label><input type="radio" name="kind" value="set" data-change="item-kind"> Set / Case</label>
+      </div>
+      <p class="muted small kind-help only-geraet">Geräte und Kabel, die nach jeder Veranstaltung wieder zurückkommen.</p>
+      <p class="muted small kind-help only-verbrauch">Wird verbraucht, z. B. Gaffa, Batterien, Kabelbinder – mit Bestand und Warnung zum Nachkaufen.</p>
+      <p class="muted small kind-help only-set">Fest bestücktes Case, z. B. Funk-Case. Was hineingehört, legst du danach auf der Seite des Sets fest.</p>
       <label>Name *<input name="name" required maxlength="120" placeholder="z. B. Funkmikrofon Shure SM58"></label>
       <div class="row">
         <label>Kategorie<input name="category" list="categories" maxlength="60" placeholder="z. B. Mikrofone"></label>
-        <label class="narrow">Anzahl<input name="quantity" type="number" min="0" step="1" inputmode="numeric" required></label>
+        <label class="narrow not-set"><span class="only-geraet">Anzahl</span><span class="only-verbrauch">Bestand</span><input name="quantity" type="number" min="0" step="1" inputmode="numeric" required></label>
       </div>
+      <div class="row only-verbrauch">
+        <label>Einheit<input name="unit" list="units" maxlength="20" placeholder="z. B. Rollen"></label>
+        <label>Mindestbestand<input name="minStock" type="number" min="0" step="1" inputmode="numeric" placeholder="keiner"></label>
+      </div>
+      <p class="muted small only-verbrauch">Sind nur noch so viele oder weniger da, steht das Material auf der Nachkaufliste.</p>
       <fieldset class="group">
         <legend>Wo gehört es hin?</legend>
         <div class="row">
-          <label>Lagerort<select name="locationId"></select></label>
+          <label>Lagerort oder Set<select name="place"></select></label>
           <label>Platz / Details<input name="locationDetail" maxlength="120" placeholder="z. B. linkes Fach, unten"></label>
         </div>
-        <p class="muted small">Wagen und Boxen legst du im Bereich „Lager“ an.</p>
+        <p class="muted small">Wagen und Boxen legst du im Bereich „Lager“ an, Sets/Cases hier im Inventar mit der Art „Set / Case“.</p>
       </fieldset>
       <details class="more">
         <summary>Weitere Details</summary>
@@ -77,6 +91,65 @@
     </form>
   </dialog>
   <datalist id="categories"></datalist>
+  <datalist id="units"><option value="Stück"><option value="Rollen"><option value="Packungen"><option value="Meter"><option value="Paar"><option value="Dosen"></datalist>
+  <datalist id="topics"></datalist>
+
+  <dialog id="stock-dialog">
+    <form id="stock-form" data-mode="take">
+      <h2>Bestand buchen</h2>
+      <p id="stock-current" class="muted small"></p>
+      <div class="switch" role="radiogroup" aria-label="Was ist passiert?">
+        <label><input type="radio" name="mode" value="take" data-change="stock-mode" checked> Entnommen</label>
+        <label><input type="radio" name="mode" value="add" data-change="stock-mode"> Aufgefüllt</label>
+        <label><input type="radio" name="mode" value="count" data-change="stock-mode"> Gezählt</label>
+      </div>
+      <label><span class="mode-take">Wie viel wurde entnommen?</span><span class="mode-add">Wie viel kam dazu?</span><span class="mode-count">Wie viel ist jetzt da?</span>
+        <input name="amount" type="number" min="0" step="1" inputmode="numeric" required></label>
+      <label>Notiz<input name="note" maxlength="200" placeholder="z. B. für die Theater-Probe, neu bestellt"></label>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Buchen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="set-add-dialog">
+    <form id="set-add-form">
+      <h2>In das Set legen</h2>
+      <p class="muted small">Welche vorhandenen Einträge gehören fest in dieses Set? Sie gehören danach dorthin, wo das Set liegt.</p>
+      <input type="search" id="set-add-filter" data-input="set-add-filter" placeholder="Filtern …" aria-label="Filtern">
+      <div id="set-add-items" class="check-items"></div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Hineinlegen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="article-dialog" class="wide">
+    <form id="article-form">
+      <h2>Anleitung</h2>
+      <div class="row">
+        <label>Titel *<input name="title" required maxlength="140" placeholder="z. B. X32 einschalten und Szene laden"></label>
+        <label class="narrow">Bereich<input name="topic" list="topics" maxlength="40" placeholder="z. B. Ton"></label>
+      </div>
+      <label>Text<textarea name="body" rows="14" maxlength="50000" placeholder="# Überschrift&#10;- Punkt&#10;1. Schritt&#10;**fett**, Links wie https://…"></textarea></label>
+      <p class="muted small">Formatieren: <code># Überschrift</code>, <code>- Liste</code>, <code>1. Schritt</code>, <code>**fett**</code>, <code>`Code`</code>, Links werden automatisch erkannt.</p>
+      <details class="more">
+        <summary>Verknüpfte Geräte <span id="article-item-count" class="muted"></span></summary>
+        <input type="search" id="article-item-filter" data-input="article-item-filter" placeholder="Filtern …" aria-label="Geräte filtern">
+        <div id="article-items" class="check-items"></div>
+      </details>
+      <div class="dialog-actions">
+        <button type="button" id="article-delete" class="btn danger">Löschen</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="notes-dialog" class="wide">
     <form id="notes-form">
@@ -153,6 +226,7 @@
       <h2>Rückkontrolle abschließen</h2>
       <p id="complete-open"><label><input type="checkbox" name="markOpenAsMissing"> Die <span id="complete-open-count"></span> noch offenen Geräte als „fehlt“ markieren</label></p>
       <p id="complete-damaged"><label><input type="checkbox" name="markDamagedAsDefect"> Beschädigte Geräte im Inventar auf „Defekt“ setzen</label></p>
+      <p id="complete-consumption"><label><input type="checkbox" name="bookConsumption"> Verbrauchtes Material vom Bestand abbuchen<span id="complete-consumption-list" class="muted small"></span></label></p>
       <p class="muted small">Danach ist die Rückkontrolle gesperrt. Sie kann bei Bedarf wieder geöffnet werden.</p>
       <div class="dialog-actions">
         <span class="spacer"></span>
@@ -209,7 +283,9 @@
         <label>Name *<input name="displayName" required maxlength="60" placeholder="Vor- und Nachname"></label>
         <label>Benutzername *<input name="username" required maxlength="32" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="z. B. max.m"></label>
       </div>
-      <label id="user-role-row">Rolle<select name="role"></select></label>
+      <label>Labels / Bereiche<input name="teams" maxlength="200" placeholder="z. B. Licht, Ton" autocomplete="off" data-input="user-teams"></label>
+      <div id="team-chips" class="chips" aria-label="Vorschläge"></div>
+      <label id="user-role-row">Rolle (Rechte in der App)<select name="role"></select></label>
       <label id="user-active-row" class="toggle"><input type="checkbox" name="active"> Aktiv (darf sich anmelden)</label>
       <label id="user-current-row">Aktuelles Passwort<input name="currentPassword" type="password" autocomplete="current-password"></label>
       <div class="row">

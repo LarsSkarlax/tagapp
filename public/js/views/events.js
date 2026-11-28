@@ -4,10 +4,12 @@
 // Packliste, Team, Ablaufplan – werden einfach als weiterer Eintrag in
 // SECTIONS ergänzt: { id, label, render(event) }.
 
-import { CONDITION_LABEL, RETURN_STATUS_LABEL, summarizeReturnCheck } from '../../shared/inventory.js';
+import {
+  CONDITION_LABEL, RETURN_STATUS_LABEL, summarizeReturnCheck, eventConsumption, placeIndex, amountText,
+} from '../../shared/inventory.js';
 import {
   $, $$, esc, fmtDate, fmtDateTime, today, groupBy, toast, confirmDialog, textDialog, registerActions, registerChanges,
-  changedBy, loginHint, historyHtml,
+  changedBy, loginHint, historyHtml, amount, plural,
 } from '../ui.js';
 
 let ctx; // { backend, render, handleError, canEdit }
@@ -28,6 +30,26 @@ export function initEvents(context) {
 }
 
 const svc = () => ctx.backend.service;
+
+/**
+ * Teilt die Einträge einer Veranstaltung auf: Sets mit ihrem Inhalt zuerst,
+ * der Rest nach Kategorie. `entries` darf gefiltert sein (z. B. nur offene).
+ */
+function groupEntries(event, entries = event.items) {
+  const sets = event.items.filter((e) => e.kind === 'set');
+  const setIds = new Set(sets.map((e) => e.itemId));
+  const boxes = sets
+    .map((set) => ({ set, self: entries.includes(set), parts: entries.filter((e) => e.setId === set.itemId && e.kind !== 'set') }))
+    .filter((b) => b.self || b.parts.length);
+  const rest = entries.filter((e) => e.kind !== 'set' && !(e.setId && setIds.has(e.setId)));
+  return { boxes, categories: groupBy(rest, (e) => e.category || 'Ohne Kategorie') };
+}
+
+/** „Verbraucht: 5 Stück Batterien AA, 1 Rollen Gaffa“ */
+function consumptionText(event) {
+  const used = eventConsumption(event);
+  return used.length ? used.map((c) => `${amountText(c.used, c)} ${c.name}`).join(', ') : '';
+}
 
 function returnCheckBadge(event) {
   const s = summarizeReturnCheck(event);
@@ -95,7 +117,8 @@ export async function viewEvent(id, sectionId) {
 
 function sectionOverview(event) {
   const s = summarizeReturnCheck(event);
-  const pieces = event.items.reduce((sum, e) => sum + e.quantity, 0);
+  // Verbrauchsmaterial zählt nicht als „Teile“ (sonst wären 40 Batterien 40 Teile).
+  const pieces = event.items.reduce((sum, e) => sum + (e.kind === 'verbrauch' ? 0 : e.quantity), 0);
   const check = !s.total ? 'Noch keine Geräte eingeplant.'
     : event.returnCheck.completedAt ? `Abgeschlossen am ${fmtDate(event.returnCheck.completedAt)}${event.returnCheck.completedBy ? ` von ${event.returnCheck.completedBy.name}` : ''}: ${s.vorhanden} vorhanden, ${s.fehlt} fehlt, ${s.beschaedigt} beschädigt.`
       : `${s.total - s.offen} von ${s.total} Geräten geprüft.`;
@@ -106,6 +129,7 @@ function sectionOverview(event) {
         <dt>Ort</dt><dd>${esc(event.location) || '–'}</dd>
         <dt>Geräte</dt><dd>${s.total ? `${s.total} Einträge, ${pieces} Teile <a href="#/veranstaltungen/${esc(event.id)}/geraete">ansehen</a>` : `– <a href="#/veranstaltungen/${esc(event.id)}/geraete">Geräte einplanen</a>`}</dd>
         <dt>Rückkontrolle</dt><dd>${esc(check)}</dd>
+        ${consumptionText(event) ? `<dt>Verbraucht</dt><dd>${esc(consumptionText(event))}</dd>` : ''}
         <dt>Notizen</dt><dd class="pre">${esc(event.notes) || '–'}</dd>
       </dl>
       <p class="muted small">${changedBy(event)}</p>
@@ -120,25 +144,37 @@ async function sectionItems(event) {
   const closed = Boolean(event.returnCheck.completedAt);
   const locked = closed || !ctx.canEdit();
   const inventory = new Map((await svc().listItems()).map((i) => [i.id, i]));
-  const groups = groupBy(event.items, (e) => e.category || 'Ohne Kategorie');
+  const { boxes, categories } = groupEntries(event);
   const row = (e) => {
     const current = inventory.get(e.itemId);
+    const consumable = e.kind === 'verbrauch';
     const warn = !current ? '<span class="pill">nicht mehr im Inventar</span>'
-      : current.condition !== 'ok' ? `<span class="pill pill-${esc(current.condition)}">${esc(CONDITION_LABEL[current.condition])}</span>` : '';
+      : current.condition !== 'ok' ? `<span class="pill pill-${esc(current.condition)}">${esc(CONDITION_LABEL[current.condition])}</span>`
+        : consumable && current.quantity < e.quantity ? `<span class="pill pill-beschaedigt">nur ${esc(amountText(current.quantity, current))} da</span>` : '';
+    const info = !current ? '' : consumable ? `Bestand: ${esc(amountText(current.quantity, current))}` : e.kind === 'set' ? 'Case selbst' : `${current.quantity}× im Inventar`;
     return `
       <li class="card entry" data-item="${esc(e.itemId)}">
         <div class="item-main">
           <strong>${esc(e.name)}</strong>
-          <span class="muted">${current ? `${current.quantity}× im Inventar` : ''}${e.inventoryNumber ? ` · <span class="mono">${esc(e.inventoryNumber)}</span>` : ''}</span>
+          <span class="muted">${info}${e.inventoryNumber ? ` · <span class="mono">${esc(e.inventoryNumber)}</span>` : ''}</span>
         </div>
         <div class="entry-actions">
           ${warn}
-          ${locked ? `<span class="qty">${e.quantity}×</span>` : `
-            <label class="returned">Anzahl <input type="number" min="0" inputmode="numeric" value="${e.quantity}" data-change="event-item-quantity"></label>
+          ${locked || e.kind === 'set' ? `<span class="qty">${amount(e)}</span>` : `
+            <label class="returned">${consumable ? esc(e.unit || 'Stück') : 'Anzahl'} <input type="number" min="0" inputmode="numeric" value="${e.quantity}" data-change="event-item-quantity"></label>
             <button class="seg ghost" data-action="remove-event-item" title="Entfernen" aria-label="Entfernen">✕</button>`}
         </div>
       </li>`;
   };
+  const boxHtml = ({ set, self, parts }) => `
+    <section class="box set-box" data-item="${esc(set.itemId)}">
+      <div class="box-head">
+        <strong>🧳 ${esc(set.name)}</strong>
+        <span class="muted small">${plural(parts.length, 'Teil', 'Teile')}</span>
+        ${locked ? '' : '<button class="btn small" data-action="remove-event-set" title="Set mit allen Teilen entfernen">Set entfernen</button>'}
+      </div>
+      <ul class="list">${(self ? [set] : []).concat(parts).map(row).join('')}</ul>
+    </section>`;
   return `
     <div class="toolbar">
       <p class="muted small">Welche Geräte nehmt ihr mit? Diese Liste wird nach der Veranstaltung zur Rückkontrolle.</p>
@@ -147,27 +183,46 @@ async function sectionItems(event) {
     ${!closed && !ctx.canEdit() ? loginHint('Um die Geräteliste zu ändern,') : ''}
     ${closed ? '<p class="muted small">Die Rückkontrolle ist abgeschlossen, die Geräteliste kann nicht mehr geändert werden.</p>' : ''}
     ${event.items.length
-      ? [...groups].map(([cat, list]) => `<h3>${esc(cat)}</h3><ul class="list">${list.map(row).join('')}</ul>`).join('')
+      ? `${boxes.length ? `<h3>Sets / Cases</h3>${boxes.map(boxHtml).join('')}` : ''}
+        ${[...categories].map(([cat, list]) => `<h3>${esc(cat)}</h3><ul class="list">${list.map(row).join('')}</ul>`).join('')}`
       : '<p class="empty">Noch keine Geräte eingeplant.</p>'}`;
 }
 
 async function openEventItemsDialog() {
   const view = $('#event-view');
   const event = await svc().getEvent(view.dataset.event);
-  const all = await svc().listItems();
-  // Noch nichts eingeplant? Dann sind erst mal alle einsatzbereiten Geräte vorausgewählt.
-  const selected = new Set(event.items.length ? event.items.map((e) => e.itemId) : all.filter((i) => i.condition === 'ok').map((i) => i.id));
+  const [all, locations] = await Promise.all([svc().listItems(), svc().listLocations()]);
+  const place = placeIndex(all, locations);
+  // Noch nichts eingeplant? Dann ist erst mal alles Einsatzbereite vorausgewählt –
+  // außer loses Verbrauchsmaterial (das sucht man gezielt aus).
+  const selected = new Set(event.items.length ? event.items.map((e) => e.itemId)
+    : all.filter((i) => i.condition === 'ok' && (i.kind !== 'verbrauch' || place.setOf(i))).map((i) => i.id));
   const items = all.filter((i) => i.condition !== 'ausgemustert' || selected.has(i.id));
   if (!items.length) return toast('Erst Geräte im Inventar anlegen.', 'error');
   const dlg = $('#event-items-dialog');
   dlg.dataset.event = event.id;
   dlg.dataset.version = event.version;
-  const groups = groupBy(items, (i) => i.category || 'Ohne Kategorie');
-  $('#event-items', dlg).innerHTML = [...groups].map(([cat, list]) => `
+  const shown = new Set(items.map((i) => i.id));
+  const sets = place.sets().filter((s) => shown.has(s.id));
+  const loose = items.filter((i) => i.kind !== 'set' && !(place.setOf(i) && shown.has(i.setId)));
+  const option = (i, extra = '') => `<label class="check-option"><input type="checkbox" name="itemIds" value="${esc(i.id)}" ${selected.has(i.id) ? 'checked' : ''}${extra}> ${esc(i.name)} <span class="muted">${esc(amountText(i.quantity, i))}${i.condition !== 'ok' ? ` · ${esc(CONDITION_LABEL[i.condition])}` : ''}</span></label>`;
+  const groups = groupBy(loose, (i) => i.category || 'Ohne Kategorie');
+  $('#event-items', dlg).innerHTML = `
+    ${sets.length ? `<fieldset class="set-options">
+      <legend>Sets / Cases</legend>
+      ${sets.map((set) => {
+        const parts = place.contents(set.id).filter((c) => shown.has(c.id));
+        return `<div class="set-option">
+          <label><input type="checkbox" name="itemIds" value="${esc(set.id)}" data-change="toggle-set" ${selected.has(set.id) ? 'checked' : ''}> <strong>🧳 ${esc(set.name)}</strong> <span class="muted">${plural(parts.length, 'Teil', 'Teile')}</span></label>
+          ${parts.map((c) => option(c, ' data-part')).join('')}
+        </div>`;
+      }).join('')}
+    </fieldset>` : ''}
+    ${[...groups].map(([cat, list]) => `
     <fieldset>
       <legend><label><input type="checkbox" data-change="toggle-group" ${list.every((i) => selected.has(i.id)) ? 'checked' : ''}> ${esc(cat)}</label></legend>
-      ${list.map((i) => `<label class="check-option"><input type="checkbox" name="itemIds" value="${esc(i.id)}" ${selected.has(i.id) ? 'checked' : ''}> ${esc(i.name)} <span class="muted">${i.quantity}×${i.condition !== 'ok' ? ` · ${esc(CONDITION_LABEL[i.condition])}` : ''}</span></label>`).join('')}
-    </fieldset>`).join('');
+      ${list.map((i) => option(i)).join('')}
+    </fieldset>`).join('')}`;
   dlg.showModal();
 }
 
@@ -192,13 +247,34 @@ function sectionReturnCheck(event) {
   const locked = closed || !ctx.canEdit();
   const pct = Math.round(((s.total - s.offen) / s.total) * 100);
   const entries = event.items.filter((e) => !state.onlyOpen || locked || e.status === 'offen');
-  const groups = groupBy(entries, (e) => e.category || 'Ohne Kategorie');
+  const { boxes, categories } = groupEntries(event, entries);
+  const used = consumptionText(event);
 
-  const entryHtml = (e) => `
+  const consumableHtml = (e) => {
+    const back = e.returned;
+    const usedHere = back === null ? null : Math.max(0, e.quantity - back);
+    return `
+    <li class="card entry status-${e.status} consumable" data-item="${esc(e.itemId)}">
+      <div class="item-main">
+        <strong>${esc(e.name)}</strong>
+        <span class="muted">${amount(e)} mitgenommen · Verbrauchsmaterial</span>
+        ${e.note ? `<span class="note">${esc(e.note)}</span>` : ''}
+        ${e.checkedBy && e.status !== 'offen' ? `<span class="checked-by">${esc(`${back ?? 0} zurück, ${usedHere ?? e.quantity} verbraucht`)} · ${esc(e.checkedBy.name)}, ${esc(fmtDateTime(e.updatedAt))}</span>` : ''}
+      </div>
+      ${locked ? `<span class="pill ${usedHere ? 'pill-beschaedigt' : 'pill-vorhanden'}">${e.status === 'offen' ? 'Offen' : usedHere ? `${esc(amountText(usedHere, e))} verbraucht` : 'Alles zurück'}</span>` : `
+      <div class="entry-actions">
+        <label class="returned">zurück <input type="number" min="0" max="${e.quantity}" inputmode="numeric" value="${back ?? ''}" placeholder="–" title="Wie viel ist übrig und kommt zurück? Der Rest gilt als verbraucht." data-change="returned"></label>
+        <button class="seg ${e.status === 'vorhanden' && back === e.quantity ? 'on' : ''}" data-action="set-status" data-status="vorhanden" title="Alles zurück, nichts verbraucht" aria-label="Alles zurück">✓</button>
+        <button class="seg ghost" data-action="edit-note" title="Notiz" aria-label="Notiz">✎</button>
+      </div>`}
+    </li>`;
+  };
+
+  const deviceHtml = (e) => `
     <li class="card entry status-${e.status}" data-item="${esc(e.itemId)}">
       <div class="item-main">
         <strong>${esc(e.name)}</strong>
-        <span class="muted">${e.quantity}× mitgenommen${e.inventoryNumber ? ` · <span class="mono">${esc(e.inventoryNumber)}</span>` : ''}</span>
+        <span class="muted">${e.kind === 'set' ? 'Case selbst' : `${e.quantity}× mitgenommen`}${e.inventoryNumber ? ` · <span class="mono">${esc(e.inventoryNumber)}</span>` : ''}</span>
         ${e.note ? `<span class="note">${esc(e.note)}</span>` : ''}
         ${e.checkedBy && e.status !== 'offen' ? `<span class="checked-by">${esc(RETURN_STATUS_LABEL[e.status])} · ${esc(e.checkedBy.name)}, ${esc(fmtDateTime(e.updatedAt))}</span>` : ''}
       </div>
@@ -211,6 +287,21 @@ function sectionReturnCheck(event) {
         <button class="seg ghost" data-action="edit-note" title="Notiz" aria-label="Notiz">✎</button>
       </div>`}
     </li>`;
+  const entryHtml = (e) => (e.kind === 'verbrauch' ? consumableHtml(e) : deviceHtml(e));
+
+  const boxHtml = ({ set, self, parts }) => {
+    const all = event.items.filter((e) => e.itemId === set.itemId || (e.setId === set.itemId && e.kind !== 'set'));
+    const open = all.filter((e) => e.status === 'offen').length;
+    return `
+    <section class="box set-box">
+      <div class="box-head">
+        <strong>🧳 ${esc(set.name)}</strong>
+        <span class="muted small">${all.length - open} von ${all.length} geprüft</span>
+        ${!locked && open ? `<button class="btn small primary" data-action="check-set" data-set="${esc(set.itemId)}" title="Alle noch offenen Teile als vorhanden markieren">✓ ${open === all.length ? 'Komplett da' : 'Rest ist da'}</button>` : ''}
+      </div>
+      <ul class="list">${(self ? [set] : []).concat(parts).map(entryHtml).join('')}</ul>
+    </section>`;
+  };
 
   return `
     <div class="toolbar">
@@ -226,8 +317,10 @@ function sectionReturnCheck(event) {
       <span class="pill pill-beschaedigt">${s.beschaedigt} beschädigt</span>
       <span class="pill">${s.offen} offen</span>
     </p>
+    ${used ? `<p class="small"><strong>Verbraucht:</strong> ${esc(used)}</p>` : ''}
     ${locked ? '' : `<label class="toggle"><input type="checkbox" data-change="only-open" ${state.onlyOpen ? 'checked' : ''}> Nur offene zeigen</label>`}
-    ${[...groups].map(([cat, list]) => `<h3>${esc(cat)}</h3><ul class="list">${list.map(entryHtml).join('')}</ul>`).join('')
+    ${(boxes.length ? `<h3>Sets / Cases</h3>${boxes.map(boxHtml).join('')}` : '')
+      + [...categories].map(([cat, list]) => `<h3>${esc(cat)}</h3><ul class="list">${list.map(entryHtml).join('')}</ul>`).join('')
       || '<p class="empty">Alles abgehakt. 🎉</p>'}`;
 }
 
@@ -285,6 +378,15 @@ async function openCompleteDialog() {
   form.elements.markOpenAsMissing.checked = true;
   $('#complete-damaged', dlg).hidden = s.beschaedigt === 0;
   form.elements.markDamagedAsDefect.checked = s.beschaedigt > 0;
+  const consumables = event.items.filter((e) => e.kind === 'verbrauch');
+  $('#complete-consumption', dlg).hidden = !consumables.length;
+  form.elements.bookConsumption.checked = true;
+  const used = consumptionText(event);
+  const openOnes = consumables.filter((e) => e.status === 'offen').length;
+  $('#complete-consumption-list', dlg).textContent = [
+    used ? `Verbraucht: ${used}.` : '',
+    openOnes ? `Noch nicht abgehaktes Material (${openOnes}) zählt als verbraucht.` : '',
+  ].filter(Boolean).join(' ');
   dlg.dataset.event = event.id;
   dlg.showModal();
 }
@@ -297,6 +399,7 @@ async function submitComplete(e) {
     await svc().completeReturnCheck(dlg.dataset.event, {
       markOpenAsMissing: form.elements.markOpenAsMissing.checked,
       markDamagedAsDefect: form.elements.markDamagedAsDefect.checked,
+      bookConsumption: !$('#complete-consumption', dlg).hidden && form.elements.bookConsumption.checked,
     });
     dlg.close();
     toast('Rückkontrolle abgeschlossen.');
@@ -324,6 +427,13 @@ registerActions({
     const remove = itemIdOf(el);
     await svc().setEventItems(event.id, event.items.map((e) => e.itemId).filter((id) => id !== remove), event.version);
   },
+  'remove-event-set': async (el) => {
+    const event = await svc().getEvent(eventId());
+    const setId = itemIdOf(el);
+    const keep = event.items.filter((e) => e.itemId !== setId && e.setId !== setId).map((e) => e.itemId);
+    await svc().setEventItems(event.id, keep, event.version);
+  },
+  'check-set': (el) => svc().checkEventSet(eventId(), el.dataset.set),
   'set-status': (el) => updateItem(el, { status: el.classList.contains('on') ? 'offen' : el.dataset.status }),
   'edit-note': async (el) => {
     const existing = $('.note', el.closest('[data-item]'))?.textContent ?? '';
@@ -342,4 +452,5 @@ registerChanges({
   returned: (el) => updateItem(el, { returned: el.value === '' ? null : Number(el.value) }),
   'only-open': (el) => { state.onlyOpen = el.checked; ctx.render(); },
   'toggle-group': (el) => { for (const cb of $$('[name=itemIds]', el.closest('fieldset'))) cb.checked = el.checked; },
+  'toggle-set': (el) => { for (const cb of $$('[data-part]', el.closest('.set-option'))) cb.checked = el.checked; },
 });
