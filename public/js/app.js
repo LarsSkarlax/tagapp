@@ -4,7 +4,9 @@
 //   Start             -> views/home.js        (Übersicht + Suche, nutzt views/search.js)
 //   Inventar          -> views/inventory.js   (#/inventar/<id> = Detailseite)
 //   Lager             -> views/storage.js     (#/lager/<id> = Wagen/Box)
-//   Veranstaltungen   -> views/events.js      (mit eigenen Unter-Reitern)
+//   Veranstaltungen   -> views/events.js      (mit eigenen Unter-Reitern,
+//                                               Live-Script: views/script.js)
+//   Live / Regie      -> views/live.js        (#/live/<id>, #/live/<id>/regie)
 //   Wissen            -> views/knowledge.js   (#/wissen/<id> = Anleitung)
 //   Einstellungen     -> views/settings.js    (Allgemein, Benutzer, Verlauf)
 // Ein neuer Bereich = neue Datei in views/ + Eintrag in PAGES + Link in index.html (nav.tabs).
@@ -20,6 +22,8 @@ import { initInventory, viewInventory } from './views/inventory.js';
 import { initStorage, viewStorage } from './views/storage.js';
 import { initEvents, viewEvents, viewEvent } from './views/events.js';
 import { initKnowledge, viewKnowledge } from './views/knowledge.js';
+import { initScript } from './views/script.js';
+import { initLive, viewLive } from './views/live.js';
 import { initSettings, viewSettings, linkedFile, syncFile } from './views/settings.js';
 
 const PAGES = {
@@ -28,6 +32,7 @@ const PAGES = {
   lager: (id) => viewStorage(id),
   veranstaltungen: (id, section) => (id ? viewEvent(id, section) : viewEvents()),
   wissen: (id) => viewKnowledge(id),
+  live: (id, mode) => viewLive(id, mode),
   einstellungen: (section) => viewSettings(section),
 };
 const DEFAULT_PAGE = 'start';
@@ -46,7 +51,8 @@ async function render() {
   const [, rawPage, id, section] = (location.hash || `#/${DEFAULT_PAGE}`).split('/');
   const wanted = ALIASES[rawPage] ?? rawPage;
   const page = PAGES[wanted] ? wanted : DEFAULT_PAGE;
-  for (const a of $$('header [data-page]')) a.classList.toggle('active', a.dataset.page === page);
+  const navPage = page === 'live' ? 'veranstaltungen' : page;
+  for (const a of $$('header [data-page]')) a.classList.toggle('active', a.dataset.page === navPage);
   document.body.dataset.page = page;
   const main = $('main');
   try {
@@ -189,7 +195,7 @@ async function start() {
     user: () => backend.session.user,
     canEdit: () => Boolean(backend.session.user),
   };
-  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initKnowledge, initSettings]) init(context);
+  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initScript, initLive, initKnowledge, initSettings]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.
@@ -201,6 +207,12 @@ async function start() {
     dlg.addEventListener('close', () => { if (pendingRender) { pendingRender = false; render(); } });
   }
   backend.onChange(onDataChanged);
+  // Die Regie hat weitergeschaltet: nur Seiten neu zeichnen, die das zeigen.
+  backend.onLive(() => {
+    if (!['live', 'start', 'veranstaltungen'].includes(document.body.dataset.page)) return;
+    if ($('dialog[open]')) { pendingRender = true; return; }
+    render();
+  });
   wireEvents();
   await render();
   if (!backend.session.hasUsers) openLogin();

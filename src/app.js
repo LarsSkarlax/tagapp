@@ -5,6 +5,7 @@ import { InventoryService, MAX_ATTACHMENT_BYTES, attachmentInfo } from '../publi
 import { inventoryToXlsx } from '../public/shared/excel-export.js';
 import { ImageStore, decodeJpegDataUrl } from './storage/ImageStore.js';
 import { AttachmentStore } from './storage/AttachmentStore.js';
+import { LiveHub } from './live-hub.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -16,12 +17,18 @@ const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
  * Die REST-API bildet die Methoden von InventoryService ab, damit der Browser
  * zwischen "lokal" und "Server" umschalten kann, ohne dass sich die
  * Oberfläche ändert. Anmeldung: Header `Authorization: Bearer <token>`.
+ *
+ * Echtzeit: Über GET /api/stream erfahren alle Geräte sofort von Änderungen
+ * und vom Weiterschalten im Live-Script (siehe live-hub.js). Der Kanal liegt
+ * unter `app.locals.liveHub`.
  */
 export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'data/anhaenge' } = {}) {
   const base = new InventoryService(store);
   const images = new ImageStore(imageDir);
   const files = new AttachmentStore(attachmentDir);
+  const hub = new LiveHub();
   const app = express();
+  app.locals.liveHub = hub;
   app.disable('x-powered-by');
   app.use(express.json({ limit: '15mb' }));
 
@@ -37,18 +44,26 @@ export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'da
   });
 
   // Jede Antwort trägt die aktuelle Revision, damit Geräte merken,
-  // wenn jemand anderes etwas geändert hat.
+  // wenn jemand anderes etwas geändert hat. Nach jeder Änderung bekommen
+  // außerdem alle verbundenen Geräte sofort Bescheid (außer bei An-/Abmelden).
   const route = (fn, status = 200) => async (req, res, next) => {
     try {
       const body = await fn(req.service, req);
-      res.set('X-Revision', String(await base.revision()));
+      const revision = await base.revision();
+      res.set('X-Revision', String(revision));
       res.status(status).json(body);
+      if (req.method !== 'GET' && !req.path.startsWith('/api/auth/')) {
+        hub.publish(req.liveMessage ? { ...req.liveMessage, revision } : { type: 'change', revision });
+      }
     } catch (err) { next(err); }
   };
   const ver = (req) => req.body?.version ?? req.query.version;
 
   app.get('/api/health', route(async () => ({ ok: true, mode: 'server' })));
   app.get('/api/revision', route(async (s) => ({ revision: await s.revision() })));
+  app.get('/api/stream', async (req, res, next) => {
+    try { hub.attach(req, res, { revision: await base.revision() }); } catch (err) { next(err); }
+  });
 
   // Anmeldung & Benutzer
   app.get('/api/auth/status', route(async (s, req) => ({ hasUsers: await s.hasUsers(), user: req.user })));
@@ -123,6 +138,19 @@ export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'da
   app.post('/api/events/:id/sets/:setId/check', route((s, req) => s.checkEventSet(req.params.id, req.params.setId)));
   app.post('/api/events/:id/return-check/complete', route((s, req) => s.completeReturnCheck(req.params.id, req.body)));
   app.post('/api/events/:id/return-check/reopen', route((s, req) => s.reopenReturnCheck(req.params.id)));
+
+  // Live-Script
+  app.post('/api/events/:id/cues', route((s, req) => s.addCue(req.params.id, req.body, { afterId: req.body?.afterId }), 201));
+  app.put('/api/events/:id/cues/:cueId', route((s, req) => s.updateCue(req.params.id, req.params.cueId, req.body, ver(req))));
+  app.delete('/api/events/:id/cues/:cueId', route((s, req) => s.deleteCue(req.params.id, req.params.cueId)));
+  app.post('/api/events/:id/cues/:cueId/move', route((s, req) => s.moveCue(req.params.id, req.params.cueId, req.body?.toIndex)));
+  app.post('/api/events/:id/cues/:cueId/duplicate', route((s, req) => s.duplicateCue(req.params.id, req.params.cueId), 201));
+  app.post('/api/events/:id/script/copy', route((s, req) => s.copyScript(req.params.id, req.body?.fromEventId)));
+  app.post('/api/events/:id/live', route(async (s, req) => {
+    const result = await s.liveControl(req.params.id, req.body);
+    req.liveMessage = { type: 'live', eventId: result.id, live: result.live };
+    return result;
+  }));
 
   // Wissen
   app.get('/api/articles', route((s) => s.listArticles()));

@@ -9,6 +9,7 @@ import { placeIndex, needsRestock, summarizeReturnCheck, CONDITION_LABEL } from 
 import { esc, icon, plural, today, historyHtml, amount, stockPill } from '../ui.js';
 import { searchState, searchField, searchResults } from './search.js';
 import { eventRow, splitEvents, dateBadge, relativeDay } from './events.js';
+import { liveState } from '../../shared/script.js';
 
 let ctx;
 const svc = () => ctx.backend.service;
@@ -129,6 +130,7 @@ async function dashboard({ items, locations, articles, events, place }) {
   const sets = place.sets();
 
   return `
+    ${livePanel(events)}
     <div class="stats">${stats.map((s) => {
       const inner = `<span class="stat-ico">${icon(s.ico)}</span><span class="stat-num">${s.n}</span><span class="stat-label">${s.label}</span>`;
       return s.href
@@ -157,6 +159,25 @@ async function dashboard({ items, locations, articles, events, place }) {
           <strong>${esc(s.name)}</strong>
           <span class="muted small">${plural(place.contents(s.id).length, 'Teil', 'Teile')}${s.locationId ? ` · ${esc(loc.path(s.locationId))}` : ''}</span>
         </a>`).join('')}</div>` : ''}`;
+}
+
+/** Läuft gerade ein Live-Script? Dann ganz oben mit Link zur Live-Ansicht. */
+function livePanel(events) {
+  return events.filter((e) => e.live?.status === 'running').map((e) => {
+    const st = liveState(e);
+    return `
+      <section class="panel live-panel">
+        <div class="live-panel-main">
+          <span class="live-status running"><span class="live-dot"></span>Live</span>
+          <strong>${esc(e.title)}</strong>
+          <span class="muted small">Jetzt: ${st.index + 1}. ${esc(st.current?.title ?? '')}${st.next ? ` · Als Nächstes: ${esc(st.next.title)}` : ''}</span>
+        </div>
+        <div class="live-panel-actions">
+          <a class="btn primary" href="#/live/${esc(e.id)}">📺 Live-Ansicht</a>
+          ${ctx.canEdit() ? `<a class="btn" href="#/live/${esc(e.id)}/regie">🎬 Regie</a>` : ''}
+        </div>
+      </section>`;
+  }).join('');
 }
 
 /** Noch leer: so fängt man an. */
