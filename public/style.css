@@ -620,3 +620,104 @@ dialog .chips { margin: -4px 0 0; }
   .attachments .item { flex-wrap: wrap; }
   .attachments .file-actions { flex: 1 1 100%; }
 }
+
+/* ---------- Live-Script ----------
+   Team-Farbe kommt als Farbton --th (0–359) aus shared/script.js (teamHue). */
+.team-pill {
+  display: inline-block; font-size: .74rem; font-weight: 700; letter-spacing: .02em; border-radius: 999px; padding: 2px 9px; white-space: nowrap;
+  background: hsl(var(--th, 230) 85% 92%); color: hsl(var(--th, 230) 70% 28%);
+}
+.chip.team-chip.on { background: hsl(var(--th, 230) 70% 42%); border-color: hsl(var(--th, 230) 70% 42%); color: #fff; }
+.pill-live, .count.live { background: var(--bad-solid); color: #fff; }
+.live-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: currentColor; margin-right: 6px; animation: live-pulse 1.4s ease-in-out infinite; }
+@keyframes live-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+.live-banner { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: var(--bad-bg); color: var(--bad); }
+
+.cue-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
+.cue { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; }
+.cue-num { flex-shrink: 0; min-width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--chip); color: var(--chip-text); font-weight: 750; font-size: .9rem; }
+.cue-body { flex: 1; min-width: 0; }
+.cue-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.cue-ico { font-size: 1.05rem; }
+.cue-title { font-size: 1.02rem; }
+.cue-time { margin-left: auto; white-space: nowrap; }
+.cue-notes { margin: 6px 0 0; white-space: pre-wrap; }
+.cue-notes.big { font-size: 1.1rem; }
+.cue-blocks { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.cue-block { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 6px 10px; border-radius: 10px; background: var(--sunken); border-left: 4px solid hsl(var(--th, 230) 70% 50%); }
+.cue-ref { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .85rem; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--card); border: 1px solid var(--line-strong); }
+.cue-text { white-space: pre-wrap; min-width: 0; flex: 1 1 200px; }
+.cue-blocks.big .cue-block { padding: 10px 12px; font-size: 1.12rem; }
+.cue-others { margin: 6px 0 0; }
+.cue-tools { display: flex; flex-wrap: wrap; gap: 2px; justify-content: flex-end; flex-shrink: 0; max-width: 140px; }
+.cue-tools .seg { width: 40px; height: 40px; }
+.cue-tools .seg:disabled { opacity: .3; cursor: default; }
+.cue.is-current { border-color: var(--bad-solid); box-shadow: 0 0 0 2px color-mix(in srgb, var(--bad-solid) 35%, transparent); }
+.cue.is-current .cue-num { background: var(--bad-solid); color: #fff; }
+.cue.is-done { opacity: .5; }
+.palette .chips { margin-bottom: 0; }
+
+/* Dialog: Anweisungen je Team */
+#cue-blocks { display: grid; gap: 8px; margin-bottom: 8px; }
+.cue-block-row { display: grid; grid-template-columns: 130px 100px 1fr 44px; gap: 6px; align-items: start; padding: 6px; border-radius: 10px; border-left: 4px solid hsl(var(--th, 230) 70% 50%); background: var(--sunken); }
+.cue-block-row textarea { min-height: 44px; }
+@media (max-width: 560px) {
+  .cue-block-row { grid-template-columns: 1fr 96px 44px; }
+  .cue-block-row .b-text { grid-column: 1 / 3; grid-row: 2; }
+  .cue { flex-wrap: wrap; }
+  .cue-tools { max-width: none; width: 100%; }
+}
+
+/* Live-Ansicht und Regie */
+.live-top { margin-bottom: 12px; }
+.live-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 8px; }
+.live-clock { margin-left: auto; font-size: 1.3rem; font-weight: 700; }
+.live-status { display: inline-flex; align-items: center; font-size: .8rem; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; padding: 4px 10px; border-radius: 999px; background: var(--chip); color: var(--chip-text); }
+.live-status.running { background: var(--bad-solid); color: #fff; }
+.live-status.ended { background: var(--ok-bg); color: var(--ok); }
+.live-switch { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.live-switch .btn.on { background: var(--accent-soft); color: var(--accent-soft-text); border-color: transparent; }
+.live-offline { padding: 8px 12px; border-radius: 10px; background: var(--warn-bg); color: var(--warn); }
+.live-teams { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.live-teams .chips { margin: 0; }
+.live-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; margin-bottom: 12px; }
+.live-now, .live-next { padding: 16px 18px; }
+.live-now h2 { font-size: clamp(1.4rem, 3.5vw, 2.1rem); line-height: 1.15; margin: 6px 0; }
+.live-next h2 { font-size: 1.25rem; margin: 6px 0; }
+.live-label { display: flex; justify-content: space-between; gap: 8px; font-size: .78rem; font-weight: 750; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.live-now { border-top: 5px solid var(--bad-solid); }
+.live-now.waiting, .live-now.ended { border-top-color: var(--line-strong); }
+.live-next { border-top: 5px solid var(--line-strong); }
+.live-now.mine, .live-next.mine, .cue.mine:not(.is-done) .cue-num { box-shadow: 0 0 0 2px var(--brand); }
+.live-you { display: inline-block; margin: 6px 0 0; padding: 4px 12px; border-radius: 999px; background: var(--brand); color: #1b1405; font-weight: 750; }
+.elapsed { font-size: 1rem; color: var(--text); }
+.elapsed.over { color: var(--bad); }
+.live-hint { padding: 10px 14px; border-radius: 12px; background: var(--sunken); border-left: 4px solid hsl(var(--th, 38) 70% 50%); }
+.regie-bar { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: stretch; margin-bottom: 6px; }
+.regie-go { min-height: 76px; display: flex; flex-direction: column; justify-content: center; gap: 2px; font-size: 1.5rem; font-weight: 800; letter-spacing: .02em; }
+.regie-go .go-sub { font-size: .85rem; font-weight: 550; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.regie-prev { min-height: 76px; font-size: 1.05rem; }
+.regie-more { display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+.regie-more .btn { margin: 0; }
+.regie-keys { margin: 0 0 14px; }
+.live.regie .cue-tools { max-width: none; }
+.live-panel { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-color: color-mix(in srgb, var(--bad-solid) 50%, var(--line)); }
+.live-panel-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.live-panel-main .live-status { align-self: flex-start; margin-bottom: 4px; }
+.live-panel-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.live-panel-actions .btn { margin: 0; }
+body[data-page="live"] main { max-width: 1240px; }
+@media (max-width: 760px) {
+  .live-grid { grid-template-columns: minmax(0, 1fr); }
+  .regie-bar { grid-template-columns: 1fr 2fr; }
+  .regie-more { grid-column: 1 / -1; flex-direction: row; }
+  /* Auf dem Handy die Regie-Knöpfe immer erreichbar halten. */
+  .live.regie .regie-bar { position: sticky; top: 70px; z-index: 5; background: var(--bg); padding: 6px 0; }
+}
+:root[data-theme="dark"] .team-pill { background: hsl(var(--th, 230) 45% 16%); color: hsl(var(--th, 230) 80% 74%); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .team-pill { background: hsl(var(--th, 230) 45% 16%); color: hsl(var(--th, 230) 80% 74%); }
+}
+/* Im Baustein-Dialog sind die Textfelder klein (dialog.wide macht sie sonst riesig). */
+dialog.wide#cue-dialog textarea { min-height: 52px; }

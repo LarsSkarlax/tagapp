@@ -263,6 +263,47 @@
     </form>
   </dialog>
 
+  <dialog id="cue-dialog" class="wide">
+    <form id="cue-form">
+      <h2>Baustein</h2>
+      <div class="row">
+        <label class="narrow">Art<select name="type"></select></label>
+        <label>Titel *<input name="title" required maxlength="120" placeholder="z. B. Begrüßung durch die Schulleitung"></label>
+      </div>
+      <div class="row">
+        <label>Uhrzeit (geplant)<input name="time" type="time"></label>
+        <label>Dauer in Minuten<input name="duration" type="number" min="0" max="1440" step="1" inputmode="numeric" placeholder="–"></label>
+      </div>
+      <p class="muted small">Ohne Uhrzeit rechnet die App sie aus dem Baustein davor (Uhrzeit + Dauer) aus.</p>
+      <label>Hinweis für alle<textarea name="notes" rows="2" maxlength="2000" placeholder="z. B. Schulleitung kommt von links auf die Bühne"></textarea></label>
+      <fieldset class="group">
+        <legend>Anweisungen je Team</legend>
+        <p class="muted small">Live sieht jedes Team seine eigenen Anweisungen – passend zu den Team-Labels der Benutzer. „Cue-Nr.“ ist z. B. die Nummer am Lichtpult oder der Track.</p>
+        <div id="cue-blocks"></div>
+        <div id="cue-block-add" class="chips"></div>
+      </fieldset>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+  <datalist id="team-options"></datalist>
+
+  <dialog id="copy-script-dialog">
+    <form id="copy-script-form">
+      <h2>Ablauf übernehmen</h2>
+      <p class="muted small">Alle Bausteine der gewählten Veranstaltung werden hinten angehängt. Danach kannst du sie hier anpassen.</p>
+      <label>Aus Veranstaltung<select name="fromEventId" required></select></label>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Übernehmen</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="complete-dialog">
     <form id="complete-form">
       <h2>Rückkontrolle abschließen</h2>

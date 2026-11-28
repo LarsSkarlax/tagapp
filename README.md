@@ -21,9 +21,10 @@ App der Veranstaltungstechnik-AG am AEG Sankt Augustin: Inventar, Lager, Veranst
 - **Veranstaltungen:** eigener Bereich mit Unter-Reitern
   - *Übersicht* (Datum, Ort, Notizen)
   - *Geräte* (was kommt mit, in welcher Anzahl)
+  - *Live-Script* (Ablauf im Baukasten: Bausteine wie Einlass, Moderation, Musik, Umbau, Pause mit Uhrzeit, Dauer, Hinweis für alle und **Anweisungen je Team** – z. B. Licht „LX 12 – Bühne warm“, Ton „Funk 1 auf“). Während der Veranstaltung schaltet die **Regie** weiter (großer GO-Knopf, Tastatur oder Presenter-Fernbedienung), und alle Geräte zeigen in der **Live-Ansicht** sofort, was jetzt dran ist und was als Nächstes kommt – gefiltert nach den Team-Labels der Person, mit „Dein nächster Einsatz“. Ablauf aus einer anderen Veranstaltung übernehmen geht mit einem Klick.
   - *Rückkontrolle* (nach der Veranstaltung abhaken: ✓ vorhanden, ✗ fehlt, ! beschädigt, Anzahl zurück, Notiz; bei jedem Gerät steht, wer es wann markiert hat). Sets als Block mit „✓ Komplett da“. Bei Verbrauchsmaterial trägt man ein, wie viel zurückkommt – der Rest gilt als verbraucht und wird beim Abschließen vom Bestand abgebucht.
   - *Verlauf*
-  Weitere Bausteine (Packliste, Team, Ablaufplan …) werden in `public/js/views/events.js` als neuer Eintrag in `SECTIONS` ergänzt.
+  Weitere Bausteine (Packliste, Team …) werden in `public/js/views/events.js` als neuer Eintrag in `SECTIONS` ergänzt.
 - **Wissen:** Anleitungen und Tipps der AG („Mischpult einschalten“, „Funkstrecken koppeln“), sortiert nach Bereich (z. B. Licht, Ton, Stage). Einfache Formatierung: `# Überschrift`, `- Liste`, `1. Schritt`, `> Hinweis`, `**fett**`, Links. Anleitungen lassen sich mit Geräten und Sets verknüpfen und erscheinen dann auch auf deren Seite.
   - **Dateien anhängen:** PDF-Handbücher, Fotos, Text, Audio/Video oder beliebige andere Dateien (z. B. Szenen-Dateien vom Pult), bis zu 20 pro Anleitung mit je 25 MB. Hochladen mit „+ Datei“, schon beim Schreiben im Dialog oder am Computer per Ziehen auf die Seite. PDFs, Bilder, Text, Audio und Video lassen sich mit „Ansehen“ direkt in der App öffnen (auf Android-Handys ohne eingebauten PDF-Betrachter öffnet „Öffnen“ die Datei), alles andere wird heruntergeladen. Die Dateinamen werden bei der Suche mit durchsucht.
   - **Mitgeliefert:** Die erste Anleitung „So funktioniert die App“ erklärt alle Funktionen. Sie ist bei jedem neuen Datenbestand dabei und wird bei bestehenden einmalig ergänzt. Sie lässt sich bearbeiten oder löschen (und im Wissen wieder hinzufügen). Der Text steht in `public/shared/guide.js`; wer ihn dort ändert und `GUIDE_REVISION` erhöht, aktualisiert ihn überall, wo niemand ihn selbst bearbeitet hat.
@@ -54,7 +55,7 @@ Der Server liefert Anhänge mit festem Dateityp aus (`nosniff`); HTML, SVG und u
 | Modus | Wie | Wann sinnvoll |
 |---|---|---|
 | **Nur dieses Gerät** (Standard ohne Server) | Im Speicher des Browsers (IndexedDB). In Chrome/Edge am Computer kann die App zusätzlich direkt mit einer **JSON-Datei** verbunden werden und speichert jede Änderung hinein. Auf iPad/Android: „Sicherung speichern“ / „Sicherung einlesen“ unter *Einstellungen*. | Ein Gerät, kein Server nötig. |
-| **Gemeinsamer Server** | Ein kleiner Node.js-Server speichert alles in `data/inventar.json`. Alle Geräte, die die App über den Server öffnen, sehen denselben Stand und bekommen Änderungen der anderen nach wenigen Sekunden angezeigt. | Mehrere Geräte gleichzeitig, z. B. beim Abbauen nach einer Veranstaltung. |
+| **Gemeinsamer Server** | Ein kleiner Node.js-Server speichert alles in `data/inventar.json`. Alle Geräte, die die App über den Server öffnen, sehen denselben Stand und bekommen Änderungen der anderen sofort angezeigt (Echtzeit-Kanal). Nötig für das Live-Script auf mehreren Geräten. | Mehrere Geräte gleichzeitig, z. B. beim Abbauen nach einer Veranstaltung. |
 
 Die App erkennt automatisch, ob sie von einem Server geladen wurde. Ältere Datenstände werden beim Laden automatisch ins neue Format übernommen.
 
@@ -93,6 +94,7 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
   index.html, style.css
   sw.js, manifest.webmanifest   PWA: installierbar + offline
   shared/inventory.js           Fachlogik + Rechte + Verlauf – läuft im Browser UND auf dem Server
+  shared/script.js              Live-Script: Bausteine prüfen, „wo sind wir?“, Filter nach Team
   shared/guide.js               mitgelieferte Anleitung „So funktioniert die App“
   shared/auth.js                Passwort-Hashing und Tokens (Web Crypto)
   shared/xlsx.js                kleiner Excel-Schreiber ohne fremde Bibliothek
@@ -104,12 +106,14 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
   js/images.js                  Fotos verkleinern, speichern, anzeigen
   js/attachments.js             Datei-Anhänge im Wissen (lokal/Server)
   js/markdown.js                kleiner, sicherer Markdown-Leser für Anleitungen
-  js/views/                     ein Modul pro Bereich: home (Start), search, inventory, storage, events, knowledge, settings
+  js/views/                     ein Modul pro Bereich: home (Start), search, inventory, storage, events,
+                                script (Live-Script planen), live (Live-Ansicht + Regie), knowledge, settings
   js/storage/local-store.js     Speicher im Browser (IndexedDB)
   js/storage/file-sync.js       JSON-Datei: Export/Import, Datei verbinden (Chrome/Edge), Teilen auf iPad
   js/storage/remote-service.js  spricht mit dem Server (REST)
 src/
   server.js, app.js             optionaler Server mit REST-API
+  live-hub.js                   Echtzeit-Kanal zu allen Geräten (Server-Sent Events)
   storage/JsonFileStore.js      Speicher als JSON-Datei auf dem Server
   storage/ImageStore.js         Fotos als Dateien auf dem Server
   storage/AttachmentStore.js    Datei-Anhänge als Dateien auf dem Server
@@ -122,7 +126,8 @@ docs/IDEEN.md                   Ideen für später
 - **Austauschbarer Speicher:** Die Fachlogik (`InventoryService`) kennt nur die Schnittstelle `read()` / `transaction(fn)`. Es gibt sie heute als IndexedDB (Browser) und JSON-Datei (Server). Eine Datenbank (SQLite, PostgreSQL …) wird als weitere Klasse mit derselben Schnittstelle ergänzt – an der Oberfläche ändert sich nichts.
 - **Versionen gegen Überschreiben:** Jeder Datensatz hat eine `id` (UUID) und eine `version`. Wer einen veralteten Stand speichern will, bekommt einen Konflikt (HTTP 409) statt still die Änderung eines anderen zu überschreiben.
 - **Kleine Änderungen statt ganzer Dokumente:** Beim Abhaken wird nur das einzelne Gerät geändert. So können mehrere Leute gleichzeitig dieselbe Rückkontrolle abarbeiten.
-- **Revisionszähler:** Jede Änderung erhöht `revision`. Geräte fragen alle 5 Sekunden danach und laden bei Änderungen neu (später: WebSocket/Server-Sent Events).
+- **Revisionszähler und Echtzeit:** Jede Änderung erhöht `revision`. Über `GET /api/stream` (Server-Sent Events) meldet der Server jede Änderung und jeden Klick der Regie sofort an alle Geräte; nach einem Verbindungsabbruch holt das Gerät den Stand nach. Klappt der Kanal nicht (z. B. wegen eines Proxys), fragen die Geräte wie früher alle 5 Sekunden nach. Für eine öffentliche Version mit mehreren Server-Prozessen muss `LiveHub.publish` später über z. B. Redis oder PostgreSQL `LISTEN/NOTIFY` verteilt werden; hinter nginx `proxy_buffering off` für `/api/stream` setzen.
+- **Live-Script ohne Doppelklicks:** Die Regie schickt beim Weiterschalten mit, auf welchem Cue sie gerade stand (`from`). Hat inzwischen jemand anderes geschaltet, kommt ein Konflikt statt eines doppelten Sprungs. Die Uhrzeit des Servers geht mit, damit alle Geräte dieselbe Zeit im Cue anzeigen.
 - **Datenformat mit Version:** `schemaVersion` + `migrate()` wandeln alte Stände automatisch um.
 
 ### REST-API (Server)
@@ -145,6 +150,12 @@ Anmeldung über den Header `Authorization: Bearer <token>`. Lesen geht ohne Anme
 | PATCH | `/api/events/:id/items/:itemId` | ein Gerät ändern/abhaken (`quantity`, `status`, `returned`, `note`) |
 | POST | `/api/events/:id/sets/:setId/check` | ganzes Set als vorhanden abhaken |
 | POST | `/api/events/:id/return-check/complete`, `/reopen` | Rückkontrolle abschließen (`bookConsumption`: Verbrauch abbuchen) / wieder öffnen |
+| POST | `/api/events/:id/cues` | Baustein ins Live-Script (`type`, `title`, `time`, `duration`, `notes`, `blocks: [{ team, ref, text }]`, optional `afterId`) |
+| PUT/DELETE | `/api/events/:id/cues/:cueId` | Baustein ändern (mit `version`) / löschen |
+| POST | `/api/events/:id/cues/:cueId/move`, `/duplicate` | Baustein verschieben (`toIndex`) / kopieren |
+| POST | `/api/events/:id/script/copy` | Ablauf einer anderen Veranstaltung übernehmen (`fromEventId`) |
+| POST | `/api/events/:id/live` | Regie: `action` = `start`, `next`, `prev`, `goto` (`cueId`), `stop`, `reset`; `from` = Cue, auf dem man stand |
+| GET | `/api/stream` | Echtzeit-Kanal (Server-Sent Events): `hello`, `change`, `live` |
 | GET/POST | `/api/articles`, GET/PUT/DELETE `/api/articles/:id` | Anleitungen (Wissen) |
 | POST | `/api/articles/restore-guide` | mitgelieferte Anleitung zur App wieder anlegen |
 | POST | `/api/articles/:id/attachments` | Datei anhängen (Inhalt roh als Body, Name im Header `X-File-Name`, max. 25 MB) |

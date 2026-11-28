@@ -1,9 +1,10 @@
 // Spricht mit dem (optionalen) Server. Bietet dieselben Methoden wie
 // InventoryService, damit die Oberfläche nicht wissen muss, wo die Daten liegen.
 //
-// Für die spätere "richtige" Webversion ist das die Stelle, an der z. B.
-// Anmeldung (Token im Header) und Echtzeit-Updates (WebSocket/SSE statt
-// Abfragen alle paar Sekunden) ergänzt werden.
+// Echtzeit: Über /api/stream (Server-Sent Events) meldet der Server sofort,
+// wenn sich etwas geändert hat oder die Regie im Live-Script weiterschaltet.
+// Klappt das nicht (alter Browser, Proxy), wird wie früher alle 5 Sekunden
+// nachgefragt.
 
 export class RemoteService {
   constructor(baseUrl = '') {
@@ -11,6 +12,9 @@ export class RemoteService {
     this.revision = null;
     this.listeners = new Set();
     this.timer = null;
+    this.stream = null;
+    this.liveListeners = new Set();
+    this.clockOffset = 0; // Serverzeit minus Gerätezeit (ms)
     this.token = null;
     this.onUnauthorized = null; // wird aufgerufen, wenn die Anmeldung abgelaufen ist
   }
@@ -54,25 +58,66 @@ export class RemoteService {
 
   onChange(fn) {
     this.listeners.add(fn);
-    this.#startPolling();
+    this.#connect();
     return () => this.listeners.delete(fn);
   }
   #notify(source) { for (const fn of this.listeners) fn(source); }
 
-  // Alle 5 Sekunden nachsehen, ob ein anderes Gerät etwas geändert hat.
+  /** Nachrichten zum Live-Script: fn({ type: 'live', eventId, live } | { type: 'resync' }) */
+  onLive(fn) {
+    this.liveListeners.add(fn);
+    this.#connect();
+    return () => this.liveListeners.delete(fn);
+  }
+  #notifyLive(msg) { for (const fn of this.liveListeners) fn(msg); }
+
+  /** Uhrzeit des Servers (ms) – damit alle Geräte dieselbe Cue-Zeit zeigen. */
+  serverNow() { return Date.now() + this.clockOffset; }
+
+  /** Ist die Echtzeit-Verbindung gerade da? */
+  get connected() { return this.stream?.readyState === 1; }
+
+  #connect() {
+    if (this.stream || this.timer) return;
+    if (typeof EventSource === 'undefined') { this.#startPolling(); return; }
+    const es = new EventSource(`${this.baseUrl}/api/stream`);
+    this.stream = es;
+    es.onopen = () => this.#stopPolling();
+    // Der Browser verbindet sich selbst neu. Bis dahin wird abgefragt.
+    es.onerror = () => this.#startPolling();
+    es.onmessage = (e) => {
+      let msg;
+      try { msg = JSON.parse(e.data); } catch { return; }
+      if (msg.now) this.clockOffset = Date.parse(msg.now) - Date.now();
+      const before = this.revision;
+      if (msg.revision !== undefined) this.revision = msg.revision;
+      if (msg.type === 'live') {
+        this.#notifyLive(msg);
+      } else if (msg.type === 'hello') {
+        // (Neu) verbunden: Was in der Zwischenzeit passiert ist, nachholen.
+        if (before !== null && before !== msg.revision) this.#notify('other');
+        this.#notifyLive({ type: 'resync' });
+      } else if (msg.type === 'change' && before !== msg.revision) {
+        this.#notify('other');
+      }
+    };
+  }
+
+  // Ersatz, falls die Echtzeit-Verbindung nicht geht: alle 5 Sekunden nachsehen.
   #startPolling() {
     if (this.timer) return;
     this.timer = setInterval(async () => {
-      if (document.hidden) return;
+      if (document.hidden || this.connected) return;
       try {
         const before = this.revision;
         const res = await fetch(`${this.baseUrl}/api/revision`, { cache: 'no-store' });
         const { revision } = await res.json();
         this.revision = revision;
-        if (before !== null && revision !== before) this.#notify('other');
+        if (before !== null && revision !== before) { this.#notify('other'); this.#notifyLive({ type: 'resync' }); }
       } catch { /* offline – beim nächsten Mal wieder versuchen */ }
     }, 5000);
   }
+  #stopPolling() { clearInterval(this.timer); this.timer = null; }
 
   // Anmeldung & Benutzer
   async hasUsers() { return (await this.#call('GET', '/auth/status')).hasUsers; }
@@ -112,6 +157,15 @@ export class RemoteService {
   checkEventSet(eventId, setId) { return this.#call('POST', `/events/${eventId}/sets/${setId}/check`, {}); }
   completeReturnCheck(eventId, options) { return this.#call('POST', `/events/${eventId}/return-check/complete`, options); }
   reopenReturnCheck(eventId) { return this.#call('POST', `/events/${eventId}/return-check/reopen`, {}); }
+
+  // Live-Script
+  addCue(eventId, input, { afterId } = {}) { return this.#call('POST', `/events/${eventId}/cues`, { ...input, afterId }); }
+  updateCue(eventId, cueId, input, version) { return this.#call('PUT', `/events/${eventId}/cues/${cueId}`, { ...input, version }); }
+  deleteCue(eventId, cueId) { return this.#call('DELETE', `/events/${eventId}/cues/${cueId}`); }
+  moveCue(eventId, cueId, toIndex) { return this.#call('POST', `/events/${eventId}/cues/${cueId}/move`, { toIndex }); }
+  duplicateCue(eventId, cueId) { return this.#call('POST', `/events/${eventId}/cues/${cueId}/duplicate`, {}); }
+  copyScript(eventId, fromEventId) { return this.#call('POST', `/events/${eventId}/script/copy`, { fromEventId }); }
+  liveControl(eventId, input) { return this.#call('POST', `/events/${eventId}/live`, input); }
 
   listArticles() { return this.#call('GET', '/articles'); }
   getArticle(id) { return this.#call('GET', `/articles/${id}`); }

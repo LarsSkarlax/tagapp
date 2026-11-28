@@ -7,7 +7,6 @@ Sortiert grob danach, was als Nächstes am meisten bringt. Nichts davon ist fest
 - **Gemeinsame Webversion online:** Server dauerhaft betreiben (z. B. Schulserver, kleiner VPS oder Raspberry Pi im Technikraum) mit HTTPS, damit die App überall installierbar ist.
 - **Anmeldung erweitern:** Login mit Schul-Account (z. B. IServ/Microsoft, falls möglich), Schutz gegen Passwort-Raten (Sperre nach mehreren Fehlversuchen), feinere Rollen (z. B. „darf löschen“ nur für die Leitung).
 - **Datenbank statt JSON-Datei:** SQLite für den Anfang, später PostgreSQL. Dafür nur eine neue Store-Klasse mit `read()`/`transaction()` schreiben bzw. die Methoden direkt als SQL umsetzen.
-- **Echtzeit-Aktualisierung:** WebSocket oder Server-Sent Events statt Abfrage alle 5 Sekunden.
 - **Offline mit späterem Abgleich:** Änderungen auf dem iPad offline sammeln (z. B. in der Aula ohne WLAN) und beim nächsten Kontakt mit dem Server hochladen. Die `version`-Felder sind dafür schon da.
 - **Verlauf filtern und exportieren:** nach Person, Zeitraum, Gerät; als Excel. Änderungen rückgängig machen.
 
@@ -32,7 +31,8 @@ Sortiert grob danach, was als Nächstes am meisten bringt. Nichts davon ist fest
 
 ## Veranstaltungen
 
-- **Weitere Reiter pro Veranstaltung:** Team (wer macht Licht/Ton), Ablaufplan, Bühnenplan/Patchliste, Ansprechpersonen, Dateien (z. B. Rider).
+- **Weitere Reiter pro Veranstaltung:** Team (wer macht Licht/Ton), Bühnenplan/Patchliste, Ansprechpersonen, Dateien (z. B. Rider).
+- **Live-Script erweitern:** Bausteine per Ziehen sortieren; Standby-Hinweis („gleich GO für LX 12“) und Countdown zum nächsten Einsatz; Ablauf als PDF/Excel drucken; Regie nur für bestimmte Personen bzw. das Team „Regie“ freigeben; Vorlagen für wiederkehrende Abläufe; Notizen der Teams während der Show („Mic 3 knackt“), die nach der Veranstaltung in die Rückkontrolle wandern; Zeitprotokoll (wann lief welcher Cue wirklich) für die Nachbesprechung.
 - **Packliste vor der Veranstaltung abhaken** („ist alles eingepackt?“) und danach mit der Rückgabe vergleichen.
 - **Vorlagen:** „Standard-Setup Aula“, „Schulhof-Konzert“ – einmal anlegen, immer wiederverwenden.
 - **Verfügbarkeit:** Warnung, wenn ein Gerät an zwei Terminen gleichzeitig verplant ist.

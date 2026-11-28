@@ -11,6 +11,7 @@ import {
   $, $$, esc, fmtDate, fmtDateTime, today, groupBy, toast, confirmDialog, textDialog, registerActions, registerChanges,
   changedBy, loginHint, historyHtml, amount, plural,
 } from '../ui.js';
+import { sectionScript } from './script.js';
 
 let ctx; // { backend, render, handleError, canEdit }
 const state = { onlyOpen: false };
@@ -18,6 +19,7 @@ const state = { onlyOpen: false };
 const SECTIONS = [
   { id: 'uebersicht', label: 'Übersicht', render: sectionOverview },
   { id: 'geraete', label: 'Geräte', render: sectionItems },
+  { id: 'ablauf', label: 'Live-Script', render: sectionScript },
   { id: 'rueckkontrolle', label: 'Rückkontrolle', render: sectionReturnCheck },
   { id: 'verlauf', label: 'Verlauf', render: sectionHistory },
 ];
@@ -105,7 +107,7 @@ export function eventRow(e, t = today()) {
         <strong>${esc(e.title)}</strong>
         <span class="muted small">${esc([when, e.location].filter(Boolean).join(' · '))}</span>
       </div>
-      <div class="item-side">${returnCheckBadge(e)}</div>
+      <div class="item-side">${e.live?.status === 'running' ? '<span class="pill pill-live">Live</span>' : ''}${returnCheckBadge(e)}</div>
     </a></li>`;
 }
 
@@ -139,6 +141,7 @@ export async function viewEvent(id, sectionId) {
   const s = summarizeReturnCheck(event);
   const tabBadge = {
     geraete: s.total ? `<span class="count">${s.total}</span>` : '',
+    ablauf: event.live?.status === 'running' ? '<span class="count live">Live</span>' : event.cues?.length ? `<span class="count">${event.cues.length}</span>` : '',
     rueckkontrolle: event.returnCheck.completedAt ? '<span class="count">✓</span>' : s.total && s.offen < s.total ? `<span class="count">${s.total - s.offen}/${s.total}</span>` : '',
   };
   return `

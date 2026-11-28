@@ -13,9 +13,19 @@ const IMAGE_DIR = process.env.IMAGE_DIR ?? path.join(path.dirname(DATA_FILE), 'b
 const ATTACHMENT_DIR = process.env.ATTACHMENT_DIR ?? path.join(path.dirname(DATA_FILE), 'anhaenge');
 
 const store = new JsonFileStore(DATA_FILE);
-createApp(store, { imageDir: IMAGE_DIR, attachmentDir: ATTACHMENT_DIR }).listen(PORT, HOST, () => {
+const app = createApp(store, { imageDir: IMAGE_DIR, attachmentDir: ATTACHMENT_DIR });
+const server = app.listen(PORT, HOST, () => {
   console.log(`Technik AG läuft auf http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   console.log(`Daten werden gespeichert in: ${store.filePath}`);
   console.log(`Fotos werden gespeichert in: ${path.resolve(IMAGE_DIR)}`);
   console.log(`Datei-Anhänge werden gespeichert in: ${path.resolve(ATTACHMENT_DIR)}`);
 });
+
+// Beim Beenden (Strg+C) die offenen Echtzeit-Verbindungen schließen.
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    app.locals.liveHub.close();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 2000).unref();
+  });
+}

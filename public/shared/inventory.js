@@ -19,9 +19,10 @@
 //                                  set        – fest bestücktes Set/Case; andere
 //                                               Einträge verweisen mit `setId` darauf
 //   - Lager (locations):         Lagerorte als Baum, z. B. Kabelwagen 1 › Box 3
-//   - Veranstaltungen (events):  Details, mitgenommene Geräte, Rückkontrolle.
-//                                Weitere Bausteine (Packliste, Team …) kommen
-//                                später als zusätzliche Felder dazu.
+//   - Veranstaltungen (events):  Details, mitgenommene Geräte, Rückkontrolle
+//                                und das Live-Script (cues + live, siehe
+//                                shared/script.js). Weitere Bausteine (Packliste,
+//                                Team …) kommen später als zusätzliche Felder dazu.
 //   - Wissen (articles):         Anleitungen, optional mit Geräten verknüpft und
 //                                mit Datei-Anhängen (PDF, Bilder …). Die erste
 //                                Anleitung erklärt die App selbst (shared/guide.js).
@@ -37,8 +38,9 @@
 
 import { hashPassword, verifyPassword, randomHex, sha256 } from './auth.js';
 import { GUIDE_ID, GUIDE_REVISION, guideArticle } from './guide.js';
+import { sanitizeCue, emptyLive, applyLiveAction, MAX_CUES, liveState } from './script.js';
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export const KINDS = ['geraet', 'verbrauch', 'set'];
 export const KIND_LABEL = { geraet: 'Gerät', verbrauch: 'Verbrauchsmaterial', set: 'Set / Case' };
@@ -179,6 +181,11 @@ export function migrate(input) {
     if (!(data.articles ?? []).some((a) => a.id === GUIDE_ID)) data.articles = [guideArticle(now()), ...(data.articles ?? [])];
     v = 5;
   }
+  if (v < 6) {
+    // v6: Live-Script (Ablauf mit Cues) und Live-Zustand je Veranstaltung –
+    // neue Felder, die unten mit Standardwerten gefüllt werden.
+    v = 6;
+  }
   for (const key of ['items', 'locations', 'events', 'articles', 'users', 'sessions', 'history']) data[key] ??= [];
   for (const item of data.items) {
     item.images ??= [];
@@ -189,6 +196,8 @@ export function migrate(input) {
   }
   for (const event of data.events) {
     for (const e of event.items ?? []) { e.kind ??= 'geraet'; e.unit ??= ''; e.setId ??= null; }
+    event.cues ??= [];
+    event.live = { ...emptyLive(), ...(event.live ?? {}) };
   }
   for (const user of data.users) user.teams ??= [];
   for (const article of data.articles) {
@@ -505,6 +514,11 @@ function checkPlace(data, fields, selfId = null) {
   if (selfId && fields.kind !== 'set' && data.items.some((i) => i.setId === selfId)) {
     throw new ValidationError('Dieses Set enthält noch Teile. Bitte die Teile zuerst herausnehmen oder es als Set lassen.');
   }
+}
+
+/** Felder eines Cues prüfen (shared/script.js), Fehler als ValidationError. */
+function cueFields(input) {
+  try { return sanitizeCue(input, newId); } catch (err) { throw err.status === 400 ? new ValidationError(err.message) : err; }
 }
 
 /** Kurzbeschreibung für „angelegt“ im Verlauf. */
@@ -964,6 +978,7 @@ export class InventoryService {
       const event = {
         id: newId(), ...fields, items,
         returnCheck: { completedAt: null, completedBy: null },
+        cues: [], live: emptyLive(),
         version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user),
       };
       data.events.push(event);
@@ -1180,6 +1195,134 @@ export class InventoryService {
       touch(event, user);
       this.#log(data, user, { type: 'event', entityId: eventId, entityName: event.title, action: 'reopen', text: 'Rückkontrolle wieder geöffnet' });
       return event;
+    });
+  }
+
+  // ======================= Live-Script =======================
+  //
+  // Die Cues haben jeweils eine eigene `version`: So können z. B. die Licht-
+  // und die Ton-Leute gleichzeitig ihre Anweisungen in verschiedene Cues
+  // eintragen, ohne sich gegenseitig zu blockieren. Die Veranstaltung selbst
+  // (Titel, Datum …) behält dabei ihre Version.
+
+  #cueLog(data, user, event, text) {
+    this.#log(data, user, { type: 'event', entityId: event.id, entityName: event.title, action: 'script', text });
+  }
+
+  /** Neuer Baustein am Ende oder hinter `afterId`. Liefert die Veranstaltung. */
+  async addCue(eventId, input = {}, { afterId } = {}) {
+    const user = await this.#requireUser();
+    const fields = cueFields(input);
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      if (event.cues.length >= MAX_CUES) throw new ValidationError(`Höchstens ${MAX_CUES} Bausteine pro Live-Script.`);
+      const ts = now();
+      const cue = { id: newId(), ...fields, version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user) };
+      const at = afterId ? event.cues.findIndex((c) => c.id === afterId) : -1;
+      event.cues.splice(at < 0 ? event.cues.length : at + 1, 0, cue);
+      this.#cueLog(data, user, event, `Live-Script: „${cue.title}“ hinzugefügt`);
+      return event;
+    });
+  }
+
+  async updateCue(eventId, cueId, input = {}, expectedVersion) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const cue = find(event.cues, cueId, 'Baustein');
+      checkVersion(cue, expectedVersion, 'Dieser Baustein');
+      Object.assign(cue, cueFields({ ...cue, ...input }));
+      touch(cue, user);
+      this.#cueLog(data, user, event, `Live-Script: „${cue.title}“ geändert`);
+      return event;
+    });
+  }
+
+  async deleteCue(eventId, cueId) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const index = event.cues.findIndex((c) => c.id === cueId);
+      if (index < 0) throw new NotFoundError('Baustein nicht gefunden.');
+      const [cue] = event.cues.splice(index, 1);
+      // Steht die Regie gerade auf diesem Cue, geht es mit dem nächsten weiter.
+      if (event.live.cueId === cueId) {
+        const next = event.cues[index] ?? event.cues[index - 1] ?? null;
+        event.live.cueId = next?.id ?? null;
+        if (!next) Object.assign(event.live, emptyLive(), { seq: event.live.seq + 1 });
+      }
+      this.#cueLog(data, user, event, `Live-Script: „${cue.title}“ gelöscht`);
+      return event;
+    });
+  }
+
+  /** Schiebt einen Baustein an eine neue Stelle (0 = ganz oben). */
+  async moveCue(eventId, cueId, toIndex) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const from = event.cues.findIndex((c) => c.id === cueId);
+      if (from < 0) throw new NotFoundError('Baustein nicht gefunden.');
+      const to = Math.max(0, Math.min(event.cues.length - 1, Number.parseInt(toIndex, 10) || 0));
+      if (to === from) return event;
+      const [cue] = event.cues.splice(from, 1);
+      event.cues.splice(to, 0, cue);
+      this.#cueLog(data, user, event, `Live-Script: „${cue.title}“ verschoben (${from + 1} → ${to + 1})`);
+      return event;
+    });
+  }
+
+  /** Kopie direkt dahinter, z. B. für mehrere gleiche Umbauten. */
+  async duplicateCue(eventId, cueId) {
+    const event = await this.getEvent(eventId);
+    const cue = find(event.cues, cueId, 'Baustein');
+    const blocks = cue.blocks.map(({ team, ref, text }) => ({ team, ref, text }));
+    return this.addCue(eventId, { ...cue, blocks, title: cue.title }, { afterId: cueId });
+  }
+
+  /** Übernimmt alle Bausteine einer anderen Veranstaltung (hinten angehängt). */
+  async copyScript(eventId, fromEventId) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const source = find(data.events, fromEventId, 'Veranstaltung');
+      if (source.id === event.id) throw new ValidationError('Bitte eine andere Veranstaltung wählen.');
+      if (!source.cues?.length) throw new ValidationError(`„${source.title}“ hat noch kein Live-Script.`);
+      if (event.cues.length + source.cues.length > MAX_CUES) throw new ValidationError(`Höchstens ${MAX_CUES} Bausteine pro Live-Script.`);
+      const ts = now();
+      for (const c of source.cues) {
+        const fields = cueFields({ ...c, blocks: c.blocks.map(({ team, ref, text }) => ({ team, ref, text })) });
+        event.cues.push({ id: newId(), ...fields, version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user) });
+      }
+      this.#cueLog(data, user, event, `Live-Script: ${source.cues.length} Bausteine aus „${source.title}“ übernommen`);
+      return event;
+    });
+  }
+
+  /**
+   * Die Regie schaltet: { action: start|next|prev|goto|stop|reset, cueId, from }.
+   * Liefert { id, live }. Nur Start, Ende und Zurücksetzen kommen in den
+   * Verlauf – sonst stünde dort jeder einzelne Klick.
+   */
+  async liveControl(eventId, input = {}) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const before = liveState(event).status;
+      let live;
+      try {
+        live = applyLiveAction(event, input, { ts: now(), by: userRef(user) });
+      } catch (err) {
+        if (err.stale) throw new ConflictError(err.message, { id: event.id, live: event.live });
+        throw err.status === 400 ? new ValidationError(err.message) : err;
+      }
+      event.live = live;
+      const after = live.status;
+      if (before !== after || input.action === 'reset') {
+        const text = after === 'running' ? 'Live-Script gestartet' : after === 'ended' ? 'Live-Script beendet' : 'Live-Script zurückgesetzt';
+        this.#cueLog(data, user, event, text);
+      }
+      return { id: event.id, live };
     });
   }
 
