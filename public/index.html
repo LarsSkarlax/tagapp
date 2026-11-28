@@ -20,10 +20,10 @@
     <span class="brand">🎛️ Technik-Inventar</span>
     <nav>
       <a href="#/inventar" data-page="inventar">Inventar</a>
-      <a href="#/kontrollen" data-page="kontrollen">Kontrollen</a>
+      <a href="#/veranstaltungen" data-page="veranstaltungen">Veranstaltungen</a>
       <a href="#/einstellungen" data-page="einstellungen">Einstellungen</a>
     </nav>
-    <button id="storage-status" class="badge" type="button">…</button>
+    <button id="storage-status" class="badge" type="button" data-action="storage-status">…</button>
   </header>
 
   <main><p class="empty">Lädt …</p></main>
@@ -52,33 +52,58 @@
     </form>
   </dialog>
 
-  <dialog id="check-dialog">
-    <form id="check-form">
-      <h2>Neue Kontrolle</h2>
+  <dialog id="event-dialog">
+    <form id="event-form">
+      <h2>Veranstaltung</h2>
       <div class="row">
-        <label>Veranstaltung *<input name="title" required maxlength="120" placeholder="z. B. Theater-AG Aufführung"></label>
-        <label class="narrow">Datum<input name="eventDate" type="date"></label>
+        <label>Name *<input name="title" required maxlength="120" placeholder="z. B. Theater-AG Aufführung"></label>
+        <label class="narrow">Datum<input name="date" type="date"></label>
       </div>
-      <p class="muted small">Welche Geräte waren mit? (Standard: alle)</p>
-      <div id="check-items" class="check-items"></div>
+      <label>Ort<input name="location" maxlength="120" placeholder="z. B. Aula"></label>
+      <label>Notizen<textarea name="notes" rows="3" maxlength="4000" placeholder="Ansprechperson, Aufbauzeit, Besonderheiten …"></textarea></label>
       <div class="dialog-actions">
         <span class="spacer"></span>
         <button type="button" class="btn" data-close>Abbrechen</button>
-        <button type="submit" class="btn primary">Anlegen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="event-items-dialog">
+    <form id="event-items-form">
+      <h2>Geräte auswählen</h2>
+      <p class="muted small">Welche Geräte kommen mit zur Veranstaltung?</p>
+      <div id="event-items" class="check-items"></div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Übernehmen</button>
       </div>
     </form>
   </dialog>
 
   <dialog id="complete-dialog">
     <form id="complete-form">
-      <h2>Kontrolle abschließen</h2>
+      <h2>Rückkontrolle abschließen</h2>
       <p id="complete-open"><label><input type="checkbox" name="markOpenAsMissing"> Die <span id="complete-open-count"></span> noch offenen Geräte als „fehlt“ markieren</label></p>
       <p id="complete-damaged"><label><input type="checkbox" name="markDamagedAsDefect"> Beschädigte Geräte im Inventar auf „Defekt“ setzen</label></p>
-      <p class="muted small">Danach kann die Kontrolle nicht mehr geändert werden.</p>
+      <p class="muted small">Danach ist die Rückkontrolle gesperrt. Sie kann bei Bedarf wieder geöffnet werden.</p>
       <div class="dialog-actions">
         <span class="spacer"></span>
         <button type="button" class="btn" data-close>Abbrechen</button>
         <button type="submit" class="btn primary">Abschließen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="text-dialog">
+    <form method="dialog">
+      <h2>Notiz</h2>
+      <input name="text" maxlength="500">
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button value="ok" class="btn primary">OK</button>
       </div>
     </form>
   </dialog>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { InventoryService, ConflictError, ValidationError, NotFoundError, summarizeCheck } from '../public/shared/inventory.js';
+import { InventoryService, ConflictError, ValidationError, NotFoundError, migrate, summarizeReturnCheck } from '../public/shared/inventory.js';
 import { MemoryStore } from './memory-store.js';
 
 const setup = () => new InventoryService(new MemoryStore());
@@ -45,53 +45,99 @@ test('Gleichzeitige Änderungen gehen nicht verloren', async () => {
   assert.equal((await s.listItems()).length, 20);
 });
 
-test('Kontrolle nach Veranstaltung', async () => {
+test('Veranstaltung: Geräte einplanen und Rückkontrolle', async () => {
   const s = setup();
   const mic = await s.createItem({ name: 'SM58', category: 'Mikrofone', quantity: 4 });
   const desk = await s.createItem({ name: 'Mischpult', category: 'Pulte' });
-  const old = await s.createItem({ name: 'Alter Beamer', condition: 'ausgemustert' });
+  await s.createItem({ name: 'Alter Beamer', condition: 'ausgemustert' });
 
-  const check = await s.createCheck({ title: 'Abiball', eventDate: '2027-06-20' });
-  assert.equal(check.entries.length, 2, 'Ausgemusterte Geräte werden nicht kontrolliert');
-  assert.ok(!check.entries.some((e) => e.itemId === old.id));
+  const event = await s.createEvent({ title: 'Abiball', date: '2027-06-20', location: 'Aula' });
+  assert.equal(event.items.length, 0, 'Neue Veranstaltung hat noch keine Geräte');
+  await assert.rejects(s.completeReturnCheck(event.id), ValidationError);
 
-  let c = await s.updateCheckEntry(check.id, mic.id, { returned: 3 });
-  assert.equal(c.entries.find((e) => e.itemId === mic.id).status, 'fehlt', 'Weniger zurück als erwartet = fehlt');
+  let e = await s.setEventItems(event.id, [mic.id, desk.id], 1);
+  assert.equal(e.items.length, 2);
+  await assert.rejects(s.setEventItems(event.id, [mic.id], 1), ConflictError, 'Veraltete Version');
 
-  c = await s.updateCheckEntry(check.id, mic.id, { returned: 4 });
-  assert.equal(c.entries.find((e) => e.itemId === mic.id).status, 'vorhanden');
+  e = await s.updateEventItem(event.id, mic.id, { quantity: 2 });
+  assert.equal(e.items.find((x) => x.itemId === mic.id).quantity, 2, 'Nur 2 von 4 Mikros mitgenommen');
 
-  await assert.rejects(s.completeCheck(check.id), ValidationError, 'Offene Geräte verhindern Abschluss');
+  e = await s.updateEventItem(event.id, mic.id, { returned: 1 });
+  assert.equal(e.items.find((x) => x.itemId === mic.id).status, 'fehlt', 'Weniger zurück als mitgenommen = fehlt');
+  e = await s.updateEventItem(event.id, mic.id, { returned: 2 });
+  assert.equal(e.items.find((x) => x.itemId === mic.id).status, 'vorhanden');
 
-  await s.updateCheckEntry(check.id, desk.id, { status: 'beschaedigt', note: 'Fader 3 kratzt' });
-  c = await s.completeCheck(check.id, { markDamagedAsDefect: true });
-  assert.equal(c.status, 'abgeschlossen');
-  assert.deepEqual(summarizeCheck(c), { total: 2, offen: 0, vorhanden: 1, fehlt: 0, beschaedigt: 1 });
+  await assert.rejects(s.completeReturnCheck(event.id), ValidationError, 'Offene Geräte verhindern Abschluss');
+
+  await s.updateEventItem(event.id, desk.id, { status: 'beschaedigt', note: 'Fader 3 kratzt' });
+  e = await s.completeReturnCheck(event.id, { markDamagedAsDefect: true });
+  assert.ok(e.returnCheck.completedAt);
+  assert.deepEqual(summarizeReturnCheck(e), { total: 2, offen: 0, vorhanden: 1, fehlt: 0, beschaedigt: 1 });
 
   const deskAfter = await s.getItem(desk.id);
   assert.equal(deskAfter.condition, 'defekt');
   assert.match(deskAfter.notes, /Abiball.*Fader 3 kratzt/);
 
-  await assert.rejects(s.updateCheckEntry(check.id, mic.id, { status: 'fehlt' }), ValidationError);
+  await assert.rejects(s.updateEventItem(event.id, mic.id, { status: 'fehlt' }), ValidationError, 'Gesperrt nach Abschluss');
+  await assert.rejects(s.setEventItems(event.id, []), ValidationError);
+
+  e = await s.reopenReturnCheck(event.id);
+  assert.equal(e.returnCheck.completedAt, null);
+  await s.updateEventItem(event.id, desk.id, { status: 'vorhanden' });
 });
 
-test('Kontrolle: Auswahl und offene als fehlend abschließen', async () => {
+test('Veranstaltung: Geräteauswahl ändern behält Rückkontroll-Stand', async () => {
   const s = setup();
   const a = await s.createItem({ name: 'A' });
-  await s.createItem({ name: 'B' });
-  const check = await s.createCheck({ title: 'Konzert', itemIds: [a.id] });
-  assert.equal(check.entries.length, 1);
-  const done = await s.completeCheck(check.id, { markOpenAsMissing: true });
-  assert.equal(done.entries[0].status, 'fehlt');
-  assert.equal(done.entries[0].returned, 0);
+  const b = await s.createItem({ name: 'B' });
+  const event = await s.createEvent({ title: 'Konzert', itemIds: [a.id] });
+  await s.updateEventItem(event.id, a.id, { status: 'vorhanden' });
+  const e = await s.setEventItems(event.id, [a.id, b.id]);
+  assert.equal(e.items.find((x) => x.itemId === a.id).status, 'vorhanden');
+  assert.equal(e.items.find((x) => x.itemId === b.id).status, 'offen');
+  const done = await s.completeReturnCheck(event.id, { markOpenAsMissing: true });
+  assert.equal(done.items.find((x) => x.itemId === b.id).status, 'fehlt');
 });
 
-test('Kontrolle bleibt lesbar, wenn Gerät gelöscht wird', async () => {
+test('Veranstaltung bearbeiten, Validierung und Löschen', async () => {
+  const s = setup();
+  const event = await s.createEvent({ title: 'Sommerfest', date: '2027-07-01' });
+  const updated = await s.updateEvent(event.id, { location: 'Schulhof' }, 1);
+  assert.equal(updated.location, 'Schulhof');
+  assert.equal(updated.title, 'Sommerfest');
+  await assert.rejects(s.updateEvent(event.id, { notes: 'x' }, 1), ConflictError);
+  await assert.rejects(s.createEvent({ title: '' }), ValidationError);
+  await assert.rejects(s.createEvent({ title: 'X', date: '1.7.2027' }), ValidationError);
+  await s.deleteEvent(event.id);
+  assert.deepEqual(await s.listEvents(), []);
+});
+
+test('Veranstaltung bleibt lesbar, wenn Gerät gelöscht wird', async () => {
   const s = setup();
   const a = await s.createItem({ name: 'Nebelmaschine' });
-  const check = await s.createCheck({ title: 'Theater' });
+  const event = await s.createEvent({ title: 'Theater', itemIds: [a.id] });
   await s.deleteItem(a.id);
-  assert.equal((await s.getCheck(check.id)).entries[0].name, 'Nebelmaschine');
+  assert.equal((await s.getEvent(event.id)).items[0].name, 'Nebelmaschine');
+});
+
+test('Alte Daten (Version 1 mit „Kontrollen“) werden übernommen', () => {
+  const v1 = {
+    schemaVersion: 1, revision: 5, items: [{ id: 'i1', name: 'SM58' }],
+    checks: [{
+      id: 'c1', title: 'Abiball', eventDate: '2027-06-20', status: 'abgeschlossen', completedAt: '2027-06-21T10:00:00.000Z',
+      entries: [{ itemId: 'i1', name: 'SM58', category: 'Mikrofone', expected: 4, returned: 3, status: 'fehlt', note: '' }],
+      version: 3, createdAt: '2027-06-20T08:00:00.000Z', updatedAt: '2027-06-21T10:00:00.000Z',
+    }],
+  };
+  const data = migrate(v1);
+  assert.equal(data.schemaVersion, 2);
+  assert.equal(data.checks, undefined);
+  assert.equal(data.revision, 5);
+  const [event] = data.events;
+  assert.equal(event.title, 'Abiball');
+  assert.equal(event.date, '2027-06-20');
+  assert.equal(event.returnCheck.completedAt, '2027-06-21T10:00:00.000Z');
+  assert.deepEqual([event.items[0].quantity, event.items[0].returned, event.items[0].status], [4, 3, 'fehlt']);
 });
 
 test('Export und Import', async () => {

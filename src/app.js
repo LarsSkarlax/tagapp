@@ -2,6 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { InventoryService } from '../public/shared/inventory.js';
+import { inventoryToXlsx } from '../public/shared/excel-export.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -39,14 +40,25 @@ export function createApp(store) {
   app.put('/api/items/:id', route((req) => service.updateItem(req.params.id, req.body, ver(req))));
   app.delete('/api/items/:id', route((req) => service.deleteItem(req.params.id, ver(req))));
 
-  app.get('/api/checks', route(() => service.listChecks()));
-  app.get('/api/checks/:id', route((req) => service.getCheck(req.params.id)));
-  app.post('/api/checks', route((req) => service.createCheck(req.body), 201));
-  app.patch('/api/checks/:id/entries/:itemId', route((req) => service.updateCheckEntry(req.params.id, req.params.itemId, req.body)));
-  app.post('/api/checks/:id/complete', route((req) => service.completeCheck(req.params.id, req.body)));
-  app.delete('/api/checks/:id', route((req) => service.deleteCheck(req.params.id)));
+  app.get('/api/events', route(() => service.listEvents()));
+  app.get('/api/events/:id', route((req) => service.getEvent(req.params.id)));
+  app.post('/api/events', route((req) => service.createEvent(req.body), 201));
+  app.put('/api/events/:id', route((req) => service.updateEvent(req.params.id, req.body, ver(req))));
+  app.delete('/api/events/:id', route((req) => service.deleteEvent(req.params.id)));
+  app.put('/api/events/:id/items', route((req) => service.setEventItems(req.params.id, req.body?.itemIds, ver(req))));
+  app.patch('/api/events/:id/items/:itemId', route((req) => service.updateEventItem(req.params.id, req.params.itemId, req.body)));
+  app.post('/api/events/:id/return-check/complete', route((req) => service.completeReturnCheck(req.params.id, req.body)));
+  app.post('/api/events/:id/return-check/reopen', route((req) => service.reopenReturnCheck(req.params.id)));
 
   app.get('/api/export', route(() => service.exportData()));
+  app.get('/api/export/inventar.xlsx', async (req, res, next) => {
+    try {
+      const bytes = inventoryToXlsx(await service.listItems());
+      res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.set('Content-Disposition', 'attachment; filename="inventar.xlsx"');
+      res.send(Buffer.from(bytes));
+    } catch (err) { next(err); }
+  });
   app.post('/api/import', route((req) => service.importData(req.body)));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Unbekannte Adresse.' }));

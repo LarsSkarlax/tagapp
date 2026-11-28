@@ -14,14 +14,33 @@ const PICKER = {
   types: [{ description: 'Inventar-Datei', accept: { 'application/json': ['.json'] } }],
 };
 
-export function downloadJson(data, filename) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+const isTouchDevice = () => globalThis.matchMedia?.('(pointer: coarse)').matches;
+
+/**
+ * Gibt eine Datei an den Nutzer. Auf iPad/Handy über „Teilen“ (dort kann man
+ * „In Dateien sichern“, Excel, AirDrop usw. wählen), sonst als Download.
+ */
+export async function saveFile(blob, filename) {
+  const file = new File([blob], filename, { type: blob.type });
+  if (isTouchDevice() && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return; // Nutzer hat abgebrochen
+      // sonst: unten normal herunterladen
+    }
+  }
   const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement('a'), { href: url, download: filename });
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadJson(data, filename) {
+  return saveFile(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), filename);
 }
 
 export function pickJsonFile() {

@@ -43,21 +43,39 @@ test('API: Geräte und Konflikte, Daten landen in der Datei', async () => {
   assert.equal(String(onDisk.revision), (await api('GET', '/api/revision')).revision);
 });
 
-test('API: Kontrolle durchführen', async () => {
-  const check = await api('POST', '/api/checks', { title: 'Sommerfest' });
-  assert.equal(check.status, 201);
-  const itemId = check.body.entries[0].itemId;
-  const upd = await api('PATCH', `/api/checks/${check.body.id}/entries/${itemId}`, { status: 'vorhanden' });
-  assert.equal(upd.body.entries[0].returned, 2);
-  const done = await api('POST', `/api/checks/${check.body.id}/complete`, {});
-  assert.equal(done.body.status, 'abgeschlossen');
+test('API: Veranstaltung mit Rückkontrolle', async () => {
+  const items = await api('GET', '/api/items');
+  const created = await api('POST', '/api/events', { title: 'Sommerfest', date: '2027-07-01' });
+  assert.equal(created.status, 201);
+  const id = created.body.id;
+  const itemId = items.body[0].id;
+
+  const withItems = await api('PUT', `/api/events/${id}/items`, { itemIds: [itemId], version: 1 });
+  assert.equal(withItems.body.items.length, 1);
+  const stale = await api('PUT', `/api/events/${id}/items`, { itemIds: [], version: 1 });
+  assert.equal(stale.status, 409);
+
+  const upd = await api('PATCH', `/api/events/${id}/items/${itemId}`, { status: 'vorhanden' });
+  assert.equal(upd.body.items[0].returned, 2);
+  const done = await api('POST', `/api/events/${id}/return-check/complete`, {});
+  assert.ok(done.body.returnCheck.completedAt);
+  const reopened = await api('POST', `/api/events/${id}/return-check/reopen`, {});
+  assert.equal(reopened.body.returnCheck.completedAt, null);
+});
+
+test('API: Excel-Export', async () => {
+  const res = await fetch(`${base}/api/export/inventar.xlsx`);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /spreadsheetml/);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 4)], [0x50, 0x4b, 0x03, 0x04], 'ZIP-Signatur');
 });
 
 test('Datei-Speicher übersteht Neustart', async () => {
   const again = new JsonFileStore(file);
   const data = await again.read();
   assert.equal(data.items.length, 1);
-  assert.equal(data.checks.length, 1);
+  assert.equal(data.events.length, 1);
 });
 
 test('Liefert die Web-App aus', async () => {

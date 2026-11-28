@@ -72,12 +72,15 @@ export class RemoteService {
   updateItem(id, input, version) { return this.#call('PUT', `/items/${id}`, { ...input, version }); }
   deleteItem(id, version) { return this.#call('DELETE', `/items/${id}?version=${encodeURIComponent(version ?? '')}`); }
 
-  listChecks() { return this.#call('GET', '/checks'); }
-  getCheck(id) { return this.#call('GET', `/checks/${id}`); }
-  createCheck(input) { return this.#call('POST', '/checks', input); }
-  updateCheckEntry(checkId, itemId, patch) { return this.#call('PATCH', `/checks/${checkId}/entries/${itemId}`, patch); }
-  completeCheck(checkId, options) { return this.#call('POST', `/checks/${checkId}/complete`, options); }
-  deleteCheck(checkId) { return this.#call('DELETE', `/checks/${checkId}`); }
+  listEvents() { return this.#call('GET', '/events'); }
+  getEvent(id) { return this.#call('GET', `/events/${id}`); }
+  createEvent(input) { return this.#call('POST', '/events', input); }
+  updateEvent(id, input, version) { return this.#call('PUT', `/events/${id}`, { ...input, version }); }
+  deleteEvent(id) { return this.#call('DELETE', `/events/${id}`); }
+  setEventItems(id, itemIds, version) { return this.#call('PUT', `/events/${id}/items`, { itemIds, version }); }
+  updateEventItem(eventId, itemId, patch) { return this.#call('PATCH', `/events/${eventId}/items/${itemId}`, patch); }
+  completeReturnCheck(eventId, options) { return this.#call('POST', `/events/${eventId}/return-check/complete`, options); }
+  reopenReturnCheck(eventId) { return this.#call('POST', `/events/${eventId}/return-check/reopen`, {}); }
 
   exportData() { return this.#call('GET', '/export'); }
   importData(data) { return this.#call('POST', '/import', data); }

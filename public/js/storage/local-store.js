@@ -5,7 +5,7 @@
 //   read(), transaction(fn)
 // Dadurch kann dieselbe Fachlogik (shared/inventory.js) genutzt werden.
 
-import { emptyData } from '../../shared/inventory.js';
+import { emptyData, migrate } from '../../shared/inventory.js';
 
 const DB_NAME = 'technik-inventar';
 const DB_VERSION = 1;
@@ -71,7 +71,9 @@ export class LocalStore {
   #notify(source) { for (const fn of this.listeners) fn(source); }
 
   async read() {
-    return (await idbGet('data', KEY)) ?? emptyData();
+    const stored = await idbGet('data', KEY);
+    // Ältere Datenstände werden beim Lesen automatisch umgewandelt.
+    return stored ? migrate(stored) : emptyData();
   }
 
   transaction(fn) {

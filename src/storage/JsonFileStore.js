@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { emptyData } from '../../public/shared/inventory.js';
+import { emptyData, migrate } from '../../public/shared/inventory.js';
 
 /**
  * Speichert den kompletten Datenbestand als eine JSON-Datei.
@@ -30,8 +30,8 @@ export class JsonFileStore {
     if (this.cache) return this.cache;
     try {
       const raw = await fs.readFile(this.filePath, 'utf8');
-      const data = JSON.parse(raw);
-      this.cache = { ...emptyData(), ...data };
+      // Ältere Datenstände werden beim Laden automatisch umgewandelt.
+      this.cache = migrate(JSON.parse(raw));
     } catch (err) {
       if (err.code !== 'ENOENT') throw err;
       this.cache = emptyData();

@@ -6,15 +6,26 @@
 //   store.read()            -> Promise<Daten>   (nur lesen, Kopie)
 //   store.transaction(fn)   -> Promise<Ergebnis> (fn darf Daten verändern)
 //
-// Daten = { schemaVersion, revision, items: [], checks: [] }
+// Daten = { schemaVersion, revision, items: [], events: [] }
+//
+// Zwei getrennte Bereiche:
+//   - Inventar (items):        die Geräte der AG
+//   - Veranstaltungen (events): je Veranstaltung Details, die mitgenommenen
+//     Geräte und die Rückkontrolle. Weitere Bausteine (Packliste, Team,
+//     Ablaufplan …) kommen später als zusätzliche Felder einer Veranstaltung dazu.
 //
 // Jeder Datensatz hat eine `id` (UUID) und eine `version`. Wer etwas ändert,
 // schickt die Version mit, die er zuletzt gesehen hat. Passt sie nicht mehr,
 // hat jemand anderes inzwischen geändert -> ConflictError. Das ist die
 // Vorbereitung dafür, dass später mehrere Geräte gleichzeitig arbeiten.
 
+export const SCHEMA_VERSION = 2;
+
 export const CONDITIONS = ['ok', 'defekt', 'reparatur', 'ausgemustert'];
-export const CHECK_STATUSES = ['offen', 'vorhanden', 'fehlt', 'beschaedigt'];
+export const CONDITION_LABEL = { ok: 'In Ordnung', defekt: 'Defekt', reparatur: 'In Reparatur', ausgemustert: 'Ausgemustert' };
+
+export const RETURN_STATUSES = ['offen', 'vorhanden', 'fehlt', 'beschaedigt'];
+export const RETURN_STATUS_LABEL = { offen: 'Offen', vorhanden: 'Vorhanden', fehlt: 'Fehlt', beschaedigt: 'Beschädigt' };
 
 export class ValidationError extends Error {
   constructor(message) { super(message); this.name = 'ValidationError'; this.status = 400; }
@@ -29,7 +40,38 @@ export class ConflictError extends Error {
 }
 
 export function emptyData() {
-  return { schemaVersion: 1, revision: 0, items: [], checks: [] };
+  return { schemaVersion: SCHEMA_VERSION, revision: 0, items: [], events: [] };
+}
+
+/**
+ * Bringt ältere Datenstände auf das aktuelle Format. Wird beim Laden und
+ * beim Einlesen einer Sicherung aufgerufen. Neue Formatänderungen hier als
+ * weiteren Schritt ergänzen.
+ */
+export function migrate(input) {
+  const data = { ...emptyData(), ...input };
+  if ((data.schemaVersion ?? 1) < 2) {
+    // v1 hatte "Kontrollen" (checks) ohne eigene Veranstaltung.
+    data.events = [...(data.events ?? []), ...(data.checks ?? []).map((c) => ({
+      id: c.id,
+      title: c.title,
+      date: c.eventDate ?? '',
+      location: '',
+      notes: '',
+      items: (c.entries ?? []).map((e) => ({
+        itemId: e.itemId, name: e.name, category: e.category ?? '', inventoryNumber: e.inventoryNumber ?? '',
+        quantity: e.expected ?? 1, returned: e.returned ?? null, status: e.status ?? 'offen', note: e.note ?? '',
+        updatedAt: e.updatedAt ?? c.updatedAt,
+      })),
+      returnCheck: { completedAt: c.completedAt ?? null },
+      version: c.version ?? 1,
+      createdAt: c.createdAt,
+      updatedAt: c.updatedAt,
+    }))];
+    delete data.checks;
+    data.schemaVersion = 2;
+  }
+  return data;
 }
 
 const now = () => new Date().toISOString();
@@ -48,6 +90,12 @@ function count(value, field) {
   return n;
 }
 
+function isoDate(value, field) {
+  const v = text(value, field, { max: 10 });
+  if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new ValidationError(`„${field}“ muss ein Datum (JJJJ-MM-TT) sein.`);
+  return v;
+}
+
 /** Prüft und normalisiert die Felder eines Inventar-Eintrags. */
 export function sanitizeItem(input) {
   const condition = input.condition ?? 'ok';
@@ -63,8 +111,19 @@ export function sanitizeItem(input) {
   };
 }
 
+/** Prüft und normalisiert die Grunddaten einer Veranstaltung. */
+export function sanitizeEvent(input) {
+  return {
+    title: text(input.title, 'Veranstaltung', { required: true, max: 120 }),
+    date: isoDate(input.date, 'Datum'),
+    location: text(input.location, 'Ort', { max: 120 }),
+    notes: text(input.notes, 'Notizen', { max: 4000 }),
+  };
+}
+
 function checkVersion(record, expectedVersion, what) {
-  if (expectedVersion !== undefined && expectedVersion !== null && Number(expectedVersion) !== record.version) {
+  if (expectedVersion !== undefined && expectedVersion !== null && expectedVersion !== ''
+      && Number(expectedVersion) !== record.version) {
     throw new ConflictError(
       `${what} wurde inzwischen von jemand anderem geändert. Bitte neu laden und erneut versuchen.`,
       record,
@@ -78,6 +137,32 @@ function find(list, id, what) {
   return record;
 }
 
+function touch(record, ts = now()) {
+  record.version += 1;
+  record.updatedAt = ts;
+}
+
+/** Gerät als Eintrag in einer Veranstaltung (Momentaufnahme von Name usw.). */
+function eventItemFrom(item, ts) {
+  return {
+    itemId: item.id,
+    name: item.name,
+    category: item.category,
+    inventoryNumber: item.inventoryNumber,
+    quantity: item.quantity,
+    returned: null,
+    status: 'offen',
+    note: '',
+    updatedAt: ts,
+  };
+}
+
+function assertReturnCheckOpen(event) {
+  if (event.returnCheck.completedAt) {
+    throw new ValidationError('Die Rückkontrolle dieser Veranstaltung ist bereits abgeschlossen.');
+  }
+}
+
 export class InventoryService {
   constructor(store) {
     this.store = store;
@@ -87,7 +172,7 @@ export class InventoryService {
     return (await this.store.read()).revision;
   }
 
-  // ---------- Inventar ----------
+  // ======================= Inventar =======================
 
   async listItems() {
     const { items } = await this.store.read();
@@ -112,8 +197,8 @@ export class InventoryService {
     return this.store.transaction((data) => {
       const item = find(data.items, id, 'Eintrag');
       checkVersion(item, expectedVersion, 'Dieser Eintrag');
-      const fields = sanitizeItem({ ...item, ...input });
-      Object.assign(item, fields, { version: item.version + 1, updatedAt: now() });
+      Object.assign(item, sanitizeItem({ ...item, ...input }));
+      touch(item);
       return item;
     });
   }
@@ -127,133 +212,146 @@ export class InventoryService {
     });
   }
 
-  // ---------- Kontrollen nach Veranstaltungen ----------
+  // ======================= Veranstaltungen =======================
 
-  async listChecks() {
-    const { checks } = await this.store.read();
-    return checks.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  /** Neueste/kommende zuerst. */
+  async listEvents() {
+    const { events } = await this.store.read();
+    return events.sort((a, b) => (b.date || b.createdAt).localeCompare(a.date || a.createdAt));
   }
 
-  async getCheck(id) {
-    return find((await this.store.read()).checks, id, 'Kontrolle');
+  async getEvent(id) {
+    return find((await this.store.read()).events, id, 'Veranstaltung');
   }
 
-  /**
-   * Legt eine neue Kontrolle an (z. B. „Abiball 2027“).
-   * `itemIds`: welche Geräte mit waren. Ohne Angabe: alles, was nicht ausgemustert ist.
-   * Name und Anzahl werden als Momentaufnahme gespeichert, damit alte
-   * Kontrollen lesbar bleiben, auch wenn ein Eintrag später geändert wird.
-   */
-  async createCheck({ title, eventDate, itemIds } = {}) {
-    const cleanTitle = text(title, 'Veranstaltung', { required: true, max: 120 });
-    const cleanDate = text(eventDate, 'Datum', { max: 10 });
+  /** `itemIds` (optional): Geräte, die gleich mit eingeplant werden. */
+  async createEvent(input = {}) {
+    const fields = sanitizeEvent(input);
     return this.store.transaction((data) => {
-      const chosen = itemIds?.length
-        ? itemIds.map((id) => find(data.items, id, 'Eintrag'))
-        : data.items.filter((i) => i.condition !== 'ausgemustert');
-      if (!chosen.length) throw new ValidationError('Es gibt noch keine Geräte, die kontrolliert werden können.');
       const ts = now();
-      const check = {
-        id: newId(),
-        title: cleanTitle,
-        eventDate: cleanDate,
-        status: 'laufend',
-        entries: chosen.map((i) => ({
-          itemId: i.id,
-          name: i.name,
-          category: i.category,
-          inventoryNumber: i.inventoryNumber,
-          expected: i.quantity,
-          returned: null,
-          status: 'offen',
-          note: '',
-          updatedAt: ts,
-        })),
-        version: 1,
-        createdAt: ts,
-        updatedAt: ts,
-        completedAt: null,
+      const items = (input.itemIds ?? []).map((id) => eventItemFrom(find(data.items, id, 'Eintrag'), ts));
+      const event = {
+        id: newId(), ...fields, items,
+        returnCheck: { completedAt: null },
+        version: 1, createdAt: ts, updatedAt: ts,
       };
-      data.checks.push(check);
-      return check;
+      data.events.push(event);
+      return event;
+    });
+  }
+
+  async updateEvent(id, input, expectedVersion) {
+    return this.store.transaction((data) => {
+      const event = find(data.events, id, 'Veranstaltung');
+      checkVersion(event, expectedVersion, 'Diese Veranstaltung');
+      Object.assign(event, sanitizeEvent({ ...event, ...input }));
+      touch(event);
+      return event;
+    });
+  }
+
+  async deleteEvent(id) {
+    return this.store.transaction((data) => {
+      find(data.events, id, 'Veranstaltung');
+      data.events = data.events.filter((e) => e.id !== id);
+      return { id };
     });
   }
 
   /**
-   * Hakt EIN Gerät in einer Kontrolle ab. Absichtlich ohne Versionsprüfung
-   * der ganzen Kontrolle: So können mehrere Leute parallel verschiedene
-   * Geräte abhaken, ohne sich gegenseitig zu blockieren.
+   * Legt fest, welche Geräte bei der Veranstaltung dabei sind. Bereits
+   * eingeplante Geräte behalten ihre Angaben (Anzahl, Rückkontrolle).
    */
-  async updateCheckEntry(checkId, itemId, { status, returned, note }) {
+  async setEventItems(id, itemIds, expectedVersion) {
+    if (!Array.isArray(itemIds)) throw new ValidationError('Bitte eine Liste von Geräten angeben.');
     return this.store.transaction((data) => {
-      const check = find(data.checks, checkId, 'Kontrolle');
-      if (check.status === 'abgeschlossen') throw new ValidationError('Diese Kontrolle ist bereits abgeschlossen.');
-      const entry = check.entries.find((e) => e.itemId === itemId);
-      if (!entry) throw new NotFoundError('Gerät gehört nicht zu dieser Kontrolle.');
+      const event = find(data.events, id, 'Veranstaltung');
+      checkVersion(event, expectedVersion, 'Diese Veranstaltung');
+      assertReturnCheckOpen(event);
+      const ts = now();
+      const existing = new Map(event.items.map((e) => [e.itemId, e]));
+      event.items = [...new Set(itemIds)].map((itemId) => existing.get(itemId) ?? eventItemFrom(find(data.items, itemId, 'Eintrag'), ts));
+      touch(event, ts);
+      return event;
+    });
+  }
+
+  /**
+   * Ändert EIN Gerät einer Veranstaltung: geplante Anzahl (`quantity`) oder
+   * Rückkontrolle (`status`, `returned`, `note`). Absichtlich ohne
+   * Versionsprüfung der ganzen Veranstaltung: So können mehrere Leute
+   * gleichzeitig verschiedene Geräte abhaken, ohne sich zu blockieren.
+   */
+  async updateEventItem(eventId, itemId, { quantity, status, returned, note } = {}) {
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      assertReturnCheckOpen(event);
+      const entry = event.items.find((e) => e.itemId === itemId);
+      if (!entry) throw new NotFoundError('Gerät gehört nicht zu dieser Veranstaltung.');
+      if (quantity !== undefined) entry.quantity = count(quantity, 'Anzahl');
       if (status !== undefined) {
-        if (!CHECK_STATUSES.includes(status)) throw new ValidationError(`Unbekannter Status: ${status}`);
+        if (!RETURN_STATUSES.includes(status)) throw new ValidationError(`Unbekannter Status: ${status}`);
         entry.status = status;
-        if (status === 'vorhanden' && returned === undefined) entry.returned = entry.expected;
+        if (status === 'vorhanden' && returned === undefined) entry.returned = entry.quantity;
         if (status === 'offen' && returned === undefined) entry.returned = null;
       }
       if (returned !== undefined) {
         entry.returned = returned === null || returned === '' ? null : count(returned, 'Zurück');
         if (entry.returned !== null && status === undefined) {
-          entry.status = entry.returned >= entry.expected ? 'vorhanden' : 'fehlt';
+          entry.status = entry.returned >= entry.quantity ? 'vorhanden' : 'fehlt';
         }
       }
       if (note !== undefined) entry.note = text(note, 'Notiz', { max: 500 });
       entry.updatedAt = now();
-      check.version += 1;
-      check.updatedAt = entry.updatedAt;
-      return check;
+      touch(event, entry.updatedAt);
+      return event;
     });
   }
 
   /**
-   * Schließt eine Kontrolle ab. Noch offene Geräte werden – wenn gewünscht –
+   * Schließt die Rückkontrolle ab. Noch offene Geräte werden – wenn gewünscht –
    * als „fehlt“ markiert. Beschädigte Geräte können direkt im Inventar auf
    * „defekt“ gesetzt werden.
    */
-  async completeCheck(checkId, { markOpenAsMissing = false, markDamagedAsDefect = false } = {}) {
+  async completeReturnCheck(eventId, { markOpenAsMissing = false, markDamagedAsDefect = false } = {}) {
     return this.store.transaction((data) => {
-      const check = find(data.checks, checkId, 'Kontrolle');
-      if (check.status === 'abgeschlossen') return check;
-      const open = check.entries.filter((e) => e.status === 'offen');
+      const event = find(data.events, eventId, 'Veranstaltung');
+      if (event.returnCheck.completedAt) return event;
+      if (!event.items.length) throw new ValidationError('Bei dieser Veranstaltung sind noch keine Geräte eingeplant.');
+      const open = event.items.filter((e) => e.status === 'offen');
       if (open.length && !markOpenAsMissing) {
         throw new ValidationError(`Es sind noch ${open.length} Geräte nicht abgehakt.`);
       }
       const ts = now();
       for (const e of open) { e.status = 'fehlt'; e.returned = e.returned ?? 0; e.updatedAt = ts; }
       if (markDamagedAsDefect) {
-        for (const e of check.entries.filter((x) => x.status === 'beschaedigt')) {
+        for (const e of event.items.filter((x) => x.status === 'beschaedigt')) {
           const item = data.items.find((i) => i.id === e.itemId);
           if (item && item.condition === 'ok') {
             item.condition = 'defekt';
-            item.notes = [item.notes, `Beschädigt bei „${check.title}“${check.eventDate ? ` (${check.eventDate})` : ''}${e.note ? `: ${e.note}` : ''}`]
+            item.notes = [item.notes, `Beschädigt bei „${event.title}“${event.date ? ` (${event.date})` : ''}${e.note ? `: ${e.note}` : ''}`]
               .filter(Boolean).join('\n');
-            item.version += 1;
-            item.updatedAt = ts;
+            touch(item, ts);
           }
         }
       }
-      check.status = 'abgeschlossen';
-      check.completedAt = ts;
-      check.updatedAt = ts;
-      check.version += 1;
-      return check;
+      event.returnCheck.completedAt = ts;
+      touch(event, ts);
+      return event;
     });
   }
 
-  async deleteCheck(checkId) {
+  /** Rückkontrolle wieder öffnen, z. B. wenn ein fehlendes Kabel doch auftaucht. */
+  async reopenReturnCheck(eventId) {
     return this.store.transaction((data) => {
-      find(data.checks, checkId, 'Kontrolle');
-      data.checks = data.checks.filter((c) => c.id !== checkId);
-      return { id: checkId };
+      const event = find(data.events, eventId, 'Veranstaltung');
+      event.returnCheck.completedAt = null;
+      touch(event);
+      return event;
     });
   }
 
-  // ---------- Import / Export ----------
+  // ======================= Import / Export =======================
 
   async exportData() {
     return this.store.read();
@@ -261,21 +359,22 @@ export class InventoryService {
 
   /** Ersetzt den kompletten Bestand durch eine importierte Datei. */
   async importData(imported) {
-    if (!imported || !Array.isArray(imported.items) || !Array.isArray(imported.checks)) {
+    if (!imported || !Array.isArray(imported.items) || !(Array.isArray(imported.events) || Array.isArray(imported.checks))) {
       throw new ValidationError('Die Datei ist keine gültige Inventar-Datei.');
     }
+    const clean = migrate(imported);
     return this.store.transaction((data) => {
-      data.schemaVersion = imported.schemaVersion ?? 1;
-      data.items = imported.items;
-      data.checks = imported.checks;
-      return { items: data.items.length, checks: data.checks.length };
+      data.schemaVersion = clean.schemaVersion;
+      data.items = clean.items;
+      data.events = clean.events;
+      return { items: data.items.length, events: data.events.length };
     });
   }
 }
 
-/** Kleine Zusammenfassung einer Kontrolle für die Anzeige. */
-export function summarizeCheck(check) {
-  const s = { total: check.entries.length, offen: 0, vorhanden: 0, fehlt: 0, beschaedigt: 0 };
-  for (const e of check.entries) s[e.status] += 1;
+/** Zählt die Geräte einer Veranstaltung nach Rückkontroll-Status. */
+export function summarizeReturnCheck(event) {
+  const s = { total: event.items.length, offen: 0, vorhanden: 0, fehlt: 0, beschaedigt: 0 };
+  for (const e of event.items) s[e.status] += 1;
   return s;
 }
