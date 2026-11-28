@@ -1,0 +1,115 @@
+// Kleine Hilfsfunktionen für die Oberfläche, die alle Ansichten nutzen.
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export const fmtDate = (iso) => (iso ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('de-DE') : '');
+/** Heutiges Datum als JJJJ-MM-TT in der Zeitzone des Geräts. */
+export const today = () => new Date().toLocaleDateString('sv-SE');
+
+export function groupBy(list, keyFn) {
+  const map = new Map();
+  for (const x of list) {
+    const k = keyFn(x);
+    if (!map.has(k)) map.set(k, []);
+    map.get(k).push(x);
+  }
+  return map;
+}
+
+export function toast(message, kind = 'info') {
+  const el = Object.assign(document.createElement('div'), { className: `toast toast-${kind}`, textContent: message });
+  // Höchstens zwei Meldungen gleichzeitig, sonst wird der Bildschirm zugestellt.
+  const box = $('#toasts');
+  while (box.children.length >= 2) box.firstChild.remove();
+  box.append(el);
+  setTimeout(() => el.remove(), kind === 'error' ? 6000 : 3000);
+}
+
+export function confirmDialog(message, okLabel = 'OK', danger = false) {
+  return new Promise((resolve) => {
+    const dlg = $('#confirm');
+    $('#confirm-text', dlg).textContent = message;
+    const ok = $('#confirm-ok', dlg);
+    ok.textContent = okLabel;
+    ok.className = danger ? 'btn danger' : 'btn primary';
+    dlg.returnValue = '';
+    dlg.onclose = () => resolve(dlg.returnValue === 'ok');
+    dlg.showModal();
+  });
+}
+
+/** Fragt einen kurzen Text ab (statt prompt(), das auf dem iPad hässlich ist). */
+export function textDialog(title, value = '', placeholder = '') {
+  return new Promise((resolve) => {
+    const dlg = $('#text-dialog');
+    $('h2', dlg).textContent = title;
+    const input = $('input', dlg);
+    input.value = value;
+    input.placeholder = placeholder;
+    dlg.returnValue = '';
+    dlg.onclose = () => resolve(dlg.returnValue === 'ok' ? input.value : null);
+    dlg.showModal();
+    input.focus();
+  });
+}
+
+// ---- Aktionen: Ansichten melden hier an, was ein Klick/eine Eingabe tun soll ----
+// <button data-action="name">  -> actions.name(element, event)
+// <input data-change="name">   -> changes.name(element, event)
+
+export const actions = {};
+export const changes = {};
+export function registerActions(obj) { Object.assign(actions, obj); }
+export function registerChanges(obj) { Object.assign(changes, obj); }
+
+// ---- Bausteine, die mehrere Bereiche brauchen ----
+
+export const fmtDateTime = (iso) => (iso
+  ? new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  : '');
+
+/** „zuletzt geändert von Lars am 28.11.2026, 11:42“ */
+export const changedBy = (record) => (record?.updatedBy
+  ? `Zuletzt geändert von ${esc(record.updatedBy.name)} am ${esc(fmtDateTime(record.updatedAt))}`
+  : record?.updatedAt ? `Zuletzt geändert am ${esc(fmtDateTime(record.updatedAt))}` : '');
+
+/** <option>-Liste aller Lagerorte, eingerückt nach Ebene. */
+export function locationOptions(loc, selectedId, { exclude = new Set(), emptyLabel = '– kein Lagerort –' } = {}) {
+  return `<option value="">${esc(emptyLabel)}</option>` + loc.tree()
+    .filter(({ location }) => !exclude.has(location.id))
+    .map(({ location, depth }) => `<option value="${esc(location.id)}" ${location.id === selectedId ? 'selected' : ''}>${' '.repeat(depth)}${esc(location.name)}</option>`)
+    .join('');
+}
+
+/** Lagerort als klickbarer Pfad: Kabelwagen 1 › Box 3 */
+export function locationLinks(loc, id) {
+  if (!id) return '<span class="muted">kein Lagerort</span>';
+  const chain = loc.chain(id);
+  if (!chain.length) return '<span class="muted">unbekannter Lagerort</span>';
+  return chain.map((l) => `<a href="#/lager/${esc(l.id)}">${esc(l.name)}</a>`).join(' <span class="muted">›</span> ');
+}
+
+const TYPE_LINK = { item: 'inventar', location: 'lager', event: 'veranstaltungen' };
+
+/** Verlaufseinträge als Liste. `withEntity`: auch zeigen, worum es geht. */
+export function historyHtml(entries, { withEntity = true } = {}) {
+  if (!entries.length) return '<p class="muted small">Noch keine Einträge.</p>';
+  return `<ul class="history">${entries.map((h) => `
+    <li>
+      <span class="history-meta">${esc(fmtDateTime(h.at))} · <strong>${esc(h.user?.name ?? 'unbekannt')}</strong></span>
+      <span>${withEntity && h.entityName ? `${TYPE_LINK[h.type] && h.action !== 'delete'
+        ? `<a href="#/${TYPE_LINK[h.type]}/${esc(h.entityId)}">${esc(h.entityName)}</a>`
+        : `<em>${esc(h.entityName)}</em>`}: ` : ''}${esc(h.text)}</span>
+    </li>`).join('')}</ul>`;
+}
+
+/** Hinweis für Leute, die nicht angemeldet sind. */
+export const loginHint = (what = 'Zum Bearbeiten') =>
+  `<p class="login-hint">${esc(what)} bitte <button class="link" data-action="login">anmelden</button>.</p>`;
+
+/** „1 Gerät“, „3 Geräte“ */
+export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+export const countText = (c) => `${plural(c.entries, 'Gerät', 'Geräte')}, ${plural(c.pieces, 'Teil', 'Teile')}`;

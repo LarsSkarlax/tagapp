@@ -1,3 +1,128 @@
 # Technik-Inventar
 
-Inventar-App der Veranstaltungstechnik-AG am AEG Sankt Augustin.
+Inventar-App der Veranstaltungstechnik-AG am AEG Sankt Augustin. Web-App (PWA) für Mac, Windows, Android und iPad – installierbar wie eine normale App und auch offline nutzbar.
+
+## Bereiche
+
+- **Suche:** Ein Suchfeld für alles (Name, Hersteller, Modell, Inventar-/Seriennummer, Notizen, Name von Wagen/Box). Jedes Ergebnis zeigt sofort, **wo das Gerät hingehört**, z. B. „📍 Kabelwagen 1 › Box 3 · rechts“.
+- **Inventar:** Geräte anlegen, bearbeiten, löschen. Pro Gerät: Name, Kategorie, Anzahl, **Lagerort** (Wagen/Box) und Platz, Hersteller, Modell, Inventar- und Seriennummer, Zustand, **Notizen** (beliebiger Text, direkt auf der Geräteseite bearbeitbar) und **Fotos** (Kamera oder Galerie, bis zu 12 pro Gerät, werden automatisch verkleinert). Jedes Gerät hat eine Detailseite mit Verlauf und den Veranstaltungen, bei denen es dabei war. Filter nach Kategorie und Lagerort. **Excel-Export** (.xlsx) mit den Blättern „Inventar“, „Nach Lagerort“ (Packliste je Wagen/Box) und „Nach Kategorie“.
+- **Lager:** Lagerorte als Baum, z. B. *Kabelwagen 1* mit *Box 1 – XLR*, *Box 2 – Strom*. Auf der Seite eines Wagens sieht man jede Box mit allem, was hineingehört, und kann direkt Geräte hinzufügen.
+- **Veranstaltungen:** eigener Bereich mit Unter-Reitern
+  - *Übersicht* (Datum, Ort, Notizen)
+  - *Geräte* (was kommt mit, in welcher Anzahl)
+  - *Rückkontrolle* (nach der Veranstaltung abhaken: ✓ vorhanden, ✗ fehlt, ! beschädigt, Anzahl zurück, Notiz; bei jedem Gerät steht, wer es wann markiert hat)
+  - *Verlauf*
+  Weitere Bausteine (Packliste, Team, Ablaufplan …) werden in `public/js/views/events.js` als neuer Eintrag in `SECTIONS` ergänzt.
+- **Einstellungen (⚙︎):** Darstellung, Speicherort, Datei, Sicherung · **Benutzer** · **Verlauf** aller Änderungen.
+- **Dark Mode:** Knopf ☾/☀︎ oben oder unter Einstellungen (Automatisch/Dunkel/Hell). Das dunkle Design ist extra gedimmt für die Arbeit hinter der Bühne.
+
+## Fotos
+
+Fotos werden **nur intern** gespeichert und sind weder im Excel-Export noch in der JSON-Sicherung enthalten:
+- ohne Server im Browser (IndexedDB, getrennt von den übrigen Daten),
+- mit Server als Dateien im Ordner `data/bilder/` (änderbar mit `IMAGE_DIR`).
+Wer die Fotos sichern will, kopiert diesen Ordner.
+
+## Anmeldung und Rechte
+
+- **Ansehen** darf jeder, **ändern** nur, wer angemeldet ist.
+- Beim allerersten Start legt man sich als **Admin** an. Admins legen weitere Benutzer an, vergeben Rollen (Admin/Mitglied), setzen Passwörter zurück und deaktivieren Benutzer. Mitglieder können ihren Namen und ihr Passwort selbst ändern.
+- **Verlauf:** Jede Änderung wird mit Name und Zeit gespeichert (wer hat was angelegt, geändert, als vorhanden/fehlend markiert). Datensätze zeigen „zuletzt geändert von …“.
+- Passwörter werden nur gehasht gespeichert (PBKDF2), Anmelde-Tokens ebenfalls nur als Hash.
+- ⚠️ **Ohne Server** ist die Anmeldung nur eine Sperre in der App: Wer das Gerät in der Hand hat und sich mit Browser-Entwicklerwerkzeugen auskennt, kommt an die Daten. Wirklich geschützt ist es erst mit dem gemeinsamen Server.
+
+## Wo liegen die Daten?
+
+| Modus | Wie | Wann sinnvoll |
+|---|---|---|
+| **Nur dieses Gerät** (Standard ohne Server) | Im Speicher des Browsers (IndexedDB). In Chrome/Edge am Computer kann die App zusätzlich direkt mit einer **JSON-Datei** verbunden werden und speichert jede Änderung hinein. Auf iPad/Android: „Sicherung speichern“ / „Sicherung einlesen“ unter *Einstellungen*. | Ein Gerät, kein Server nötig. |
+| **Gemeinsamer Server** | Ein kleiner Node.js-Server speichert alles in `data/inventar.json`. Alle Geräte, die die App über den Server öffnen, sehen denselben Stand und bekommen Änderungen der anderen nach wenigen Sekunden angezeigt. | Mehrere Geräte gleichzeitig, z. B. beim Abbauen nach einer Veranstaltung. |
+
+Die App erkennt automatisch, ob sie von einem Server geladen wurde. Ältere Datenstände werden beim Laden automatisch ins neue Format übernommen.
+
+## Starten
+
+Voraussetzung: [Node.js](https://nodejs.org) ab Version 20.
+
+```bash
+npm install
+npm start            # http://localhost:3000
+```
+
+Damit andere Geräte im selben WLAN mitmachen können:
+
+```bash
+HOST=0.0.0.0 npm start          # macOS/Linux
+$env:HOST="0.0.0.0"; npm start  # Windows PowerShell
+```
+
+Dann auf dem iPad/Handy `http://<IP-des-Rechners>:3000` öffnen. Für den Dauerbetrieb im Schulnetz gehört der Server hinter HTTPS (z. B. Reverse-Proxy), sonst gehen Passwörter unverschlüsselt durchs WLAN.
+
+Weitere Einstellungen über Umgebungsvariablen: `PORT` (Standard 3000), `DATA_FILE` (Standard `data/inventar.json`).
+
+**Ohne Server:** Der Ordner `public/` ist eine reine statische Web-App und kann z. B. über GitHub Pages veröffentlicht werden. Dann speichert jedes Gerät für sich. (Installierbar als App und offline-fähig ist sie nur über `https://` oder `localhost`.)
+
+## Tests
+
+```bash
+npm test
+```
+
+## Aufbau
+
+```
+public/                         Web-App (läuft im Browser, kein Build-Schritt nötig)
+  index.html, style.css
+  sw.js, manifest.webmanifest   PWA: installierbar + offline
+  shared/inventory.js           Fachlogik + Rechte + Verlauf – läuft im Browser UND auf dem Server
+  shared/auth.js                Passwort-Hashing und Tokens (Web Crypto)
+  shared/xlsx.js                kleiner Excel-Schreiber ohne fremde Bibliothek
+  shared/excel-export.js        Inventar -> Excel
+  js/app.js                     Navigation, Anmeldung
+  js/backend.js                 wählt lokal oder Server, merkt sich die Anmeldung
+  js/ui.js                      gemeinsame Bausteine der Oberfläche
+  js/theme.js                   Hell/Dunkel
+  js/images.js                  Fotos verkleinern, speichern, anzeigen
+  js/views/                     ein Modul pro Bereich: search, inventory, storage, events, settings
+  js/storage/local-store.js     Speicher im Browser (IndexedDB)
+  js/storage/file-sync.js       JSON-Datei: Export/Import, Datei verbinden (Chrome/Edge), Teilen auf iPad
+  js/storage/remote-service.js  spricht mit dem Server (REST)
+src/
+  server.js, app.js             optionaler Server mit REST-API
+  storage/JsonFileStore.js      Speicher als JSON-Datei auf dem Server
+  storage/ImageStore.js         Fotos als Dateien auf dem Server
+test/                           automatische Tests (node:test)
+docs/IDEEN.md                   Ideen für später
+```
+
+### Vorbereitet für mehrere Geräte / Webversion
+
+- **Austauschbarer Speicher:** Die Fachlogik (`InventoryService`) kennt nur die Schnittstelle `read()` / `transaction(fn)`. Es gibt sie heute als IndexedDB (Browser) und JSON-Datei (Server). Eine Datenbank (SQLite, PostgreSQL …) wird als weitere Klasse mit derselben Schnittstelle ergänzt – an der Oberfläche ändert sich nichts.
+- **Versionen gegen Überschreiben:** Jeder Datensatz hat eine `id` (UUID) und eine `version`. Wer einen veralteten Stand speichern will, bekommt einen Konflikt (HTTP 409) statt still die Änderung eines anderen zu überschreiben.
+- **Kleine Änderungen statt ganzer Dokumente:** Beim Abhaken wird nur das einzelne Gerät geändert. So können mehrere Leute gleichzeitig dieselbe Rückkontrolle abarbeiten.
+- **Revisionszähler:** Jede Änderung erhöht `revision`. Geräte fragen alle 5 Sekunden danach und laden bei Änderungen neu (später: WebSocket/Server-Sent Events).
+- **Datenformat mit Version:** `schemaVersion` + `migrate()` wandeln alte Stände automatisch um.
+
+### REST-API (Server)
+
+Anmeldung über den Header `Authorization: Bearer <token>`. Lesen geht ohne Anmeldung, Schreiben nicht.
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/api/auth/status` | gibt es schon Benutzer? wer bin ich? |
+| POST | `/api/auth/setup` | ersten Admin anlegen (nur solange es keine Benutzer gibt) |
+| POST | `/api/auth/login`, `/api/auth/logout` | an-/abmelden |
+| GET/POST | `/api/users`, PUT `/api/users/:id` | Benutzer (Anlegen nur Admin) |
+| GET | `/api/history?entityId=…&limit=…` | Verlauf |
+| GET/POST | `/api/locations`, PUT/DELETE `/api/locations/:id` | Lagerorte |
+| GET/POST | `/api/items`, GET/PUT/DELETE `/api/items/:id` | Geräte (PUT/DELETE mit `version`) |
+| GET/POST | `/api/events`, GET/PUT/DELETE `/api/events/:id` | Veranstaltungen |
+| PUT | `/api/events/:id/items` | Geräteliste festlegen (`itemIds`, `version`) |
+| PATCH | `/api/events/:id/items/:itemId` | ein Gerät ändern/abhaken (`quantity`, `status`, `returned`, `note`) |
+| POST | `/api/events/:id/return-check/complete`, `/reopen` | Rückkontrolle abschließen / wieder öffnen |
+| POST | `/api/items/:id/images` | Foto hochladen (`full`/`thumb` als JPEG-Daten-URL) |
+| DELETE | `/api/items/:id/images/:imageId` | Foto löschen |
+| GET | `/api/images/:imageId[?v=thumb]` | Foto anzeigen |
+| GET | `/api/export/inventar.xlsx` | Inventar als Excel |
+| GET | `/api/export`, POST `/api/import` | Sicherung (nur Admin) |
+| GET | `/api/revision` | Änderungszähler |

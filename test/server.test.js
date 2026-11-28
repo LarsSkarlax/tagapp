@@ -1,0 +1,165 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createApp } from '../src/app.js';
+import { JsonFileStore } from '../src/storage/JsonFileStore.js';
+
+let server, base, dir, file;
+
+before(async () => {
+  dir = await mkdtemp(path.join(tmpdir(), 'inventar-'));
+  file = path.join(dir, 'inventar.json');
+  server = createApp(new JsonFileStore(file), { imageDir: path.join(dir, 'bilder') }).listen(0);
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(async () => { server.close(); await rm(dir, { recursive: true, force: true }); });
+
+let token = null;
+const api = async (method, url, body, auth = token) => {
+  const res = await fetch(base + url, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
+    body: body && JSON.stringify(body),
+  });
+  return { status: res.status, revision: res.headers.get('X-Revision'), body: await res.json() };
+};
+
+test('API: Anmeldung', async () => {
+  assert.equal((await api('GET', '/api/auth/status')).body.hasUsers, false);
+  assert.equal((await api('POST', '/api/items', { name: 'X' })).status, 401, 'Ohne Anmeldung kein Schreiben');
+  const setup = await api('POST', '/api/auth/setup', { displayName: 'Lars', username: 'lars', password: 'geheim123' });
+  assert.equal(setup.status, 200);
+  assert.equal((await api('POST', '/api/auth/setup', { username: 'x', password: 'geheim123' })).status, 403);
+  assert.equal((await api('POST', '/api/auth/login', { username: 'lars', password: 'falsch' })).status, 401);
+  const login = await api('POST', '/api/auth/login', { username: 'lars', password: 'geheim123' });
+  token = login.body.token;
+  const status = await api('GET', '/api/auth/status');
+  assert.equal(status.body.user.displayName, 'Lars');
+  assert.equal(status.body.user.password, undefined);
+  assert.equal((await api('GET', '/api/users')).body.length, 1);
+  assert.equal((await api('GET', '/api/users', undefined, 'falscher-token')).status, 401);
+});
+
+test('API: Geräte und Konflikte, Daten landen in der Datei', async () => {
+  const created = await api('POST', '/api/items', { name: 'Funkstrecke', quantity: 2 });
+  assert.equal(created.status, 201);
+  const { id } = created.body;
+
+  const ok = await api('PUT', `/api/items/${id}`, { notes: 'neu', version: 1 });
+  assert.equal(ok.status, 200);
+  const conflict = await api('PUT', `/api/items/${id}`, { notes: 'alt', version: 1 });
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.body.current.notes, 'neu');
+
+  const bad = await api('POST', '/api/items', { name: '' });
+  assert.equal(bad.status, 400);
+
+  const onDisk = JSON.parse(await readFile(file, 'utf8'));
+  assert.equal(onDisk.items[0].name, 'Funkstrecke');
+  assert.equal(String(onDisk.revision), (await api('GET', '/api/revision')).revision);
+});
+
+test('API: Veranstaltung mit Rückkontrolle', async () => {
+  const items = await api('GET', '/api/items');
+  const created = await api('POST', '/api/events', { title: 'Sommerfest', date: '2027-07-01' });
+  assert.equal(created.status, 201);
+  const id = created.body.id;
+  const itemId = items.body[0].id;
+
+  const withItems = await api('PUT', `/api/events/${id}/items`, { itemIds: [itemId], version: 1 });
+  assert.equal(withItems.body.items.length, 1);
+  const stale = await api('PUT', `/api/events/${id}/items`, { itemIds: [], version: 1 });
+  assert.equal(stale.status, 409);
+
+  const upd = await api('PATCH', `/api/events/${id}/items/${itemId}`, { status: 'vorhanden' });
+  assert.equal(upd.body.items[0].returned, 2);
+  const done = await api('POST', `/api/events/${id}/return-check/complete`, {});
+  assert.ok(done.body.returnCheck.completedAt);
+  const reopened = await api('POST', `/api/events/${id}/return-check/reopen`, {});
+  assert.equal(reopened.body.returnCheck.completedAt, null);
+});
+
+test('API: Lager und Verlauf', async () => {
+  const wagen = await api('POST', '/api/locations', { name: 'Kabelwagen 1' });
+  assert.equal(wagen.status, 201);
+  const box = await api('POST', '/api/locations', { name: 'Box 1', parentId: wagen.body.id });
+  const item = await api('POST', '/api/items', { name: 'XLR 5m', quantity: 10, locationId: box.body.id });
+  assert.equal(item.body.updatedBy.name, 'Lars');
+  const history = await api('GET', `/api/history?entityId=${item.body.id}`);
+  assert.equal(history.body[0].user.name, 'Lars');
+  assert.equal((await api('GET', '/api/history', undefined, null)).status, 401);
+  const del = await api('DELETE', `/api/locations/${wagen.body.id}`);
+  assert.equal(del.status, 400, 'Wagen mit Boxen kann nicht gelöscht werden');
+});
+
+test('API: Fotos hochladen, anzeigen, löschen – nicht in der Sicherung', async () => {
+  const item = (await api('POST', '/api/items', { name: 'Fotogerät' })).body;
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const dataUrl = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+
+  assert.equal((await api('POST', `/api/items/${item.id}/images`, { full: dataUrl, thumb: dataUrl }, null)).status, 401);
+  const png = `data:image/png;base64,${Buffer.from('nope').toString('base64')}`;
+  assert.equal((await api('POST', `/api/items/${item.id}/images`, { full: png, thumb: png })).status, 400);
+  const fake = `data:image/jpeg;base64,${Buffer.from('<script>').toString('base64')}`;
+  assert.equal((await api('POST', `/api/items/${item.id}/images`, { full: fake, thumb: fake })).status, 400);
+
+  const up = await api('POST', `/api/items/${item.id}/images`, { full: dataUrl, thumb: dataUrl, width: 10, height: 5 });
+  assert.equal(up.status, 201);
+  const [img] = up.body.images;
+  assert.equal(img.createdBy.name, 'Lars');
+
+  const res = await fetch(`${base}/api/images/${img.id}?v=thumb`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), jpeg);
+  assert.equal((await fetch(`${base}/api/images/..%2F..%2Finventar.json`)).status, 404, 'Kein Zugriff auf andere Dateien');
+
+  const backup = await api('GET', '/api/export');
+  assert.ok(!JSON.stringify(backup.body).includes(jpeg.toString('base64')), 'Keine Bilddaten in der Sicherung');
+
+  const del = await api('DELETE', `/api/items/${item.id}/images/${img.id}`);
+  assert.equal(del.body.images.length, 0);
+  assert.equal((await fetch(`${base}/api/images/${img.id}`)).status, 404);
+
+  // Gerät löschen räumt seine Fotos weg
+  const again = await api('POST', `/api/items/${item.id}/images`, { full: dataUrl, thumb: dataUrl });
+  await api('DELETE', `/api/items/${item.id}?version=${again.body.version}`);
+  assert.deepEqual(await readdir(path.join(dir, 'bilder')), []);
+});
+
+test('API: Sicherung nur für Admins, ohne Sitzungen', async () => {
+  const exp = await api('GET', '/api/export');
+  assert.equal(exp.status, 200);
+  assert.equal(exp.body.sessions, undefined);
+  assert.equal(exp.body.users.length, 1);
+  assert.equal((await api('GET', '/api/export', undefined, null)).status, 401);
+});
+
+test('API: Excel-Export', async () => {
+  const res = await fetch(`${base}/api/export/inventar.xlsx`);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /spreadsheetml/);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 4)], [0x50, 0x4b, 0x03, 0x04], 'ZIP-Signatur');
+});
+
+test('Datei-Speicher übersteht Neustart', async () => {
+  const again = new JsonFileStore(file);
+  const data = await again.read();
+  assert.equal(data.items.length, 2);
+  assert.equal(data.events.length, 1);
+  assert.equal(data.locations.length, 2);
+  assert.equal(data.users.length, 1);
+  assert.ok(data.history.length > 5);
+});
+
+test('Liefert die Web-App aus', async () => {
+  const res = await fetch(`${base}/`);
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /Technik-Inventar/);
+  const shared = await fetch(`${base}/shared/inventory.js`);
+  assert.equal(shared.status, 200);
+});

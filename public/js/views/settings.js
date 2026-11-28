@@ -1,0 +1,241 @@
+// Bereich „Einstellungen“ mit Unter-Reitern:
+//   Allgemein – Speicherort, Datei, Sicherung, Installation
+//   Benutzer  – Benutzer anlegen/ändern, eigenes Passwort
+//   Verlauf   – alle Änderungen, neueste zuerst
+
+import { ROLES, ROLE_LABEL } from '../../shared/inventory.js';
+import { getStorageMode, setStorageMode } from '../backend.js';
+import { getTheme, setTheme } from '../theme.js';
+import { LinkedFile, canLinkFile, downloadJson, pickJsonFile } from '../storage/file-sync.js';
+import {
+  $, actions, esc, today, toast, confirmDialog, registerActions, registerChanges, historyHtml, loginHint, fmtDateTime,
+} from '../ui.js';
+
+export const linkedFile = new LinkedFile();
+let ctx; // { backend, render, renderStatus, handleError, canEdit, user }
+const svc = () => ctx.backend.service;
+const historyState = { limit: 200 };
+
+const SECTIONS = [
+  { id: 'allgemein', label: 'Allgemein', render: sectionGeneral },
+  { id: 'benutzer', label: 'Benutzer', render: sectionUsers },
+  { id: 'verlauf', label: 'Verlauf', render: sectionHistory },
+];
+
+export function initSettings(context) {
+  ctx = context;
+  $('#user-form').addEventListener('submit', saveUser);
+}
+
+export async function viewSettings(sectionId) {
+  const section = SECTIONS.find((s) => s.id === sectionId) ?? SECTIONS[0];
+  return `
+    <h1>Einstellungen</h1>
+    <nav class="subnav" aria-label="Einstellungen">
+      ${SECTIONS.map((x) => `<a href="#/einstellungen/${x.id}" class="${x === section ? 'active' : ''}">${x.label}</a>`).join('')}
+    </nav>
+    ${await section.render()}`;
+}
+
+// ---------- Allgemein ----------
+
+function sectionGeneral() {
+  const { backend } = ctx;
+  const mode = getStorageMode();
+  const isAdmin = ctx.user()?.role === 'admin';
+  const noUsers = !backend.session.hasUsers;
+  const fileBlock = backend.kind !== 'local' ? '' : canLinkFile() ? `
+    <section class="card pad">
+      <h2>Mit Datei arbeiten</h2>
+      <p class="muted small">Chrome und Edge können direkt in eine Datei speichern (z. B. in einem OneDrive- oder Schul-Ordner). Jede Änderung wird sofort hineingeschrieben.</p>
+      ${linkedFile.status === 'linked' ? `<p>Verbunden mit <strong>${esc(linkedFile.name)}</strong>${linkedFile.lastSaved ? `, zuletzt gespeichert ${linkedFile.lastSaved.toLocaleTimeString('de-DE')}` : ''}.</p>
+        <button class="btn" data-action="unlink-file">Trennen</button>`
+      : linkedFile.status === 'needs-permission' ? `<p>Die Datei <strong>${esc(linkedFile.name)}</strong> braucht erneut deine Erlaubnis.</p>
+        <button class="btn primary" data-action="regain-file">Wieder verbinden</button> <button class="btn" data-action="unlink-file">Trennen</button>`
+      : isAdmin || noUsers ? '<button class="btn primary" data-action="open-file">Datei öffnen …</button> <button class="btn" data-action="new-file">Neue Datei anlegen …</button>'
+      : loginHint('Um eine Datei zu verbinden, bitte als Admin')}
+    </section>` : `
+    <section class="card pad">
+      <h2>Mit Datei arbeiten</h2>
+      <p class="muted small">Dieser Browser kann nicht direkt in eine Datei speichern (das geht nur in Chrome/Edge am Computer). Die Daten liegen sicher im Speicher dieses Geräts. Nutze „Sicherung speichern“, um eine Datei zu erhalten, z. B. für iCloud oder zum Weitergeben.</p>
+    </section>`;
+
+  const theme = getTheme();
+  return `
+    <section class="card pad">
+      <h2>Darstellung</h2>
+      <p class="muted small">„Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Umschalten geht auch jederzeit oben mit ☾/☀︎.</p>
+      ${[['auto', 'Automatisch (wie das Gerät)'], ['dark', 'Dunkel'], ['light', 'Hell']].map(([v, label]) =>
+        `<label class="radio"><input type="radio" name="theme" value="${v}" data-change="theme" ${theme === v ? 'checked' : ''}> ${label}</label>`).join('')}
+    </section>
+    <section class="card pad">
+      <h2>Wo liegen die Daten?</h2>
+      <p>Aktuell: <strong>${backend.kind === 'server' ? 'auf dem gemeinsamen Server (alle Geräte sehen dasselbe)' : 'nur auf diesem Gerät'}</strong>.</p>
+      ${backend.serverWanted ? '<p class="warn">Der Server ist gerade nicht erreichbar, deshalb wird lokal gearbeitet.</p>' : ''}
+      ${backend.kind === 'local' ? '<p class="muted small">Hinweis: Ohne Server ist die Anmeldung nur eine Sperre in der App. Wirklich geschützt sind die Daten erst mit dem gemeinsamen Server.</p>' : ''}
+      <label class="radio"><input type="radio" name="mode" value="auto" data-change="storage-mode" ${mode === 'auto' ? 'checked' : ''}> Automatisch (Server, wenn vorhanden)</label>
+      <label class="radio"><input type="radio" name="mode" value="local" data-change="storage-mode" ${mode === 'local' ? 'checked' : ''}> Immer nur auf diesem Gerät</label>
+    </section>
+    ${fileBlock}
+    <section class="card pad">
+      <h2>Sicherung</h2>
+      <p class="muted small">Speichert alles (Inventar, Lager, Veranstaltungen, Benutzer, Verlauf) als JSON-Datei bzw. stellt eine Sicherung wieder her. Beim Einlesen wird der aktuelle Stand ersetzt. Fotos sind bewusst nicht enthalten, sie bleiben nur in der App. Für eine Tabelle zum Weitergeben gibt es im Inventar den Excel-Export.</p>
+      ${isAdmin || noUsers ? `
+        ${isAdmin ? '<button class="btn" data-action="export-json">Sicherung speichern</button>' : ''}
+        <button class="btn" data-action="import-json">Sicherung einlesen …</button>`
+      : '<p class="muted small">Nur für Admins.</p>'}
+    </section>
+    <section class="card pad">
+      <h2>Als App installieren</h2>
+      <p class="muted small"><strong>iPad/iPhone:</strong> In Safari auf „Teilen“ → „Zum Home-Bildschirm“. <strong>Android:</strong> In Chrome im Menü „App installieren“. <strong>Windows/Mac:</strong> In Chrome/Edge rechts in der Adressleiste auf das Installieren-Symbol.</p>
+    </section>`;
+}
+
+// ---------- Benutzer ----------
+
+async function sectionUsers() {
+  const me = ctx.user();
+  if (!me) {
+    return ctx.backend.session.hasUsers ? loginHint('Um Benutzer zu sehen,')
+      : '<section class="card pad"><p>Es gibt noch keine Benutzer.</p><button class="btn primary" data-action="login">Ersten Admin anlegen</button></section>';
+  }
+  const isAdmin = me.role === 'admin';
+  const users = await svc().listUsers();
+  return `
+    <div class="toolbar">
+      <p class="muted small">Angemeldet als <strong>${esc(me.displayName)}</strong> (${esc(ROLE_LABEL[me.role])}). ${isAdmin ? 'Admins können Benutzer anlegen, Rollen ändern und Passwörter zurücksetzen.' : 'Neue Benutzer legt ein Admin an.'}</p>
+      <div class="toolbar-actions">
+        <button class="btn" data-action="edit-user" data-id="${esc(me.id)}">Mein Passwort/Name</button>
+        ${isAdmin ? '<button class="btn primary" data-action="new-user">+ Benutzer</button>' : ''}
+      </div>
+    </div>
+    <ul class="list">${users.map((u) => `
+      <li class="card item ${u.active ? '' : 'inactive'}">
+        <div class="item-main">
+          <strong>${esc(u.displayName)}</strong>
+          <span class="muted small">${esc(u.username)} · seit ${esc(fmtDateTime(u.createdAt).slice(0, 10))}</span>
+        </div>
+        <div class="item-side">
+          ${u.active ? '' : '<span class="pill">deaktiviert</span>'}
+          <span class="pill ${u.role === 'admin' ? 'pill-admin' : ''}">${esc(ROLE_LABEL[u.role])}</span>
+          ${isAdmin || u.id === me.id ? `<button class="btn small" data-action="edit-user" data-id="${esc(u.id)}">Ändern</button>` : ''}
+        </div>
+      </li>`).join('')}</ul>`;
+}
+
+async function openUserDialog(id) {
+  const me = ctx.user();
+  const isAdmin = me.role === 'admin';
+  const user = id ? (await svc().listUsers()).find((u) => u.id === id) : { role: 'mitglied', active: true };
+  const self = id === me.id;
+  const dlg = $('#user-dialog');
+  const form = $('form', dlg);
+  form.reset();
+  $('h2', dlg).textContent = !id ? 'Neuer Benutzer' : self ? 'Mein Konto' : `${user.displayName} ändern`;
+  form.elements.displayName.value = user.displayName ?? '';
+  form.elements.username.value = user.username ?? '';
+  form.elements.username.disabled = Boolean(id);
+  form.elements.role.innerHTML = ROLES.map((r) => `<option value="${r}" ${r === user.role ? 'selected' : ''}>${ROLE_LABEL[r]}</option>`).join('');
+  $('#user-role-row', dlg).hidden = !isAdmin;
+  $('#user-active-row', dlg).hidden = !isAdmin || !id || self;
+  form.elements.active.checked = user.active;
+  form.elements.password.required = !id;
+  $('#user-password-label', dlg).firstChild.textContent = id ? 'Neues Passwort (leer lassen = unverändert)' : 'Passwort *';
+  $('#user-current-row', dlg).hidden = !(self && !isAdmin);
+  dlg.dataset.id = id ?? '';
+  dlg.dataset.version = user.version ?? '';
+  dlg.showModal();
+  (id ? form.elements.displayName : form.elements.displayName).focus();
+}
+
+async function saveUser(e) {
+  e.preventDefault();
+  const dlg = $('#user-dialog');
+  const f = e.target.elements;
+  try {
+    if (f.password.value && f.password.value !== f.password2.value) throw new Error('Die Passwörter stimmen nicht überein.');
+    if (dlg.dataset.id) {
+      const input = { displayName: f.displayName.value };
+      if (!$('#user-role-row', dlg).hidden) input.role = f.role.value;
+      if (!$('#user-active-row', dlg).hidden) input.active = f.active.checked;
+      if (f.password.value) { input.password = f.password.value; input.currentPassword = f.currentPassword.value; }
+      await svc().updateUser(dlg.dataset.id, input, Number(dlg.dataset.version));
+      if (dlg.dataset.id === ctx.user().id) await ctx.backend.refreshSession();
+    } else {
+      await svc().createUser({ displayName: f.displayName.value, username: f.username.value, password: f.password.value, role: f.role.value || 'mitglied' });
+    }
+    dlg.close();
+    toast('Gespeichert.');
+    ctx.render();
+  } catch (err) { ctx.handleError(err); }
+}
+
+// ---------- Verlauf ----------
+
+async function sectionHistory() {
+  if (!ctx.user()) return loginHint('Um den Verlauf zu sehen,');
+  const entries = await svc().listHistory({ limit: historyState.limit });
+  return `
+    <p class="muted small">Alle Änderungen, neueste zuerst: wer hat was angelegt, geändert oder bei einer Veranstaltung abgehakt.</p>
+    ${historyHtml(entries)}
+    ${entries.length >= historyState.limit ? '<button class="btn" data-action="more-history">Ältere laden</button>' : ''}`;
+}
+
+// ---------- Datei / Sicherung ----------
+
+/** Nach jeder eigenen Änderung: in die verbundene Datei schreiben (nur lokal). */
+export async function syncFile() {
+  const { backend } = ctx;
+  if (backend.kind !== 'local' || linkedFile.status !== 'linked') return;
+  const { sessions, ...data } = await backend.store.read();
+  const ok = await linkedFile.write(data);
+  if (!ok) toast('Konnte nicht in die Datei speichern. Unter Einstellungen wieder verbinden.', 'error');
+  ctx.renderStatus();
+}
+
+async function afterImport() {
+  await ctx.backend.refreshSession();
+  ctx.render();
+}
+
+registerActions({
+  'new-user': () => openUserDialog(null),
+  'edit-user': (el) => openUserDialog(el.dataset.id),
+  'more-history': () => { historyState.limit += 300; ctx.render(); },
+  'export-json': async () => downloadJson(await svc().exportData(), `Inventar-Sicherung-${today()}.json`),
+  'import-json': async () => {
+    const data = await pickJsonFile();
+    if (!data) return;
+    const events = (data.events ?? data.checks ?? []).length;
+    if (!(await confirmDialog(`Sicherung mit ${data.items?.length ?? 0} Geräten, ${data.locations?.length ?? 0} Lagerorten und ${events} Veranstaltungen einlesen? Der aktuelle Stand wird ersetzt.`, 'Einlesen', true))) return;
+    await svc().importData(data);
+    toast('Sicherung eingelesen.');
+    await afterImport();
+  },
+  'open-file': async () => {
+    const data = await linkedFile.openExisting();
+    await svc().importData(data);
+    toast(`Datei ${linkedFile.name} geöffnet.`);
+    await afterImport();
+  },
+  'new-file': async () => {
+    const { sessions, ...data } = await ctx.backend.store.read();
+    await linkedFile.createNew(data);
+    toast(`Gespeichert in ${linkedFile.name}.`);
+    ctx.render();
+  },
+  'regain-file': async () => {
+    if (await linkedFile.regainPermission()) { await syncFile(); toast('Datei wieder verbunden.'); }
+    ctx.render();
+  },
+  'unlink-file': async () => { await linkedFile.unlink(); ctx.render(); },
+  'storage-status': async () => {
+    if (linkedFile.status === 'needs-permission') await actions['regain-file']();
+    else location.hash = '#/einstellungen';
+  },
+});
+
+registerChanges({
+  theme: (el) => setTheme(el.value),
+  'storage-mode': (el) => { setStorageMode(el.value); location.reload(); },
+});

@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Technik-Inventar</title>
+  <meta name="description" content="Inventar der Veranstaltungstechnik-AG am AEG Sankt Augustin">
+  <meta name="theme-color" content="#1f2937">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Inventar">
+  <script>
+    // Dunkel/Hell sofort setzen, damit nichts aufblitzt (Details: js/theme.js)
+    try { var t = localStorage.getItem('technik-inventar:theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header>
+    <span class="brand">🎛️ Technik-Inventar</span>
+    <div class="header-tools">
+      <button id="storage-status" class="badge" type="button" data-action="storage-status">…</button>
+      <button id="theme-button" class="icon-link" type="button" data-action="toggle-theme">☾</button>
+      <button id="user-button" class="badge" type="button" data-action="login">Anmelden</button>
+      <a href="#/einstellungen" class="icon-link" data-page="einstellungen" title="Einstellungen" aria-label="Einstellungen">⚙︎</a>
+    </div>
+    <nav>
+      <a href="#/suche" data-page="suche">Suche</a>
+      <a href="#/inventar" data-page="inventar">Inventar</a>
+      <a href="#/lager" data-page="lager">Lager</a>
+      <a href="#/veranstaltungen" data-page="veranstaltungen">Veranstaltungen</a>
+    </nav>
+  </header>
+
+  <main><p class="empty">Lädt …</p></main>
+  <div id="toasts" aria-live="polite"></div>
+
+  <dialog id="item-dialog">
+    <form id="item-form">
+      <h2>Gerät</h2>
+      <label>Name *<input name="name" required maxlength="120" placeholder="z. B. Funkmikrofon Shure SM58"></label>
+      <div class="row">
+        <label>Kategorie<input name="category" list="categories" maxlength="60" placeholder="z. B. Mikrofone"></label>
+        <label class="narrow">Anzahl<input name="quantity" type="number" min="0" step="1" inputmode="numeric" required></label>
+      </div>
+      <fieldset class="group">
+        <legend>Wo gehört es hin?</legend>
+        <div class="row">
+          <label>Lagerort<select name="locationId"></select></label>
+          <label>Platz / Details<input name="locationDetail" maxlength="120" placeholder="z. B. linkes Fach, unten"></label>
+        </div>
+        <p class="muted small">Wagen und Boxen legst du im Bereich „Lager“ an.</p>
+      </fieldset>
+      <details class="more">
+        <summary>Weitere Details</summary>
+        <div class="row">
+          <label>Hersteller<input name="manufacturer" maxlength="80" placeholder="z. B. Shure"></label>
+          <label>Modell<input name="model" maxlength="80" placeholder="z. B. SM58"></label>
+        </div>
+        <div class="row">
+          <label>Inventarnummer<input name="inventoryNumber" maxlength="60"></label>
+          <label>Seriennummer<input name="serialNumber" maxlength="80"></label>
+        </div>
+      </details>
+      <label>Zustand<select name="condition"></select></label>
+      <label>Notizen<textarea name="notes" rows="4" maxlength="10000" placeholder="Beliebiger Text: Besonderheiten, Zubehör, Macken …"></textarea></label>
+      <div class="dialog-actions">
+        <button type="button" id="item-delete" class="btn danger">Löschen</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+  <datalist id="categories"></datalist>
+
+  <dialog id="notes-dialog" class="wide">
+    <form id="notes-form">
+      <h2>Notizen</h2>
+      <textarea name="notes" rows="12" maxlength="10000" placeholder="Beliebiger Text: Besonderheiten, Zubehör, Macken, Anleitung …"></textarea>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="photo-dialog" class="photo-viewer">
+    <div class="photo-frame"><img alt=""></div>
+    <div class="photo-bar">
+      <span id="photo-caption" class="small"></span>
+      <span class="spacer"></span>
+      <button type="button" id="photo-prev" class="btn small" data-action="photo-prev" aria-label="Vorheriges Foto">‹</button>
+      <button type="button" id="photo-next" class="btn small" data-action="photo-next" aria-label="Nächstes Foto">›</button>
+      <button type="button" id="photo-delete" class="btn small danger" data-action="photo-delete">Löschen</button>
+      <button type="button" class="btn small" data-close>Schließen</button>
+    </div>
+  </dialog>
+  <input type="file" id="photo-input" accept="image/*" multiple hidden>
+
+  <dialog id="location-dialog">
+    <form id="location-form">
+      <h2>Lagerort</h2>
+      <label>Name *<input name="name" required maxlength="80" placeholder="z. B. Kabelwagen 1 oder Box 3"></label>
+      <label>Liegt in<select name="parentId"></select></label>
+      <label>Notizen<textarea name="notes" rows="2" maxlength="1000" placeholder="z. B. Farbe der Box, Beschriftung"></textarea></label>
+      <div class="dialog-actions">
+        <button type="button" id="location-delete" class="btn danger">Löschen</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="event-dialog">
+    <form id="event-form">
+      <h2>Veranstaltung</h2>
+      <div class="row">
+        <label>Name *<input name="title" required maxlength="120" placeholder="z. B. Theater-AG Aufführung"></label>
+        <label class="narrow">Datum<input name="date" type="date"></label>
+      </div>
+      <label>Ort<input name="location" maxlength="120" placeholder="z. B. Aula"></label>
+      <label>Notizen<textarea name="notes" rows="3" maxlength="4000" placeholder="Ansprechperson, Aufbauzeit, Besonderheiten …"></textarea></label>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="event-items-dialog">
+    <form id="event-items-form">
+      <h2>Geräte auswählen</h2>
+      <p class="muted small">Welche Geräte kommen mit zur Veranstaltung?</p>
+      <div id="event-items" class="check-items"></div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Übernehmen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="complete-dialog">
+    <form id="complete-form">
+      <h2>Rückkontrolle abschließen</h2>
+      <p id="complete-open"><label><input type="checkbox" name="markOpenAsMissing"> Die <span id="complete-open-count"></span> noch offenen Geräte als „fehlt“ markieren</label></p>
+      <p id="complete-damaged"><label><input type="checkbox" name="markDamagedAsDefect"> Beschädigte Geräte im Inventar auf „Defekt“ setzen</label></p>
+      <p class="muted small">Danach ist die Rückkontrolle gesperrt. Sie kann bei Bedarf wieder geöffnet werden.</p>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Abschließen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="text-dialog">
+    <form method="dialog">
+      <h2>Notiz</h2>
+      <input name="text" maxlength="500">
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button value="ok" class="btn primary">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="login-dialog">
+    <form id="login-form">
+      <h2>Anmelden</h2>
+      <p id="login-setup-info" class="muted small">Es gibt noch keine Benutzer. Leg dich als Admin an – danach kannst du weitere Mitglieder der AG hinzufügen.</p>
+      <label class="setup-only">Dein Name<input name="displayName" maxlength="60" autocomplete="name" placeholder="z. B. Lars"></label>
+      <label>Benutzername<input name="username" required maxlength="32" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+      <label>Passwort<input name="password" type="password" required autocomplete="current-password"></label>
+      <label class="setup-only">Passwort wiederholen<input name="password2" type="password" autocomplete="new-password"></label>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Anmelden</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="user-menu">
+    <form method="dialog">
+      <h2 id="user-menu-name"></h2>
+      <div class="dialog-actions">
+        <button type="button" class="btn" data-action="goto-account">Konto & Benutzer</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Schließen</button>
+        <button type="button" class="btn danger" data-action="logout">Abmelden</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="user-dialog">
+    <form id="user-form">
+      <h2>Benutzer</h2>
+      <div class="row">
+        <label>Name *<input name="displayName" required maxlength="60" placeholder="Vor- und Nachname"></label>
+        <label>Benutzername *<input name="username" required maxlength="32" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="z. B. max.m"></label>
+      </div>
+      <label id="user-role-row">Rolle<select name="role"></select></label>
+      <label id="user-active-row" class="toggle"><input type="checkbox" name="active"> Aktiv (darf sich anmelden)</label>
+      <label id="user-current-row">Aktuelles Passwort<input name="currentPassword" type="password" autocomplete="current-password"></label>
+      <div class="row">
+        <label id="user-password-label">Passwort<input name="password" type="password" autocomplete="new-password" minlength="6"></label>
+        <label>Wiederholen<input name="password2" type="password" autocomplete="new-password"></label>
+      </div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm">
+    <form method="dialog">
+      <p id="confirm-text"></p>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button value="cancel" class="btn">Abbrechen</button>
+        <button value="ok" id="confirm-ok" class="btn primary">OK</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
