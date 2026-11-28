@@ -40,7 +40,7 @@ import { hashPassword, verifyPassword, randomHex, sha256 } from './auth.js';
 import { GUIDE_ID, GUIDE_REVISION, guideArticle } from './guide.js';
 import { sanitizeCue, emptyLive, applyLiveAction, MAX_CUES, liveState } from './script.js';
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export const KINDS = ['geraet', 'verbrauch', 'set'];
 export const KIND_LABEL = { geraet: 'Gerät', verbrauch: 'Verbrauchsmaterial', set: 'Set / Case' };
@@ -186,6 +186,11 @@ export function migrate(input) {
     // neue Felder, die unten mit Standardwerten gefüllt werden.
     v = 6;
   }
+  if (v < 7) {
+    // v7: Textbuch (lines) je Baustein, Stelle im Text (live.lineId) und
+    // Akte/Abschnitte – neue Felder, die unten mit Standardwerten gefüllt werden.
+    v = 7;
+  }
   for (const key of ['items', 'locations', 'events', 'articles', 'users', 'sessions', 'history']) data[key] ??= [];
   for (const item of data.items) {
     item.images ??= [];
@@ -197,6 +202,7 @@ export function migrate(input) {
   for (const event of data.events) {
     for (const e of event.items ?? []) { e.kind ??= 'geraet'; e.unit ??= ''; e.setId ??= null; }
     event.cues ??= [];
+    for (const cue of event.cues) { cue.lines ??= []; cue.blocks ??= []; }
     event.live = { ...emptyLive(), ...(event.live ?? {}) };
   }
   for (const user of data.users) user.teams ??= [];
@@ -517,8 +523,14 @@ function checkPlace(data, fields, selfId = null) {
 }
 
 /** Felder eines Cues prüfen (shared/script.js), Fehler als ValidationError. */
-function cueFields(input) {
-  try { return sanitizeCue(input, newId); } catch (err) { throw err.status === 400 ? new ValidationError(err.message) : err; }
+function cueFields(input, oldLines = []) {
+  try { return sanitizeCue(input, newId, { oldLines }); } catch (err) { throw err.status === 400 ? new ValidationError(err.message) : err; }
+}
+
+/** Ein Baustein als Vorlage für eine Kopie (ohne ids, damit alles neue bekommt). */
+function copyOfCue(cue) {
+  const strip = ({ id, ...rest }) => rest;
+  return { ...cue, blocks: (cue.blocks ?? []).map(strip), lines: (cue.lines ?? []).map(strip), scriptText: undefined };
 }
 
 /** Kurzbeschreibung für „angelegt“ im Verlauf. */
@@ -1231,7 +1243,7 @@ export class InventoryService {
       const event = find(data.events, eventId, 'Veranstaltung');
       const cue = find(event.cues, cueId, 'Baustein');
       checkVersion(cue, expectedVersion, 'Dieser Baustein');
-      Object.assign(cue, cueFields({ ...cue, ...input }));
+      Object.assign(cue, cueFields({ ...cue, ...input }, cue.lines));
       touch(cue, user);
       this.#cueLog(data, user, event, `Live-Script: „${cue.title}“ geändert`);
       return event;
@@ -1276,8 +1288,7 @@ export class InventoryService {
   async duplicateCue(eventId, cueId) {
     const event = await this.getEvent(eventId);
     const cue = find(event.cues, cueId, 'Baustein');
-    const blocks = cue.blocks.map(({ team, ref, text }) => ({ team, ref, text }));
-    return this.addCue(eventId, { ...cue, blocks, title: cue.title }, { afterId: cueId });
+    return this.addCue(eventId, copyOfCue(cue), { afterId: cueId });
   }
 
   /** Übernimmt alle Bausteine einer anderen Veranstaltung (hinten angehängt). */
@@ -1291,7 +1302,7 @@ export class InventoryService {
       if (event.cues.length + source.cues.length > MAX_CUES) throw new ValidationError(`Höchstens ${MAX_CUES} Bausteine pro Live-Script.`);
       const ts = now();
       for (const c of source.cues) {
-        const fields = cueFields({ ...c, blocks: c.blocks.map(({ team, ref, text }) => ({ team, ref, text })) });
+        const fields = cueFields(copyOfCue(c));
         event.cues.push({ id: newId(), ...fields, version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user) });
       }
       this.#cueLog(data, user, event, `Live-Script: ${source.cues.length} Bausteine aus „${source.title}“ übernommen`);

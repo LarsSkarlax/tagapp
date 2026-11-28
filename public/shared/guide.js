@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 2;
+export const GUIDE_REVISION = 3;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -76,7 +76,7 @@ Unter [Veranstaltungen](#/veranstaltungen) (auf dem Handy „Events“) hat jede
 
 Im Reiter **Live-Script** einer Veranstaltung plant ihr vorab, was wann passiert – wie ein Baukasten.
 
-1. Unten bei „Baustein hinzufügen“ eine Art wählen: Programmpunkt, Moderation, Musik / Auftritt, Rede, Video, Umbau, Pause, Einlass oder Ende.
+1. Unten bei „Baustein hinzufügen“ eine Art wählen: Akt / Abschnitt, Szene, Programmpunkt, Moderation, Musik / Auftritt, Rede, Video, Umbau, Pause, Einlass oder Ende.
 2. Titel, geplante **Uhrzeit** und **Dauer** eintragen. Fehlt die Uhrzeit, rechnet die App sie aus dem Baustein davor aus („ca. 19:10“).
 3. Einen **Hinweis für alle** schreiben, z. B. „Schulleitung kommt von links“.
 4. Unter **Anweisungen je Team** mit „+ Licht“, „+ Ton“, „+ Stage“ … festlegen, was jedes Team tun muss. „Cue-Nr.“ ist z. B. die Nummer am Lichtpult oder der Track.
@@ -84,11 +84,24 @@ Im Reiter **Live-Script** einer Veranstaltung plant ihr vorab, was wann passiert
 
 Wiederkehrende Abläufe (z. B. jedes Jahr der Abiball) übernimmt man mit „Ablauf aus einer anderen Veranstaltung übernehmen …“.
 
+**Theater und große Abläufe:**
+
+- **Akt / Abschnitt** gliedert den Ablauf (z. B. „1. Akt“, „2. Akt“). Abschnitte lassen sich zuklappen, oben springt man mit einem Klick hin. „Kompakt“ zeigt jeden Baustein in einer Zeile, die **Suche** findet Titel, Rollen und Text.
+- Im Feld **📜 Textbuch** eines Bausteins (z. B. einer Szene) steht der Text der Rollen – einfach aus Word oder PDF hineinkopieren. Unter dem Feld zeigt die App, was sie erkannt hat (Rollen, Zeilen, Technik-Einsätze).
+
+So schreibt man das Textbuch – eine Zeile pro Einsatz:
+
+- \`JULIA: Ach, Romeo!\` – Text einer Rolle (weitere Zeilen ohne „Name:“ gehören dazu)
+- \`(Sie tritt ans Fenster.)\` – Regieanweisung in Klammern
+- \`@Licht (LX 14): Mondlicht\` – Technik genau an dieser Stelle im Text, die Cue-Nr. in Klammern ist freiwillig
+
 **Während der Veranstaltung:**
 
 - **Regie** (angemeldet): großer **GO**-Knopf schaltet zum nächsten Baustein, „◀ Zurück“ einen zurück, „▶ Hierhin“ springt. Am Laptop geht das auch mit Leertaste, Pfeiltasten oder einer **Presenter-Fernbedienung** (Bild↓/Bild↑). Klicken zwei Leute gleichzeitig, wird trotzdem nur einmal weitergeschaltet.
-- **Live-Ansicht** (für alle, auch ohne Anmeldung): zeigt groß, was **jetzt** dran ist, wie lange schon, und was **als Nächstes** kommt, darunter den ganzen Ablauf.
-- Oben wählt jede Person ihre **Teams**. Angemeldete sehen automatisch die Anweisungen ihrer **Team-Labels** (siehe Einstellungen › Benutzer). Dann steht da nur, was für Licht bzw. Ton wichtig ist, „Du bist dran!“ und **„Dein nächster Einsatz“**.
+- Hat ein Baustein ein Textbuch, geht die Regie darin **Zeile für Zeile** weiter: mit ▼ / ▲, den Pfeiltasten ↓ / ↑ oder durch Antippen einer Zeile. Alle Geräte scrollen mit.
+- **Live-Ansicht** (für alle, auch ohne Anmeldung): zeigt groß, was **jetzt** dran ist, in welchem Akt man ist, wie lange schon, und was **als Nächstes** kommt, darunter den ganzen Ablauf. Erledigte Bausteine werden zugeklappt.
+- Unter **„Ansicht: … ändern“** wählt jede Person ihre **Teams** und – beim Theater – **ihre Rolle**. Angemeldete sehen automatisch die Anweisungen ihrer **Team-Labels** (siehe Einstellungen › Benutzer).
+- Dann steht da nur, was für einen selbst wichtig ist: „Du bist dran!“, **„Gleich für dich“** (z. B. der nächste Lichtwechsel im Text), **„Dein nächster Einsatz“** und für Schauspieler **„Dein nächster Text“**. Eigene Zeilen sind im Textbuch hervorgehoben.
 - Läuft ein Live-Script, steht es auch ganz oben auf der Startseite. Der Bildschirm bleibt in der Live-Ansicht an.
 
 > Damit alle Geräte live mitlesen, muss die App über den **gemeinsamen Server** geöffnet sein. Ohne Server läuft das Live-Script nur auf diesem einen Gerät.

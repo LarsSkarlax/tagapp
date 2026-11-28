@@ -192,7 +192,7 @@ test('API: Verbrauchsmaterial, Sets und Wissen', async () => {
 
   const backup = (await api('GET', '/api/export')).body;
   assert.equal(backup.articles.length, 2, 'Wissen ist in der Sicherung');
-  assert.equal(backup.schemaVersion, 6);
+  assert.equal(backup.schemaVersion, 7);
 });
 
 test('API: Datei-Anhänge im Wissen hochladen, ansehen, löschen', async () => {

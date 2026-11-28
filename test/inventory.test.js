@@ -135,7 +135,7 @@ test('Alte Daten (Version 1 mit „Kontrollen“) werden übernommen', () => {
     }],
   };
   const data = migrate(v1);
-  assert.equal(data.schemaVersion, 6);
+  assert.equal(data.schemaVersion, 7);
   assert.equal(data.items[0].locationId, null);
   assert.equal(data.items[0].kind, 'geraet', 'Alte Einträge sind normale Geräte');
   assert.equal(data.items[0].setId, null);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { InventoryService, ConflictError, ValidationError, AuthError, migrate } from '../public/shared/inventory.js';
 import {
   sanitizeCue, liveState, liveMarker, blocksFor, nextCueFor, scriptTeams, plannedTimes, totalMinutes, teamHue,
+  parseScript, formatScript, cueNumbers, scriptRoles, groupBySection, nextLineFor,
 } from '../public/shared/script.js';
 import { MemoryStore } from './memory-store.js';
 
@@ -145,7 +146,90 @@ test('Live-Script: Filter nach Team, nächster Einsatz, Zeiten', async () => {
 
 test('Live-Script: ältere Datenstände bekommen leere Felder', () => {
   const data = migrate({ schemaVersion: 5, items: [], events: [{ id: 'e1', title: 'Alt', items: [], returnCheck: { completedAt: null } }] });
-  assert.equal(data.schemaVersion, 6);
+  assert.equal(data.schemaVersion, 7);
   assert.deepEqual(data.events[0].cues, []);
   assert.equal(data.events[0].live.status, 'off');
+});
+
+test('Textbuch: aus Text lesen und wieder schreiben', () => {
+  const lines = parseScript(`ROMEO: Doch still, was schimmert
+durch das Fenster dort?
+
+(Julia erscheint auf dem Balkon.)
+@Licht (LX 14): Mondlicht
+@Ton: Grillen leise
+JULIA: Ach, Romeo!
+Um 19:30 beginnt die Pause
+[Vorhang]`);
+  assert.deepEqual(lines.map((l) => l.kind), ['dialog', 'direction', 'tech', 'tech', 'dialog', 'direction']);
+  assert.equal(lines[0].speaker, 'ROMEO');
+  assert.equal(lines[0].text, 'Doch still, was schimmert\ndurch das Fenster dort?', 'Folgezeilen gehören zum Text');
+  assert.equal(lines[1].text, 'Julia erscheint auf dem Balkon.');
+  assert.deepEqual([lines[2].team, lines[2].ref, lines[2].text], ['Licht', 'LX 14', 'Mondlicht']);
+  assert.deepEqual([lines[3].team, lines[3].ref], ['Ton', '']);
+  assert.equal(lines[4].text, 'Ach, Romeo!\nUm 19:30 beginnt die Pause', 'Uhrzeit ist kein Rollenname');
+  assert.equal(lines[5].text, 'Vorhang');
+  assert.deepEqual(parseScript(formatScript(lines)).map((l) => [l.kind, l.speaker, l.team, l.ref, l.text]),
+    lines.map((l) => [l.kind, l.speaker, l.team, l.ref, l.text]), 'Hin und zurück ergibt dasselbe');
+});
+
+test('Theater: Akte, Szenen mit Text, Regie geht Zeile für Zeile', async () => {
+  const store = new MemoryStore();
+  const s = new InventoryService(store, { actor: () => LARS });
+  const ev = await s.createEvent({ title: 'Romeo und Julia' });
+  await s.addCue(ev.id, { type: 'abschnitt', title: '1. Akt', time: '19:00', blocks: [{ team: 'Licht', text: 'x' }], scriptText: 'A: b' });
+  await s.addCue(ev.id, { type: 'szene', title: 'Szene 1', scriptText: 'ROMEO: Hallo\n@Licht (LX 1): an\nJULIA: Tschüss' });
+  await s.addCue(ev.id, { type: 'abschnitt', title: '2. Akt' });
+  let e = await s.addCue(ev.id, { type: 'szene', title: 'Szene 2', scriptText: 'JULIA: Wieder da\n(Ende)' });
+  const [akt1, sz1, akt2, sz2] = e.cues;
+  assert.deepEqual([akt1.time, akt1.blocks, akt1.lines], ['', [], []], 'Ein Akt hat keine Zeit, Anweisungen oder Text');
+  assert.equal(sz1.lines.length, 3);
+  assert.deepEqual([...cueNumbers(e.cues).values()], [null, 1, null, 2]);
+  assert.deepEqual(scriptRoles(e), ['JULIA', 'ROMEO']);
+  assert.deepEqual(scriptTeams(e), ['Licht']);
+  assert.equal(groupBySection(e.cues).length, 2);
+
+  // Start springt über den Akt zur ersten Szene
+  let r = await s.liveControl(ev.id, { action: 'next', from: '' });
+  assert.equal(r.live.cueId, sz1.id);
+  e = await s.getEvent(ev.id);
+  let st = liveState(e);
+  assert.equal(st.number, 1);
+  assert.equal(st.total, 2);
+  assert.equal(st.section.id, akt1.id);
+  assert.equal(st.next.id, sz2.id, 'Als Nächstes: Szene 2 (der 2. Akt wird übersprungen)');
+  assert.equal(st.lineIndex, -1);
+
+  r = await s.liveControl(ev.id, { action: 'nextLine', from: sz1.id, fromLine: '' });
+  assert.equal(r.live.lineId, sz1.lines[0].id);
+  await assert.rejects(s.liveControl(ev.id, { action: 'nextLine', from: sz1.id, fromLine: '' }), ConflictError, 'Doppelt gedrückt');
+  r = await s.liveControl(ev.id, { action: 'line', lineId: sz1.lines[2].id });
+  assert.equal(r.live.lineId, sz1.lines[2].id);
+  r = await s.liveControl(ev.id, { action: 'nextLine' });
+  assert.equal(r.live.lineId, sz1.lines[2].id, 'Am Ende der Szene bleibt es bei der letzten Zeile');
+  e = await s.getEvent(ev.id);
+  assert.equal(nextLineFor(e, ['julia']).cue.id, sz2.id, 'Julias nächster Text kommt in Szene 2');
+  assert.equal(nextLineFor(e, ['Romeo']), null);
+
+  // Text während der Show ändern: die Stelle bleibt erhalten
+  e = await s.updateCue(ev.id, sz1.id, { scriptText: 'ROMEO: Hallo\n@Licht (LX 1): an\nJULIA: Tschüss\nROMEO: Neu' });
+  assert.equal(e.cues[1].lines[2].id, sz1.lines[2].id);
+  assert.equal(liveState(e).line.text, 'Tschüss');
+
+  r = await s.liveControl(ev.id, { action: 'next', from: sz1.id });
+  assert.equal(r.live.cueId, sz2.id);
+  assert.equal(r.live.lineId, null, 'Neue Szene beginnt oben');
+  r = await s.liveControl(ev.id, { action: 'prev', from: sz2.id });
+  assert.equal(r.live.cueId, sz1.id, 'Zurück überspringt den Akt');
+  r = await s.liveControl(ev.id, { action: 'goto', cueId: akt2.id });
+  assert.equal(r.live.cueId, sz2.id, 'Springen zu einem Akt = dessen erste Szene');
+  r = await s.liveControl(ev.id, { action: 'next', from: sz2.id });
+  assert.equal(r.live.status, 'ended');
+
+  // Kopieren nimmt das Textbuch mit
+  e = await s.duplicateCue(ev.id, sz1.id);
+  const copy = e.cues[2];
+  assert.equal(copy.lines.length, 4);
+  assert.notEqual(copy.lines[0].id, sz1.lines[0].id);
+  await assert.rejects(s.addCue(ev.id, { title: 'X', lines: [{ kind: 'dialog', speaker: '', text: 'ohne Rolle' }] }), ValidationError);
 });
