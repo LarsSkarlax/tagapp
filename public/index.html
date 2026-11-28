@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Technik-Inventar</title>
+  <meta name="description" content="Inventar der Veranstaltungstechnik-AG am AEG Sankt Augustin">
+  <meta name="theme-color" content="#1f2937">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Inventar">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header>
+    <span class="brand">🎛️ Technik-Inventar</span>
+    <nav>
+      <a href="#/inventar" data-page="inventar">Inventar</a>
+      <a href="#/kontrollen" data-page="kontrollen">Kontrollen</a>
+      <a href="#/einstellungen" data-page="einstellungen">Einstellungen</a>
+    </nav>
+    <button id="storage-status" class="badge" type="button">…</button>
+  </header>
+
+  <main><p class="empty">Lädt …</p></main>
+  <div id="toasts" aria-live="polite"></div>
+
+  <dialog id="item-dialog">
+    <form id="item-form">
+      <h2>Gerät</h2>
+      <label>Name *<input name="name" required maxlength="120" placeholder="z. B. Funkmikrofon Shure SM58"></label>
+      <div class="row">
+        <label>Kategorie<input name="category" list="categories" maxlength="60" placeholder="z. B. Mikrofone"></label>
+        <label class="narrow">Anzahl<input name="quantity" type="number" min="0" step="1" inputmode="numeric" required></label>
+      </div>
+      <div class="row">
+        <label>Lagerort<input name="location" maxlength="120" placeholder="z. B. Schrank 2, Fach oben"></label>
+        <label>Inventarnummer<input name="inventoryNumber" maxlength="60"></label>
+      </div>
+      <label>Zustand<select name="condition"></select></label>
+      <label>Notizen<textarea name="notes" rows="3" maxlength="2000"></textarea></label>
+      <div class="dialog-actions">
+        <button type="button" id="item-delete" class="btn danger">Löschen</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="check-dialog">
+    <form id="check-form">
+      <h2>Neue Kontrolle</h2>
+      <div class="row">
+        <label>Veranstaltung *<input name="title" required maxlength="120" placeholder="z. B. Theater-AG Aufführung"></label>
+        <label class="narrow">Datum<input name="eventDate" type="date"></label>
+      </div>
+      <p class="muted small">Welche Geräte waren mit? (Standard: alle)</p>
+      <div id="check-items" class="check-items"></div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Anlegen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="complete-dialog">
+    <form id="complete-form">
+      <h2>Kontrolle abschließen</h2>
+      <p id="complete-open"><label><input type="checkbox" name="markOpenAsMissing"> Die <span id="complete-open-count"></span> noch offenen Geräte als „fehlt“ markieren</label></p>
+      <p id="complete-damaged"><label><input type="checkbox" name="markDamagedAsDefect"> Beschädigte Geräte im Inventar auf „Defekt“ setzen</label></p>
+      <p class="muted small">Danach kann die Kontrolle nicht mehr geändert werden.</p>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Abschließen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm">
+    <form method="dialog">
+      <p id="confirm-text"></p>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button value="cancel" class="btn">Abbrechen</button>
+        <button value="ok" id="confirm-ok" class="btn primary">OK</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
