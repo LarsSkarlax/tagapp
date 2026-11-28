@@ -1,14 +1,14 @@
 // Bereich „Einstellungen“ mit Unter-Reitern:
 //   Allgemein – Speicherort, Datei, Sicherung, Installation
-//   Benutzer  – Benutzer anlegen/ändern, eigenes Passwort
+//   Benutzer  – Benutzer anlegen/ändern, eigenes Passwort, Team-Labels (Licht, Ton …)
 //   Verlauf   – alle Änderungen, neueste zuerst
 
-import { ROLES, ROLE_LABEL } from '../../shared/inventory.js';
+import { ROLES, ROLE_LABEL, SUGGESTED_TEAMS } from '../../shared/inventory.js';
 import { getStorageMode, setStorageMode } from '../backend.js';
 import { getTheme, setTheme } from '../theme.js';
 import { LinkedFile, canLinkFile, downloadJson, pickJsonFile } from '../storage/file-sync.js';
 import {
-  $, actions, esc, today, toast, confirmDialog, registerActions, registerChanges, historyHtml, loginHint, fmtDateTime,
+  $, actions, esc, today, toast, confirmDialog, registerActions, registerChanges, historyHtml, loginHint, fmtDateTime, labelPills,
 } from '../ui.js';
 
 export const linkedFile = new LinkedFile();
@@ -64,7 +64,7 @@ function sectionGeneral() {
   return `
     <section class="card pad">
       <h2>Darstellung</h2>
-      <p class="muted small">„Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Umschalten geht auch jederzeit oben mit ☾/☀︎.</p>
+      <p class="muted small">„Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Umschalten geht auch jederzeit oben mit dem Mond-/Sonnen-Knopf.</p>
       ${[['auto', 'Automatisch (wie das Gerät)'], ['dark', 'Dunkel'], ['light', 'Hell']].map(([v, label]) =>
         `<label class="radio"><input type="radio" name="theme" value="${v}" data-change="theme" ${theme === v ? 'checked' : ''}> ${label}</label>`).join('')}
     </section>
@@ -105,15 +105,18 @@ async function sectionUsers() {
     <div class="toolbar">
       <p class="muted small">Angemeldet als <strong>${esc(me.displayName)}</strong> (${esc(ROLE_LABEL[me.role])}). ${isAdmin ? 'Admins können Benutzer anlegen, Rollen ändern und Passwörter zurücksetzen.' : 'Neue Benutzer legt ein Admin an.'}</p>
       <div class="toolbar-actions">
-        <button class="btn" data-action="edit-user" data-id="${esc(me.id)}">Mein Passwort/Name</button>
+        <button class="btn" data-action="edit-user" data-id="${esc(me.id)}">Mein Konto</button>
         ${isAdmin ? '<button class="btn primary" data-action="new-user">+ Benutzer</button>' : ''}
       </div>
     </div>
+    ${teamOverview(users)}
+    <h3>Alle Benutzer</h3>
     <ul class="list">${users.map((u) => `
       <li class="card item ${u.active ? '' : 'inactive'}">
         <div class="item-main">
           <strong>${esc(u.displayName)}</strong>
           <span class="muted small">${esc(u.username)} · seit ${esc(fmtDateTime(u.createdAt).slice(0, 10))}</span>
+          ${u.teams?.length ? `<span class="labels">${labelPills(u.teams)}</span>` : ''}
         </div>
         <div class="item-side">
           ${u.active ? '' : '<span class="pill">deaktiviert</span>'}
@@ -122,6 +125,30 @@ async function sectionUsers() {
         </div>
       </li>`).join('')}</ul>`;
 }
+
+/** Wer macht was? Licht: Anna, Ben · Ton: … */
+function teamOverview(users) {
+  const active = users.filter((u) => u.active);
+  const teams = new Map();
+  for (const u of active) for (const t of u.teams ?? []) teams.set(t, [...(teams.get(t) ?? []), u.displayName]);
+  if (!teams.size) {
+    return '<p class="muted small">Tipp: Gib Mitgliedern Labels wie „Licht“, „Ton“ oder „Stage“ – dann siehst du hier, wer was macht.</p>';
+  }
+  const sorted = [...teams].sort(([a], [b]) => a.localeCompare(b, 'de'));
+  return `
+    <h3>Team</h3>
+    <div class="grid teams">${sorted.map(([team, names]) => `
+      <div class="card tile"><span class="pill pill-label">${esc(team)}</span><span class="small">${names.map(esc).join(', ')}</span></div>`).join('')}
+    </div>`;
+}
+
+/** Labels im Dialog: kommagetrennter Text + antippbare Vorschläge. */
+const parseTeams = (value) => value.split(',').map((t) => t.trim()).filter(Boolean);
+function renderTeamChips(form, known) {
+  const current = parseTeams(form.elements.teams.value).map((t) => t.toLowerCase());
+  $('#team-chips').innerHTML = known.map((t) => `<button type="button" class="chip ${current.includes(t.toLowerCase()) ? 'on' : ''}" data-action="toggle-team" data-team="${esc(t)}" aria-pressed="${current.includes(t.toLowerCase())}">${esc(t)}</button>`).join('');
+}
+let knownTeams = SUGGESTED_TEAMS;
 
 async function openUserDialog(id) {
   const me = ctx.user();
@@ -135,6 +162,11 @@ async function openUserDialog(id) {
   form.elements.displayName.value = user.displayName ?? '';
   form.elements.username.value = user.username ?? '';
   form.elements.username.disabled = Boolean(id);
+  form.elements.teams.value = (user.teams ?? []).join(', ');
+  const all = await svc().listUsers();
+  knownTeams = [...new Set([...SUGGESTED_TEAMS, ...all.flatMap((u) => u.teams ?? [])])];
+  renderTeamChips(form, knownTeams);
+  form.elements.teams.disabled = !isAdmin && !self;
   form.elements.role.innerHTML = ROLES.map((r) => `<option value="${r}" ${r === user.role ? 'selected' : ''}>${ROLE_LABEL[r]}</option>`).join('');
   $('#user-role-row', dlg).hidden = !isAdmin;
   $('#user-active-row', dlg).hidden = !isAdmin || !id || self;
@@ -155,14 +187,14 @@ async function saveUser(e) {
   try {
     if (f.password.value && f.password.value !== f.password2.value) throw new Error('Die Passwörter stimmen nicht überein.');
     if (dlg.dataset.id) {
-      const input = { displayName: f.displayName.value };
+      const input = { displayName: f.displayName.value, teams: parseTeams(f.teams.value) };
       if (!$('#user-role-row', dlg).hidden) input.role = f.role.value;
       if (!$('#user-active-row', dlg).hidden) input.active = f.active.checked;
       if (f.password.value) { input.password = f.password.value; input.currentPassword = f.currentPassword.value; }
       await svc().updateUser(dlg.dataset.id, input, Number(dlg.dataset.version));
       if (dlg.dataset.id === ctx.user().id) await ctx.backend.refreshSession();
     } else {
-      await svc().createUser({ displayName: f.displayName.value, username: f.username.value, password: f.password.value, role: f.role.value || 'mitglied' });
+      await svc().createUser({ displayName: f.displayName.value, username: f.username.value, password: f.password.value, role: f.role.value || 'mitglied', teams: parseTeams(f.teams.value) });
     }
     dlg.close();
     toast('Gespeichert.');
@@ -200,6 +232,14 @@ async function afterImport() {
 
 registerActions({
   'new-user': () => openUserDialog(null),
+  'toggle-team': (el) => {
+    const form = $('#user-form');
+    const list = parseTeams(form.elements.teams.value);
+    const team = el.dataset.team;
+    const has = list.some((t) => t.toLowerCase() === team.toLowerCase());
+    form.elements.teams.value = (has ? list.filter((t) => t.toLowerCase() !== team.toLowerCase()) : [...list, team]).join(', ');
+    renderTeamChips(form, knownTeams);
+  },
   'edit-user': (el) => openUserDialog(el.dataset.id),
   'more-history': () => { historyState.limit += 300; ctx.render(); },
   'export-json': async () => downloadJson(await svc().exportData(), `Inventar-Sicherung-${today()}.json`),
@@ -236,6 +276,7 @@ registerActions({
 });
 
 registerChanges({
+  'user-teams': (el) => renderTeamChips(el.form, knownTeams),
   theme: (el) => setTheme(el.value),
   'storage-mode': (el) => { setStorageMode(el.value); location.reload(); },
 });

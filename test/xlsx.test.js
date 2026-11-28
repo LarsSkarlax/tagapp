@@ -43,6 +43,26 @@ test('Inventar-Export: Werte, Sonderzeichen, Zahlen', () => {
   assert.match(files['xl/workbook.xml'], /name="Inventar".*name="Nach Kategorie"/);
 });
 
+test('Inventar-Export: Sets als Packliste, Verbrauchsmaterial zum Nachkaufen', () => {
+  const ts = '2026-11-28T10:00:00.000Z';
+  const base = { category: '', locationDetail: '', inventoryNumber: '', manufacturer: '', model: '', serialNumber: '', condition: 'ok', notes: '', images: [], updatedAt: ts };
+  const locations = [{ id: 'l1', name: 'Technikraum', parentId: null }];
+  const files = unzip(inventoryToXlsx([
+    { ...base, id: 's1', name: 'Funk-Case 1', kind: 'set', quantity: 1, locationId: 'l1', setId: null },
+    { ...base, id: 'i1', name: 'Handsender', kind: 'geraet', quantity: 4, locationId: null, setId: 's1' },
+    { ...base, id: 'c1', name: 'Gaffa', kind: 'verbrauch', quantity: 1, unit: 'Rollen', minStock: 2, locationId: 'l1', setId: null },
+    { ...base, id: 'c2', name: 'Kabelbinder', kind: 'verbrauch', quantity: 50, unit: '', minStock: 10, locationId: null, setId: null },
+  ], locations));
+  assert.match(files['xl/workbook.xml'], /name="Inventar".*name="Nach Lagerort".*name="Nach Kategorie".*name="Sets".*name="Nachkaufen"/);
+  assert.match(files['xl/worksheets/sheet1.xml'], /Technikraum › Funk-Case 1/, 'Lagerort eines Set-Teils');
+  const sets = files['xl/worksheets/sheet4.xml'];
+  assert.match(sets, /Funk-Case 1.*Technikraum.*Handsender/);
+  const shop = files['xl/worksheets/sheet5.xml'];
+  assert.match(shop, /Gaffa/);
+  assert.match(shop, /Nachkaufen/);
+  assert.ok(!shop.includes('Kabelbinder'), 'Genug Kabelbinder da');
+});
+
 test('Excel-Datum', () => {
   assert.equal(excelDate('1900-01-01'), 2);
   assert.equal(excelDate('2026-11-28'), 46354);

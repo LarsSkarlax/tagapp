@@ -12,7 +12,7 @@ const IMAGE_DIR = process.env.IMAGE_DIR ?? path.join(path.dirname(DATA_FILE), 'b
 
 const store = new JsonFileStore(DATA_FILE);
 createApp(store, { imageDir: IMAGE_DIR }).listen(PORT, HOST, () => {
-  console.log(`Technik-Inventar läuft auf http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+  console.log(`Technik AG läuft auf http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   console.log(`Daten werden gespeichert in: ${store.filePath}`);
   console.log(`Fotos werden gespeichert in: ${path.resolve(IMAGE_DIR)}`);
 });

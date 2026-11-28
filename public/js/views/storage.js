@@ -1,11 +1,12 @@
 // Bereich „Lager“: Wagen, Schränke, Regale … mit ihren Boxen/Fächern.
 // Auf jeder Seite sieht man, was dort hineingehört.
 
-import { CONDITION_LABEL, locationIndex } from '../../shared/inventory.js';
+import { locationIndex, placeIndex } from '../../shared/inventory.js';
 import {
   $, esc, toast, confirmDialog, registerActions, changedBy, locationOptions, locationLinks, loginHint, countText,
 } from '../ui.js';
 import { thumbHtml } from '../images.js';
+import { itemSide } from './inventory.js';
 
 let ctx; // { backend, render, handleError, canEdit }
 const svc = () => ctx.backend.service;
@@ -16,28 +17,33 @@ export function initStorage(context) {
   $('#location-delete').addEventListener('click', deleteLocation);
 }
 
-const itemRow = (i) => `
+const itemRow = (place) => (i) => `
   <li><a class="card item compact" href="#/inventar/${esc(i.id)}">
     ${thumbHtml(i, 'small')}
     <div class="item-main">
-      <strong>${esc(i.name)}</strong>
+      <strong>${i.kind === 'set' ? '🧳 ' : ''}${esc(i.name)}</strong>
       ${i.locationDetail || i.inventoryNumber ? `<span class="muted small">${esc([i.locationDetail, i.inventoryNumber].filter(Boolean).join(' · '))}</span>` : ''}
     </div>
-    <div class="item-side">
-      ${i.condition !== 'ok' ? `<span class="pill pill-${esc(i.condition)}">${esc(CONDITION_LABEL[i.condition])}</span>` : ''}
-      <span class="qty">${i.quantity}×</span>
-    </div>
+    <div class="item-side">${itemSide(i, place, { inventoryNumber: false })}</div>
   </a></li>`;
 
-function counts(loc, itemsByLocation, id) {
+/**
+ * Wie viele Einträge/Teile gehören in diesen Lagerort (mit allen Boxen darin)?
+ * Ein Set zählt als ein Eintrag, seine Geräte als Teile. Verbrauchsmaterial
+ * zählt nicht als Teil (sonst wären 40 Batterien „40 Teile“).
+ */
+function counts(loc, place, itemsByLocation, id) {
   const ids = [id, ...loc.descendants(id).map((l) => l.id)];
   const items = ids.flatMap((x) => itemsByLocation.get(x) ?? []);
-  return { entries: items.length, pieces: items.reduce((s, i) => s + i.quantity, 0) };
+  const pieces = (i) => (i.kind === 'set' ? place.contents(i.id).reduce((s, c) => s + pieces(c), 0) : i.kind === 'verbrauch' ? 0 : i.quantity);
+  return { entries: items.length, pieces: items.reduce((s, i) => s + pieces(i), 0) };
 }
 
-function byLocation(items) {
+/** Einträge je Lagerort. Teile eines Sets stehen nicht einzeln da, sondern im Set. */
+function byLocation(items, place) {
   const map = new Map();
   for (const i of items) {
+    if (place.setOf(i)) continue;
     const k = i.locationId ?? null;
     if (!map.has(k)) map.set(k, []);
     map.get(k).push(i);
@@ -51,8 +57,9 @@ function byLocation(items) {
 export async function viewStorage(id) {
   if (id) return viewLocation(id);
   const [locations, items] = await Promise.all([svc().listLocations(), svc().listItems()]);
-  const loc = locationIndex(locations);
-  const map = byLocation(items);
+  const place = placeIndex(items, locations);
+  const loc = place.loc;
+  const map = byLocation(items, place);
   const top = loc.children(null);
   const unassigned = map.get(null) ?? [];
   return `
@@ -63,7 +70,7 @@ export async function viewStorage(id) {
     <p class="muted small">Wagen, Schränke oder Regale – und darin Boxen oder Fächer. Tippe auf einen Lagerort, um zu sehen, was dort hineingehört.</p>
     ${ctx.canEdit() ? '' : loginHint('Um Lagerorte anzulegen oder zu ändern,')}
     ${top.length ? `<div class="grid">${top.map((l) => {
-      const c = counts(loc, map, l.id);
+      const c = counts(loc, place, map, l.id);
       const boxes = loc.children(l.id).length;
       return `<a class="card tile" href="#/lager/${esc(l.id)}">
         <strong>${esc(l.name)}</strong>
@@ -72,26 +79,28 @@ export async function viewStorage(id) {
     }).join('')}</div>` : `<p class="empty">Noch keine Lagerorte.${ctx.canEdit() ? ' Leg z. B. „Kabelwagen 1“ an und darin die Boxen.' : ''}</p>`}
     ${unassigned.length ? `
       <h3>Ohne Lagerort (${unassigned.length})</h3>
-      <ul class="list">${unassigned.map(itemRow).join('')}</ul>` : ''}`;
+      <ul class="list">${unassigned.map(itemRow(place)).join('')}</ul>` : ''}`;
 }
 
 // ---------- Ein Lagerort (z. B. ein Wagen mit seinen Boxen) ----------
 
 async function viewLocation(id) {
   const [locations, items] = await Promise.all([svc().listLocations(), svc().listItems()]);
-  const loc = locationIndex(locations);
+  const place = placeIndex(items, locations);
+  const loc = place.loc;
   const here = loc.get(id);
   if (!here) throw new Error('Lagerort nicht gefunden.');
-  const map = byLocation(items);
+  const map = byLocation(items, place);
   const direct = map.get(id) ?? [];
   const kids = loc.children(id);
-  const c = counts(loc, map, id);
+  const c = counts(loc, place, map, id);
+  const row = itemRow(place);
   const edit = ctx.canEdit();
 
   const childSection = (child) => {
     const own = map.get(child.id) ?? [];
     const deeper = loc.children(child.id);
-    const cc = counts(loc, map, child.id);
+    const cc = counts(loc, place, map, child.id);
     return `
       <section class="box">
         <div class="box-head">
@@ -100,7 +109,7 @@ async function viewLocation(id) {
           ${edit ? `<button class="btn small" data-action="new-item" data-location="${esc(child.id)}">+ Gerät</button>` : ''}
         </div>
         ${child.notes ? `<p class="muted small pre">${esc(child.notes)}</p>` : ''}
-        ${own.length ? `<ul class="list">${own.map(itemRow).join('')}</ul>` : !deeper.length ? '<p class="muted small">Leer.</p>' : ''}
+        ${own.length ? `<ul class="list">${own.map(row).join('')}</ul>` : !deeper.length ? '<p class="muted small">Leer.</p>' : ''}
         ${deeper.length ? `<p class="small">Enthält: ${deeper.map((d) => `<a href="#/lager/${esc(d.id)}">${esc(d.name)}</a>`).join(', ')}</p>` : ''}
       </section>`;
   };
@@ -125,7 +134,7 @@ async function viewLocation(id) {
           <strong>${kids.length ? 'Direkt hier (ohne Box)' : 'Inhalt'}</strong>
           ${edit ? `<button class="btn small" data-action="new-item" data-location="${esc(id)}">+ Gerät</button>` : ''}
         </div>
-        ${direct.length ? `<ul class="list">${direct.map(itemRow).join('')}</ul>` : '<p class="muted small">Leer.</p>'}
+        ${direct.length ? `<ul class="list">${direct.map(row).join('')}</ul>` : '<p class="muted small">Leer.</p>'}
       </section>` : ''}`;
 }
 

@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Technik-Inventar</title>
-  <meta name="description" content="Inventar der Veranstaltungstechnik-AG am AEG Sankt Augustin">
-  <meta name="theme-color" content="#1f2937">
+  <title>Technik AG</title>
+  <meta name="description" content="Technik AG – Inventar, Veranstaltungen und Wissen der Veranstaltungstechnik-AG am AEG Sankt Augustin">
+  <meta name="theme-color" content="#14162e">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Inventar">
+  <meta name="apple-mobile-web-app-title" content="Technik AG">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <script>
     // Dunkel/Hell sofort setzen, damit nichts aufblitzt (Details: js/theme.js)
     try { var t = localStorage.getItem('technik-inventar:theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) {}
@@ -20,40 +21,81 @@
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
+  <!-- Symbole (Strichzeichnungen, 24×24). Benutzung: <svg class="ico"><use href="#i-name"/></svg> bzw. icon('name') in js/ui.js -->
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9v11h13V9"/><path d="M10 20v-5.5h4V20"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 7.5 12 3 3 7.5v9l9 4.5 9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5"/><path d="M12 12v9"/></symbol>
+    <symbol id="i-shelf" viewBox="0 0 24 24"><rect x="3" y="3.5" width="18" height="5" rx="1.2"/><path d="M5 8.5v10.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5"/><path d="M10 12.5h4"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M7.5 14h2M11 14h2M14.5 14h2M7.5 17.5h2M11 17.5h2"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M2.5 5H8a4 4 0 0 1 4 4v11.5a3 3 0 0 0-3-3H2.5z"/><path d="M21.5 5H16a4 4 0 0 0-4 4v11.5a3 3 0 0 1 3-3h6.5z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M5 3v5M5 13v8M12 3v10M12 18v3M19 3v3M19 11v10"/><circle cx="5" cy="10.5" r="2.2"/><circle cx="12" cy="15.5" r="2.2"/><circle cx="19" cy="8.5" r="2.2"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.5 6.5 0 0 0 10 10z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.5-4.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17h.01"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17.5" rx="2"/><path d="M9 4V2.5h6V4"/><path d="m9 13 2 2 4-4"/></symbol>
+    <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0-5.3 5.2L3.5 17.4a1.5 1.5 0 0 0 0 2.1l1 1a1.5 1.5 0 0 0 2.1 0l5.7-5.7a4 4 0 0 0 5.2-5.3L15 12l-3-3z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+    <symbol id="i-case" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 12.5h18M10.5 12.5v2h3v-2"/></symbol>
+    <symbol id="i-tape" viewBox="0 0 24 24"><circle cx="11" cy="12" r="8"/><circle cx="11" cy="12" r="3"/><path d="M19 12h3v5"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.2a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  </svg>
+
   <header>
-    <span class="brand">🎛️ Technik-Inventar</span>
+    <a class="brand" href="#/start" aria-label="Technik AG – Startseite">
+      <img class="logo" src="icons/icon.svg" alt="" width="34" height="34">
+      <span class="brand-text"><strong>Technik AG</strong><small>AEG Sankt Augustin</small></span>
+    </a>
+    <nav class="tabs" aria-label="Bereiche">
+      <a href="#/start" data-page="start"><span class="tab-ico"><svg class="ico"><use href="#i-home"/></svg></span><span>Start</span></a>
+      <a href="#/inventar" data-page="inventar"><span class="tab-ico"><svg class="ico"><use href="#i-box"/></svg></span><span>Inventar</span></a>
+      <a href="#/lager" data-page="lager"><span class="tab-ico"><svg class="ico"><use href="#i-shelf"/></svg></span><span>Lager</span></a>
+      <a href="#/veranstaltungen" data-page="veranstaltungen"><span class="tab-ico"><svg class="ico"><use href="#i-calendar"/></svg></span><span class="long">Veranstaltungen</span><span class="short">Events</span></a>
+      <a href="#/wissen" data-page="wissen"><span class="tab-ico"><svg class="ico"><use href="#i-book"/></svg></span><span>Wissen</span></a>
+    </nav>
     <div class="header-tools">
       <button id="storage-status" class="badge" type="button" data-action="storage-status">…</button>
-      <button id="theme-button" class="icon-link" type="button" data-action="toggle-theme">☾</button>
-      <button id="user-button" class="badge" type="button" data-action="login">Anmelden</button>
-      <a href="#/einstellungen" class="icon-link" data-page="einstellungen" title="Einstellungen" aria-label="Einstellungen">⚙︎</a>
+      <button id="theme-button" class="icon-btn" type="button" data-action="toggle-theme"><svg class="ico"><use href="#i-moon"/></svg></button>
+      <a href="#/einstellungen" class="icon-btn" data-page="einstellungen" title="Einstellungen" aria-label="Einstellungen"><svg class="ico"><use href="#i-sliders"/></svg></a>
+      <button id="user-button" class="user-btn" type="button" data-action="login">Anmelden</button>
     </div>
-    <nav>
-      <a href="#/suche" data-page="suche">Suche</a>
-      <a href="#/inventar" data-page="inventar">Inventar</a>
-      <a href="#/lager" data-page="lager">Lager</a>
-      <a href="#/veranstaltungen" data-page="veranstaltungen">Veranstaltungen</a>
-    </nav>
   </header>
 
   <main><p class="empty">Lädt …</p></main>
   <div id="toasts" aria-live="polite"></div>
 
   <dialog id="item-dialog">
-    <form id="item-form">
+    <form id="item-form" data-kind="geraet">
       <h2>Gerät</h2>
+      <div class="switch" role="radiogroup" aria-label="Art">
+        <label><input type="radio" name="kind" value="geraet" data-change="item-kind" checked> Gerät</label>
+        <label><input type="radio" name="kind" value="verbrauch" data-change="item-kind"> Verbrauchs&shy;material</label>
+        <label><input type="radio" name="kind" value="set" data-change="item-kind"> Set / Case</label>
+      </div>
+      <p class="muted small kind-help only-geraet">Geräte und Kabel, die nach jeder Veranstaltung wieder zurückkommen.</p>
+      <p class="muted small kind-help only-verbrauch">Wird verbraucht, z. B. Gaffa, Batterien, Kabelbinder – mit Bestand und Warnung zum Nachkaufen.</p>
+      <p class="muted small kind-help only-set">Fest bestücktes Case, z. B. Funk-Case. Was hineingehört, legst du danach auf der Seite des Sets fest.</p>
       <label>Name *<input name="name" required maxlength="120" placeholder="z. B. Funkmikrofon Shure SM58"></label>
       <div class="row">
         <label>Kategorie<input name="category" list="categories" maxlength="60" placeholder="z. B. Mikrofone"></label>
-        <label class="narrow">Anzahl<input name="quantity" type="number" min="0" step="1" inputmode="numeric" required></label>
+        <label class="narrow not-set"><span class="only-geraet">Anzahl</span><span class="only-verbrauch">Bestand</span><input name="quantity" type="number" min="0" step="1" inputmode="numeric" required></label>
       </div>
+      <div class="row only-verbrauch">
+        <label>Einheit<input name="unit" list="units" maxlength="20" placeholder="z. B. Rollen"></label>
+        <label>Mindestbestand<input name="minStock" type="number" min="0" step="1" inputmode="numeric" placeholder="keiner"></label>
+      </div>
+      <p class="muted small only-verbrauch">Sind nur noch so viele oder weniger da, steht das Material auf der Nachkaufliste.</p>
       <fieldset class="group">
         <legend>Wo gehört es hin?</legend>
         <div class="row">
-          <label>Lagerort<select name="locationId"></select></label>
+          <label>Lagerort oder Set<select name="place"></select></label>
           <label>Platz / Details<input name="locationDetail" maxlength="120" placeholder="z. B. linkes Fach, unten"></label>
         </div>
-        <p class="muted small">Wagen und Boxen legst du im Bereich „Lager“ an.</p>
+        <p class="muted small">Wagen und Boxen legst du im Bereich „Lager“ an, Sets/Cases hier im Inventar mit der Art „Set / Case“.</p>
       </fieldset>
       <details class="more">
         <summary>Weitere Details</summary>
@@ -77,6 +119,65 @@
     </form>
   </dialog>
   <datalist id="categories"></datalist>
+  <datalist id="units"><option value="Stück"><option value="Rollen"><option value="Packungen"><option value="Meter"><option value="Paar"><option value="Dosen"></datalist>
+  <datalist id="topics"></datalist>
+
+  <dialog id="stock-dialog">
+    <form id="stock-form" data-mode="take">
+      <h2>Bestand buchen</h2>
+      <p id="stock-current" class="muted small"></p>
+      <div class="switch" role="radiogroup" aria-label="Was ist passiert?">
+        <label><input type="radio" name="mode" value="take" data-change="stock-mode" checked> Entnommen</label>
+        <label><input type="radio" name="mode" value="add" data-change="stock-mode"> Aufgefüllt</label>
+        <label><input type="radio" name="mode" value="count" data-change="stock-mode"> Gezählt</label>
+      </div>
+      <label><span class="mode-take">Wie viel wurde entnommen?</span><span class="mode-add">Wie viel kam dazu?</span><span class="mode-count">Wie viel ist jetzt da?</span>
+        <input name="amount" type="number" min="0" step="1" inputmode="numeric" required></label>
+      <label>Notiz<input name="note" maxlength="200" placeholder="z. B. für die Theater-Probe, neu bestellt"></label>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Buchen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="set-add-dialog">
+    <form id="set-add-form">
+      <h2>In das Set legen</h2>
+      <p class="muted small">Welche vorhandenen Einträge gehören fest in dieses Set? Sie gehören danach dorthin, wo das Set liegt.</p>
+      <input type="search" id="set-add-filter" data-input="set-add-filter" placeholder="Filtern …" aria-label="Filtern">
+      <div id="set-add-items" class="check-items"></div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Hineinlegen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="article-dialog" class="wide">
+    <form id="article-form">
+      <h2>Anleitung</h2>
+      <div class="row">
+        <label>Titel *<input name="title" required maxlength="140" placeholder="z. B. X32 einschalten und Szene laden"></label>
+        <label class="narrow">Bereich<input name="topic" list="topics" maxlength="40" placeholder="z. B. Ton"></label>
+      </div>
+      <label>Text<textarea name="body" rows="14" maxlength="50000" placeholder="# Überschrift&#10;- Punkt&#10;1. Schritt&#10;**fett**, Links wie https://…"></textarea></label>
+      <p class="muted small">Formatieren: <code># Überschrift</code>, <code>- Liste</code>, <code>1. Schritt</code>, <code>**fett**</code>, <code>`Code`</code>, Links werden automatisch erkannt.</p>
+      <details class="more">
+        <summary>Verknüpfte Geräte <span id="article-item-count" class="muted"></span></summary>
+        <input type="search" id="article-item-filter" data-input="article-item-filter" placeholder="Filtern …" aria-label="Geräte filtern">
+        <div id="article-items" class="check-items"></div>
+      </details>
+      <div class="dialog-actions">
+        <button type="button" id="article-delete" class="btn danger">Löschen</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="notes-dialog" class="wide">
     <form id="notes-form">
@@ -153,6 +254,7 @@
       <h2>Rückkontrolle abschließen</h2>
       <p id="complete-open"><label><input type="checkbox" name="markOpenAsMissing"> Die <span id="complete-open-count"></span> noch offenen Geräte als „fehlt“ markieren</label></p>
       <p id="complete-damaged"><label><input type="checkbox" name="markDamagedAsDefect"> Beschädigte Geräte im Inventar auf „Defekt“ setzen</label></p>
+      <p id="complete-consumption"><label><input type="checkbox" name="bookConsumption"> Verbrauchtes Material vom Bestand abbuchen<span id="complete-consumption-list" class="muted small"></span></label></p>
       <p class="muted small">Danach ist die Rückkontrolle gesperrt. Sie kann bei Bedarf wieder geöffnet werden.</p>
       <div class="dialog-actions">
         <span class="spacer"></span>
@@ -209,7 +311,9 @@
         <label>Name *<input name="displayName" required maxlength="60" placeholder="Vor- und Nachname"></label>
         <label>Benutzername *<input name="username" required maxlength="32" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="z. B. max.m"></label>
       </div>
-      <label id="user-role-row">Rolle<select name="role"></select></label>
+      <label>Labels / Bereiche<input name="teams" maxlength="200" placeholder="z. B. Licht, Ton" autocomplete="off" data-input="user-teams"></label>
+      <div id="team-chips" class="chips" aria-label="Vorschläge"></div>
+      <label id="user-role-row">Rolle (Rechte in der App)<select name="role"></select></label>
       <label id="user-active-row" class="toggle"><input type="checkbox" name="active"> Aktiv (darf sich anmelden)</label>
       <label id="user-current-row">Aktuelles Passwort<input name="currentPassword" type="password" autocomplete="current-password"></label>
       <div class="row">

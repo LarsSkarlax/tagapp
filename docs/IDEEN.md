@@ -14,9 +14,11 @@ Sortiert grob danach, was als Nächstes am meisten bringt. Nichts davon ist fest
 ## Inventar
 
 - **Etiketten mit QR-Code/Barcode drucken** und in der App per Kamera scannen – zum schnellen Finden und Abhaken.
-- **Fotos** von Geräten (und von Schäden).
-- **Einzelstücke vs. Mengen:** Teure Geräte einzeln mit Seriennummer, Verbrauchsmaterial (Gaffa, Batterien) als Menge mit Mindestbestand und Warnung „bald nachkaufen“.
-- **Sets/Koffer:** z. B. „Funkmikrofon-Koffer“ enthält 4 Sender, 4 Empfänger, Netzteile. Beim Abhaken das ganze Set auf einmal.
+- **Fotos von Schäden** direkt bei der Rückkontrolle aufnehmen.
+- **Nachkaufliste erweitern:** Preis, Lieferant und Bestelllink pro Material, „bestellt“ markieren, Liste per Teilen/E-Mail an die Lehrkraft schicken.
+- **Erinnerung bei Mindestbestand** (Push-Nachricht oder E-Mail), statt nur Hinweis in der App.
+- **Set-Inventur:** Ein Case unabhängig von Veranstaltungen durchgehen und abhaken („ist alles drin?“), mit Datum der letzten Prüfung.
+- **Verschachtelte Sets** (Case im Wagen im Case) und Set-Vorlagen („so ist ein Funk-Case bestückt“) für mehrere gleiche Cases.
 - **Ganzen Wagen/Box zur Veranstaltung mitnehmen:** In der Geräteauswahl „Kabelwagen 1“ anklicken, und alles darin ist eingeplant. Bei der Rückkontrolle nach Box sortiert abhaken („Box 3 komplett?“).
 - **Wagen-Inventur:** Unabhängig von Veranstaltungen einen Wagen durchgehen und abhaken, ob alles in der richtigen Box liegt.
 - **Packliste je Wagen/Box drucken** (zum Aufkleben in den Deckel), mit QR-Code zur Seite in der App.
@@ -44,8 +46,9 @@ Sortiert grob danach, was als Nächstes am meisten bringt. Nichts davon ist fest
 
 ## AG-Organisation
 
-- **Mitgliederliste** mit Kenntnissen (Licht, Ton, Bühne) und Einsatzplanung.
-- **Anleitungen/Wiki** pro Gerät (z. B. „So baust du das Mischpult auf“), Links zu Handbüchern.
+- **Team bei Veranstaltungen:** Reiter „Team“ – wer macht Licht/Ton/Stage, Vorschläge anhand der Team-Labels.
+- **Rechte nach Bereich:** z. B. nur das Team „Licht“ darf Lichtpulte bearbeiten.
+- **Wissen erweitern:** Fotos und PDF-Handbücher an Anleitungen hängen, Checklisten zum Abhaken (z. B. „Aufbau Aula“), Anleitung als PDF drucken.
 - **Wunschliste/Anschaffungen** mit Preis und Abstimmung.
 
 ## Technik / Qualität

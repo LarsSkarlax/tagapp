@@ -1,20 +1,33 @@
-# Technik-Inventar
+# Technik AG
 
-Inventar-App der Veranstaltungstechnik-AG am AEG Sankt Augustin. Web-App (PWA) für Mac, Windows, Android und iPad – installierbar wie eine normale App und auch offline nutzbar.
+App der Veranstaltungstechnik-AG am AEG Sankt Augustin: Inventar, Lager, Veranstaltungen und Wissen an einem Ort. Web-App (PWA) für Mac, Windows, Android und iPad – installierbar wie eine normale App und auch offline nutzbar.
 
 ## Bereiche
 
-- **Suche:** Ein Suchfeld für alles (Name, Hersteller, Modell, Inventar-/Seriennummer, Notizen, Name von Wagen/Box). Jedes Ergebnis zeigt sofort, **wo das Gerät hingehört**, z. B. „📍 Kabelwagen 1 › Box 3 · rechts“.
-- **Inventar:** Geräte anlegen, bearbeiten, löschen. Pro Gerät: Name, Kategorie, Anzahl, **Lagerort** (Wagen/Box) und Platz, Hersteller, Modell, Inventar- und Seriennummer, Zustand, **Notizen** (beliebiger Text, direkt auf der Geräteseite bearbeitbar) und **Fotos** (Kamera oder Galerie, bis zu 12 pro Gerät, werden automatisch verkleinert). Jedes Gerät hat eine Detailseite mit Verlauf und den Veranstaltungen, bei denen es dabei war. Filter nach Kategorie und Lagerort. **Excel-Export** (.xlsx) mit den Blättern „Inventar“, „Nach Lagerort“ (Packliste je Wagen/Box) und „Nach Kategorie“.
+- **Start:** Die Übersicht beim Öffnen der App.
+  - **Nächste Veranstaltungen** mit Kalenderblatt („Heute“, „in 6 Tagen“) und wie viele Geräte eingeplant sind.
+  - **Rückkontrolle offen:** vergangene Veranstaltungen, bei denen noch nicht alles abgehakt ist, mit Fortschritt.
+  - **Nachkaufen** (Verbrauchsmaterial beim Mindestbestand) und **Nicht einsatzbereit** (defekt / in Reparatur).
+  - **Zuletzt geändert** (angemeldet), Zahlen zum Bestand, Lager und Sets zum Antippen.
+  - Schnell-Knöpfe „+ Veranstaltung“, „+ Gerät / Material“, „+ Anleitung“ (angemeldet).
+  - Die **Suche** steht ganz oben: ein Feld für alles (Name, Hersteller, Modell, Inventar-/Seriennummer, Notizen, Name von Wagen/Box/Set, Anleitungen). Jedes Ergebnis zeigt sofort, **wo das Gerät hingehört**, z. B. „📍 Kabelwagen 1 › Box 3 · rechts“ oder „📍 Technikraum › Funk-Case 1“.
+- **Inventar:** Einträge anlegen, bearbeiten, löschen. Jeder Eintrag hat eine **Art**:
+  - *Gerät* – Name, Kategorie, Anzahl, Hersteller, Modell, Inventar-/Seriennummer, Zustand.
+  - *Verbrauchsmaterial* (Gaffa, Batterien, Kabelbinder …) – **Bestand** mit Einheit („Rollen“) und **Mindestbestand**. Auf der Seite des Materials bucht man mit −1/+1 oder „Buchen …“ (entnommen, aufgefüllt, gezählt, mit Notiz). Ist der Bestand beim Mindestbestand oder darunter, erscheint es als „Nachkaufen“ (auf der Startseite und als Filter „⚠︎ Nachkaufen“ im Inventar).
+  - *Set / Case* – ein fest bestücktes Flight Case. Auf seiner Seite sieht man den **Inhalt**, legt neue Teile an oder legt vorhandene Geräte hinein. Teile eines Sets gehören dorthin, wo das Set steht. Bei Veranstaltungen nimmt man das Set mit einem Haken samt Inhalt mit und hakt es bei der Rückkontrolle mit „✓ Komplett da“ auf einmal ab.
+
+  Für alle: **Lagerort** (Wagen/Box oder Set) und Platz, **Notizen**, **Fotos** (Kamera oder Galerie, bis zu 12, werden automatisch verkleinert), verknüpfte **Anleitungen**, Verlauf und die Veranstaltungen, bei denen es dabei war. Filter nach Art, Kategorie und Lagerort. **Excel-Export** (.xlsx) mit den Blättern „Inventar“, „Nach Lagerort“ (Packliste je Wagen/Box), „Nach Kategorie“, „Sets“ (Packliste je Case) und „Nachkaufen“ (Einkaufsliste).
 - **Lager:** Lagerorte als Baum, z. B. *Kabelwagen 1* mit *Box 1 – XLR*, *Box 2 – Strom*. Auf der Seite eines Wagens sieht man jede Box mit allem, was hineingehört, und kann direkt Geräte hinzufügen.
 - **Veranstaltungen:** eigener Bereich mit Unter-Reitern
   - *Übersicht* (Datum, Ort, Notizen)
   - *Geräte* (was kommt mit, in welcher Anzahl)
-  - *Rückkontrolle* (nach der Veranstaltung abhaken: ✓ vorhanden, ✗ fehlt, ! beschädigt, Anzahl zurück, Notiz; bei jedem Gerät steht, wer es wann markiert hat)
+  - *Rückkontrolle* (nach der Veranstaltung abhaken: ✓ vorhanden, ✗ fehlt, ! beschädigt, Anzahl zurück, Notiz; bei jedem Gerät steht, wer es wann markiert hat). Sets als Block mit „✓ Komplett da“. Bei Verbrauchsmaterial trägt man ein, wie viel zurückkommt – der Rest gilt als verbraucht und wird beim Abschließen vom Bestand abgebucht.
   - *Verlauf*
   Weitere Bausteine (Packliste, Team, Ablaufplan …) werden in `public/js/views/events.js` als neuer Eintrag in `SECTIONS` ergänzt.
-- **Einstellungen (⚙︎):** Darstellung, Speicherort, Datei, Sicherung · **Benutzer** · **Verlauf** aller Änderungen.
-- **Dark Mode:** Knopf ☾/☀︎ oben oder unter Einstellungen (Automatisch/Dunkel/Hell). Das dunkle Design ist extra gedimmt für die Arbeit hinter der Bühne.
+- **Wissen:** Anleitungen und Tipps der AG („Mischpult einschalten“, „Funkstrecken koppeln“), sortiert nach Bereich (z. B. Licht, Ton, Stage). Einfache Formatierung: `# Überschrift`, `- Liste`, `1. Schritt`, `> Hinweis`, `**fett**`, Links. Anleitungen lassen sich mit Geräten und Sets verknüpfen und erscheinen dann auch auf deren Seite.
+- **Einstellungen (⚙︎):** Darstellung, Speicherort, Datei, Sicherung · **Benutzer** mit **Team-Labels** (z. B. Licht, Ton, Stage – mit Übersicht „wer macht was“) · **Verlauf** aller Änderungen.
+- **Dark Mode:** Mond-/Sonnen-Knopf oben oder unter Einstellungen (Automatisch/Dunkel/Hell). Das dunkle Design ist extra gedimmt für die Arbeit hinter der Bühne.
+- **Bedienung je Gerät:** Am Computer stehen die Bereiche oben in der Kopfzeile, auf dem Handy als Leiste unten (mit dem Daumen erreichbar). Dialoge kommen auf dem Handy von unten. Geräte ohne Foto bekommen in Listen ein farbiges Kürzel (Farbe je Kategorie).
 
 ## Fotos
 
@@ -27,7 +40,8 @@ Wer die Fotos sichern will, kopiert diesen Ordner.
 
 - **Ansehen** darf jeder, **ändern** nur, wer angemeldet ist.
 - Beim allerersten Start legt man sich als **Admin** an. Admins legen weitere Benutzer an, vergeben Rollen (Admin/Mitglied), setzen Passwörter zurück und deaktivieren Benutzer. Mitglieder können ihren Namen und ihr Passwort selbst ändern.
-- **Verlauf:** Jede Änderung wird mit Name und Zeit gespeichert (wer hat was angelegt, geändert, als vorhanden/fehlend markiert). Datensätze zeigen „zuletzt geändert von …“.
+- **Verlauf:** Jede Änderung wird mit Name und Zeit gespeichert (wer hat was angelegt, geändert, als vorhanden/fehlend markiert, wie viel Material entnommen). Datensätze zeigen „zuletzt geändert von …“.
+- **Team-Labels** (Licht, Ton, Stage …) beschreiben, wer was macht. Sie ändern keine Rechte. Admins vergeben sie, jedes Mitglied kann die eigenen anpassen.
 - Passwörter werden nur gehasht gespeichert (PBKDF2), Anmelde-Tokens ebenfalls nur als Hash.
 - ⚠️ **Ohne Server** ist die Anmeldung nur eine Sperre in der App: Wer das Gerät in der Hand hat und sich mit Browser-Entwicklerwerkzeugen auskennt, kommt an die Daten. Wirklich geschützt ist es erst mit dem gemeinsamen Server.
 
@@ -83,7 +97,8 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
   js/ui.js                      gemeinsame Bausteine der Oberfläche
   js/theme.js                   Hell/Dunkel
   js/images.js                  Fotos verkleinern, speichern, anzeigen
-  js/views/                     ein Modul pro Bereich: search, inventory, storage, events, settings
+  js/markdown.js                kleiner, sicherer Markdown-Leser für Anleitungen
+  js/views/                     ein Modul pro Bereich: home (Start), search, inventory, storage, events, knowledge, settings
   js/storage/local-store.js     Speicher im Browser (IndexedDB)
   js/storage/file-sync.js       JSON-Datei: Export/Import, Datei verbinden (Chrome/Edge), Teilen auf iPad
   js/storage/remote-service.js  spricht mit dem Server (REST)
@@ -115,11 +130,15 @@ Anmeldung über den Header `Authorization: Bearer <token>`. Lesen geht ohne Anme
 | GET/POST | `/api/users`, PUT `/api/users/:id` | Benutzer (Anlegen nur Admin) |
 | GET | `/api/history?entityId=…&limit=…` | Verlauf |
 | GET/POST | `/api/locations`, PUT/DELETE `/api/locations/:id` | Lagerorte |
-| GET/POST | `/api/items`, GET/PUT/DELETE `/api/items/:id` | Geräte (PUT/DELETE mit `version`) |
+| GET/POST | `/api/items`, GET/PUT/DELETE `/api/items/:id` | Geräte, Material, Sets (`kind`; PUT/DELETE mit `version`) |
+| POST | `/api/items/:id/stock` | Material buchen (`change` oder `counted`, `note`) |
+| POST | `/api/items/:id/contents` | vorhandene Einträge in ein Set legen (`itemIds`) |
 | GET/POST | `/api/events`, GET/PUT/DELETE `/api/events/:id` | Veranstaltungen |
 | PUT | `/api/events/:id/items` | Geräteliste festlegen (`itemIds`, `version`) |
 | PATCH | `/api/events/:id/items/:itemId` | ein Gerät ändern/abhaken (`quantity`, `status`, `returned`, `note`) |
-| POST | `/api/events/:id/return-check/complete`, `/reopen` | Rückkontrolle abschließen / wieder öffnen |
+| POST | `/api/events/:id/sets/:setId/check` | ganzes Set als vorhanden abhaken |
+| POST | `/api/events/:id/return-check/complete`, `/reopen` | Rückkontrolle abschließen (`bookConsumption`: Verbrauch abbuchen) / wieder öffnen |
+| GET/POST | `/api/articles`, GET/PUT/DELETE `/api/articles/:id` | Anleitungen (Wissen) |
 | POST | `/api/items/:id/images` | Foto hochladen (`full`/`thumb` als JPEG-Daten-URL) |
 | DELETE | `/api/items/:id/images/:imageId` | Foto löschen |
 | GET | `/api/images/:imageId[?v=thumb]` | Foto anzeigen |

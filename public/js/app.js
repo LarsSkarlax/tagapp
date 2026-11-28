@@ -1,31 +1,36 @@
 // Einstieg der Web-App: Navigation, Speicher auswählen, Anmeldung, Ereignisse verteilen.
 //
-// Bereiche (Reiter oben):
-//   Suche             -> views/search.js
+// Bereiche (Reiter oben, auf dem Handy unten):
+//   Start             -> views/home.js        (Übersicht + Suche, nutzt views/search.js)
 //   Inventar          -> views/inventory.js   (#/inventar/<id> = Detailseite)
 //   Lager             -> views/storage.js     (#/lager/<id> = Wagen/Box)
 //   Veranstaltungen   -> views/events.js      (mit eigenen Unter-Reitern)
+//   Wissen            -> views/knowledge.js   (#/wissen/<id> = Anleitung)
 //   Einstellungen     -> views/settings.js    (Allgemein, Benutzer, Verlauf)
-// Ein neuer Bereich = neue Datei in views/ + Eintrag in PAGES + Link in index.html.
+// Ein neuer Bereich = neue Datei in views/ + Eintrag in PAGES + Link in index.html (nav.tabs).
 
 import { createBackend } from './backend.js';
 import { applyTheme, toggleTheme } from './theme.js';
 import { hydrateImages } from './images.js';
-import { $, $$, actions, changes, esc, toast, registerActions } from './ui.js';
-import { initSearch, viewSearch } from './views/search.js';
+import { $, $$, actions, changes, esc, toast, registerActions, initials } from './ui.js';
+import { initSearch } from './views/search.js';
+import { initHome, viewHome } from './views/home.js';
 import { initInventory, viewInventory } from './views/inventory.js';
 import { initStorage, viewStorage } from './views/storage.js';
 import { initEvents, viewEvents, viewEvent } from './views/events.js';
+import { initKnowledge, viewKnowledge } from './views/knowledge.js';
 import { initSettings, viewSettings, linkedFile, syncFile } from './views/settings.js';
 
 const PAGES = {
-  suche: () => viewSearch(),
+  start: () => viewHome(),
   inventar: (id) => viewInventory(id),
   lager: (id) => viewStorage(id),
   veranstaltungen: (id, section) => (id ? viewEvent(id, section) : viewEvents()),
+  wissen: (id) => viewKnowledge(id),
   einstellungen: (section) => viewSettings(section),
 };
-const DEFAULT_PAGE = 'suche';
+const DEFAULT_PAGE = 'start';
+const ALIASES = { suche: 'start' }; // alte Lesezeichen
 
 let backend;
 
@@ -38,8 +43,10 @@ function handleError(err) {
 
 async function render() {
   const [, rawPage, id, section] = (location.hash || `#/${DEFAULT_PAGE}`).split('/');
-  const page = PAGES[rawPage] ? rawPage : DEFAULT_PAGE;
-  for (const a of $$('header nav a')) a.classList.toggle('active', a.dataset.page === page);
+  const wanted = ALIASES[rawPage] ?? rawPage;
+  const page = PAGES[wanted] ? wanted : DEFAULT_PAGE;
+  for (const a of $$('header [data-page]')) a.classList.toggle('active', a.dataset.page === page);
+  document.body.dataset.page = page;
   const main = $('main');
   try {
     main.innerHTML = await PAGES[page](id ? decodeURIComponent(id) : undefined, section);
@@ -71,7 +78,10 @@ function renderStatus() {
   }
   const user = backend.session.user;
   const btn = $('#user-button');
-  btn.textContent = user ? `👤 ${user.displayName}` : 'Anmelden';
+  btn.innerHTML = user
+    ? `<span class="avatar">${esc(initials(user.displayName))}</span><span class="user-name">${esc(user.displayName)}</span>`
+    : '<svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span class="user-name">Anmelden</span>';
+  btn.title = user ? `Angemeldet als ${user.displayName}` : 'Anmelden';
   btn.dataset.action = user ? 'user-menu' : 'login';
   btn.classList.toggle('logged-in', Boolean(user));
   document.body.classList.toggle('readonly', !user);
@@ -177,7 +187,7 @@ async function start() {
     user: () => backend.session.user,
     canEdit: () => Boolean(backend.session.user),
   };
-  for (const init of [initSearch, initInventory, initStorage, initEvents, initSettings]) init(context);
+  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initKnowledge, initSettings]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.

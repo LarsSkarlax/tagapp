@@ -11,12 +11,19 @@
 //   new InventoryService(store, { actor: () => angemeldeterBenutzer | null })
 //
 // Bereiche:
-//   - Inventar (items):          die Geräte der AG
+//   - Inventar (items):          die Geräte der AG.
+//                                Ein Eintrag hat eine Art (`kind`):
+//                                  geraet     – normales Gerät mit Anzahl
+//                                  verbrauch  – Verbrauchsmaterial mit Bestand,
+//                                               Einheit und Mindestbestand
+//                                  set        – fest bestücktes Set/Case; andere
+//                                               Einträge verweisen mit `setId` darauf
 //   - Lager (locations):         Lagerorte als Baum, z. B. Kabelwagen 1 › Box 3
 //   - Veranstaltungen (events):  Details, mitgenommene Geräte, Rückkontrolle.
 //                                Weitere Bausteine (Packliste, Team …) kommen
 //                                später als zusätzliche Felder dazu.
-//   - Benutzer (users, sessions) und Verlauf (history)
+//   - Wissen (articles):         Anleitungen, optional mit Geräten verknüpft
+//   - Benutzer (users, sessions) mit Team-Labels (Licht, Ton …) und Verlauf (history)
 //
 // Regeln:
 //   - Lesen darf jeder, Ändern nur, wer angemeldet ist.
@@ -28,7 +35,10 @@
 
 import { hashPassword, verifyPassword, randomHex, sha256 } from './auth.js';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
+
+export const KINDS = ['geraet', 'verbrauch', 'set'];
+export const KIND_LABEL = { geraet: 'Gerät', verbrauch: 'Verbrauchsmaterial', set: 'Set / Case' };
 
 export const CONDITIONS = ['ok', 'defekt', 'reparatur', 'ausgemustert'];
 export const CONDITION_LABEL = { ok: 'In Ordnung', defekt: 'Defekt', reparatur: 'In Reparatur', ausgemustert: 'Ausgemustert' };
@@ -40,12 +50,17 @@ export const ROLES = ['mitglied', 'admin'];
 export const ROLE_LABEL = { mitglied: 'Mitglied', admin: 'Admin' };
 
 export const ITEM_FIELD_LABEL = {
-  name: 'Name', category: 'Kategorie', quantity: 'Anzahl', locationId: 'Lagerort', locationDetail: 'Platz',
+  name: 'Name', kind: 'Art', category: 'Kategorie', quantity: 'Anzahl', unit: 'Einheit', minStock: 'Mindestbestand',
+  setId: 'Set', locationId: 'Lagerort', locationDetail: 'Platz',
   inventoryNumber: 'Inventarnummer', manufacturer: 'Hersteller', model: 'Modell', serialNumber: 'Seriennummer',
   condition: 'Zustand', notes: 'Notizen',
 };
 
 export const MAX_IMAGES_PER_ITEM = 12;
+
+/** Vorschläge für Team-Labels und Wissens-Bereiche. Eigene sind jederzeit möglich. */
+export const SUGGESTED_TEAMS = ['Licht', 'Ton', 'Stage', 'Video', 'Leitung'];
+const MAX_TEAMS = 10;
 
 const SESSION_DAYS = 30;
 const MAX_HISTORY = 5000;
@@ -71,7 +86,7 @@ export class ConflictError extends Error {
 export function emptyData() {
   return {
     schemaVersion: SCHEMA_VERSION, revision: 0,
-    items: [], locations: [], events: [], users: [], sessions: [], history: [],
+    items: [], locations: [], events: [], articles: [], users: [], sessions: [], history: [],
   };
 }
 
@@ -113,8 +128,23 @@ export function migrate(input) {
     }));
     v = 3;
   }
-  for (const key of ['items', 'locations', 'events', 'users', 'sessions', 'history']) data[key] ??= [];
-  for (const item of data.items) item.images ??= [];
+  if (v < 4) {
+    // v4: Verbrauchsmaterial, Sets, Wissen, Team-Labels – alles neue Felder,
+    // die unten mit Standardwerten gefüllt werden.
+    v = 4;
+  }
+  for (const key of ['items', 'locations', 'events', 'articles', 'users', 'sessions', 'history']) data[key] ??= [];
+  for (const item of data.items) {
+    item.images ??= [];
+    item.kind ??= 'geraet';
+    item.unit ??= '';
+    item.minStock ??= null;
+    item.setId ??= null;
+  }
+  for (const event of data.events) {
+    for (const e of event.items ?? []) { e.kind ??= 'geraet'; e.unit ??= ''; e.setId ??= null; }
+  }
+  for (const user of data.users) user.teams ??= [];
   data.schemaVersion = v;
   return data;
 }
@@ -135,6 +165,24 @@ function count(value, field) {
   const n = Number(value ?? 1);
   if (!Number.isInteger(n) || n < 0) throw new ValidationError(`„${field}“ muss eine ganze Zahl ≥ 0 sein.`);
   return n;
+}
+
+/** Leer = „nicht gesetzt“ (null), sonst ganze Zahl ≥ 0. */
+function optionalCount(value, field) {
+  if (value === undefined || value === null || value === '') return null;
+  return count(value, field);
+}
+
+/** Liste kurzer Labels: getrimmt, ohne Doppelte (Groß/klein egal). */
+function labels(value, field, { max = MAX_TEAMS, maxLength = 30 } = {}) {
+  const list = Array.isArray(value) ? value : String(value ?? '').split(',');
+  const out = [];
+  for (const raw of list) {
+    const v = text(raw, field, { max: maxLength });
+    if (v && !out.some((x) => x.toLowerCase() === v.toLowerCase())) out.push(v);
+  }
+  if (out.length > max) throw new ValidationError(`Höchstens ${max} ${field}.`);
+  return out;
 }
 
 function isoDate(value, field) {
@@ -170,8 +218,8 @@ function touch(record, user, ts = now()) {
 /** Benutzer ohne Passwort-Daten – nur das darf nach außen. */
 export function publicUser(u) {
   if (!u) return null;
-  const { id, username, displayName, role, active, createdAt, updatedAt, version } = u;
-  return { id, username, displayName, role, active, createdAt, updatedAt, version };
+  const { id, username, displayName, role, active, teams = [], createdAt, updatedAt, version } = u;
+  return { id, username, displayName, role, active, teams, createdAt, updatedAt, version };
 }
 
 // ---------- Lagerorte ----------
@@ -213,17 +261,85 @@ export function locationIndex(locations) {
   };
 }
 
+/**
+ * Wo gehört ein Eintrag hin? Teile eines Sets liegen dort, wo das Set liegt:
+ * „Technikraum › Regal 2 › Funk-Case 1“. Wird auch in der Oberfläche benutzt.
+ */
+export function placeIndex(items, locations, loc = locationIndex(locations)) {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const setOf = (item) => {
+    const set = item?.setId ? byId.get(item.setId) : null;
+    return set?.kind === 'set' ? set : null;
+  };
+  const locationIdOf = (item) => {
+    const set = setOf(item);
+    return (set ? set.locationId : item?.locationId) ?? null;
+  };
+  const byName = (a, b) => a.name.localeCompare(b.name, 'de', { numeric: true });
+  return {
+    loc,
+    get: (id) => byId.get(id) ?? null,
+    setOf,
+    /** Lagerort, auch für Teile eines Sets (dann der des Sets). */
+    locationIdOf,
+    /** „Kabelwagen 1 › Box 3“ bzw. „Technikraum › Funk-Case 1“ */
+    path: (item, sep = ' › ') => {
+      const set = setOf(item);
+      return [loc.path(locationIdOf(item), sep), set?.name].filter(Boolean).join(sep);
+    },
+    /** Inhalt eines Sets */
+    contents: (setId) => items.filter((i) => i.setId === setId && i.id !== setId).sort(byName),
+    sets: () => items.filter((i) => i.kind === 'set').sort(byName),
+  };
+}
+
+// ---------- Verbrauchsmaterial ----------
+
+// Für „1 Rolle“ statt „1 Rollen“ – die Einheit ist freier Text, daher nur die üblichen.
+const SINGULAR = { rollen: 'Rolle', packungen: 'Packung', dosen: 'Dose', flaschen: 'Flasche', kartons: 'Karton', tuben: 'Tube', kisten: 'Kiste', schachteln: 'Schachtel', tüten: 'Tüte' };
+
+/** „3 Rollen“ / „1 Rolle“ bei Verbrauchsmaterial, sonst „3×“. */
+export function amountText(quantity, item) {
+  if (item?.kind !== 'verbrauch') return `${quantity}×`;
+  const unit = item.unit || 'Stück';
+  return `${quantity} ${quantity === 1 ? SINGULAR[unit.toLowerCase()] ?? unit : unit}`;
+}
+
+/**
+ * Bestand von Verbrauchsmaterial: 'leer', 'niedrig' (höchstens Mindestbestand)
+ * oder 'ok'. Für alle anderen Einträge null.
+ */
+export function stockStatus(item) {
+  if (item?.kind !== 'verbrauch') return null;
+  if (item.quantity === 0) return 'leer';
+  if (item.minStock !== null && item.minStock !== undefined && item.quantity <= item.minStock) return 'niedrig';
+  return 'ok';
+}
+export const STOCK_LABEL = { leer: 'Leer', niedrig: 'Nachkaufen', ok: 'Genug da' };
+
+/** Muss nachgekauft werden? (Ausgemustertes zählt nicht.) */
+export const needsRestock = (item) => item?.condition !== 'ausgemustert' && ['leer', 'niedrig'].includes(stockStatus(item));
+
 // ---------- Felder prüfen ----------
 
 /** Prüft und normalisiert die Felder eines Inventar-Eintrags. */
 export function sanitizeItem(input) {
   const condition = input.condition ?? 'ok';
   if (!CONDITIONS.includes(condition)) throw new ValidationError(`Unbekannter Zustand: ${condition}`);
+  const kind = input.kind || 'geraet';
+  if (!KINDS.includes(kind)) throw new ValidationError(`Unbekannte Art: ${kind}`);
+  const consumable = kind === 'verbrauch';
+  // Ein Set liegt nie in einem anderen Set. Teile eines Sets haben keinen eigenen Lagerort.
+  const setId = kind !== 'set' && input.setId ? String(input.setId) : null;
   return {
     name: text(input.name, 'Name', { required: true, max: 120 }),
+    kind,
     category: text(input.category, 'Kategorie', { max: 60 }),
-    quantity: count(input.quantity, 'Anzahl'),
-    locationId: input.locationId ? String(input.locationId) : null,
+    quantity: kind === 'set' ? 1 : count(input.quantity, consumable ? 'Bestand' : 'Anzahl'),
+    unit: consumable ? text(input.unit, 'Einheit', { max: 20 }) : '',
+    minStock: consumable ? optionalCount(input.minStock, 'Mindestbestand') : null,
+    setId,
+    locationId: !setId && input.locationId ? String(input.locationId) : null,
     locationDetail: text(input.locationDetail, 'Platz', { max: 120 }),
     inventoryNumber: text(input.inventoryNumber, 'Inventarnummer', { max: 60 }),
     manufacturer: text(input.manufacturer, 'Hersteller', { max: 80 }),
@@ -252,6 +368,16 @@ export function sanitizeEvent(input) {
   };
 }
 
+/** Prüft und normalisiert einen Artikel der Wissensdatenbank. */
+export function sanitizeArticle(input) {
+  return {
+    title: text(input.title, 'Titel', { required: true, max: 140 }),
+    topic: text(input.topic, 'Bereich', { max: 40 }),
+    body: text(input.body, 'Text', { max: 50000 }),
+    itemIds: [...new Set((Array.isArray(input.itemIds) ? input.itemIds : []).map(String))].slice(0, 200),
+  };
+}
+
 function sanitizeUsername(value) {
   const v = text(value, 'Benutzername', { required: true, max: 32 }).toLowerCase();
   if (!/^[a-z0-9._-]{2,32}$/.test(v)) {
@@ -268,12 +394,18 @@ function checkPassword(pw) {
 
 /** Gerät als Eintrag in einer Veranstaltung (Momentaufnahme von Name usw.). */
 function eventItemFrom(item, ts) {
+  const kind = item.kind ?? 'geraet';
   return {
     itemId: item.id,
     name: item.name,
+    kind,
+    unit: item.unit ?? '',
+    setId: item.setId ?? null,
     category: item.category,
     inventoryNumber: item.inventoryNumber,
-    quantity: item.quantity,
+    // Verbrauchsmaterial: nicht gleich den ganzen Bestand einplanen – außer es
+    // gehört fest in ein Set (z. B. die Batterien im Funk-Case).
+    quantity: kind === 'verbrauch' && !item.setId ? 1 : item.quantity,
     returned: null,
     status: 'offen',
     note: '',
@@ -293,16 +425,41 @@ function describeItemChanges(before, after, data) {
   const loc = locationIndex(data.locations);
   const show = (field, value) => {
     if (field === 'locationId') return value ? loc.path(value) : '–';
+    if (field === 'setId') return value ? data.items.find((i) => i.id === value)?.name ?? '?' : '–';
     if (field === 'condition') return CONDITION_LABEL[value] ?? value;
+    if (field === 'kind') return KIND_LABEL[value] ?? value;
     return value === '' || value === null || value === undefined ? '–' : String(value);
   };
+  const label = (field) => (field === 'quantity' && after.kind === 'verbrauch' ? 'Bestand' : ITEM_FIELD_LABEL[field]);
   const changes = [];
   for (const field of Object.keys(ITEM_FIELD_LABEL)) {
-    if (before[field] === after[field]) continue;
+    if ((before[field] ?? null) === (after[field] ?? null)) continue;
     if (field === 'notes') changes.push('Notizen geändert');
-    else changes.push(`${ITEM_FIELD_LABEL[field]}: ${show(field, before[field])} → ${show(field, after[field])}`);
+    else changes.push(`${label(field)}: ${show(field, before[field])} → ${show(field, after[field])}`);
   }
   return changes.join(', ');
+}
+
+/** Prüft, ob Lagerort und Set eines Eintrags passen. */
+function checkPlace(data, fields, selfId = null) {
+  if (fields.locationId) find(data.locations, fields.locationId, 'Lagerort');
+  if (fields.setId) {
+    const set = find(data.items, fields.setId, 'Set');
+    if (set.kind !== 'set') throw new ValidationError(`„${set.name}“ ist kein Set.`);
+    if (set.id === selfId) throw new ValidationError('Ein Set kann nicht in sich selbst liegen.');
+  }
+  if (selfId && fields.kind !== 'set' && data.items.some((i) => i.setId === selfId)) {
+    throw new ValidationError('Dieses Set enthält noch Teile. Bitte die Teile zuerst herausnehmen oder es als Set lassen.');
+  }
+}
+
+/** Kurzbeschreibung für „angelegt“ im Verlauf. */
+function createdText(item, data) {
+  const where = placeIndex(data.items, data.locations).path(item);
+  const at = where ? ` in ${where}` : '';
+  if (item.kind === 'set') return `Set angelegt${at}`;
+  if (item.kind === 'verbrauch') return `Verbrauchsmaterial angelegt (Bestand ${amountText(item.quantity, item)}${at})`;
+  return `Gerät angelegt (${item.quantity}×${at})`;
 }
 
 // ======================================================================
@@ -401,10 +558,14 @@ export class InventoryService {
     return users.map(publicUser).sort((a, b) => a.displayName.localeCompare(b.displayName, 'de'));
   }
 
-  async createUser({ username, displayName, password, role = 'mitglied' } = {}) {
+  async createUser({ username, displayName, password, role = 'mitglied', teams = [] } = {}) {
     const admin = await this.#requireAdmin();
     if (!ROLES.includes(role)) throw new ValidationError(`Unbekannte Rolle: ${role}`);
-    const fields = { username: sanitizeUsername(username), displayName: text(displayName, 'Name', { required: true, max: 60 }) };
+    const fields = {
+      username: sanitizeUsername(username),
+      displayName: text(displayName, 'Name', { required: true, max: 60 }),
+      teams: labels(teams, 'Labels'),
+    };
     const pw = await hashPassword(checkPassword(password));
     return this.store.transaction((data) => {
       if (data.users.some((u) => u.username === fields.username)) throw new ValidationError('Diesen Benutzernamen gibt es schon.');
@@ -417,9 +578,9 @@ export class InventoryService {
   }
 
   /**
-   * Admins dürfen Name, Rolle, aktiv und Passwort aller ändern.
-   * Alle anderen nur den eigenen Namen und das eigene Passwort
-   * (dafür muss das aktuelle Passwort mitgeschickt werden).
+   * Admins dürfen Name, Labels, Rolle, aktiv und Passwort aller ändern.
+   * Alle anderen nur den eigenen Namen, die eigenen Labels und das eigene
+   * Passwort (dafür muss das aktuelle Passwort mitgeschickt werden).
    */
   async updateUser(id, input = {}, expectedVersion) {
     const actor = await this.#requireUser();
@@ -448,6 +609,11 @@ export class InventoryService {
       if (input.displayName !== undefined) {
         const v = text(input.displayName, 'Name', { required: true, max: 60 });
         if (v !== user.displayName) { changes.push(`Name: ${user.displayName} → ${v}`); user.displayName = v; }
+      }
+      if (input.teams !== undefined) {
+        const v = labels(input.teams, 'Labels');
+        const old = user.teams ?? [];
+        if (v.join('\n') !== old.join('\n')) { changes.push(`Labels: ${old.join(', ') || '–'} → ${v.join(', ') || '–'}`); user.teams = v; }
       }
       if (input.role !== undefined && input.role !== user.role) { changes.push(`Rolle: ${ROLE_LABEL[user.role]} → ${ROLE_LABEL[input.role]}`); user.role = input.role; }
       if (input.active !== undefined && Boolean(input.active) !== user.active) {
@@ -565,12 +731,14 @@ export class InventoryService {
     const user = await this.#requireUser();
     const fields = sanitizeItem(input);
     return this.store.transaction((data) => {
-      if (fields.locationId) find(data.locations, fields.locationId, 'Lagerort');
+      checkPlace(data, fields);
       const ts = now();
       const item = { id: newId(), ...fields, images: [], version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user) };
       data.items.push(item);
-      const where = fields.locationId ? ` in ${locationIndex(data.locations).path(fields.locationId)}` : '';
-      this.#log(data, user, { type: 'item', entityId: item.id, entityName: item.name, action: 'create', text: `Gerät angelegt (${item.quantity}×${where})` });
+      this.#log(data, user, {
+        type: 'item', entityId: item.id, entityName: item.name, action: 'create', text: createdText(item, data),
+        relatedIds: item.setId ? [item.setId] : [],
+      });
       return item;
     });
   }
@@ -581,7 +749,7 @@ export class InventoryService {
       const item = find(data.items, id, 'Eintrag');
       checkVersion(item, expectedVersion, 'Dieser Eintrag');
       const fields = sanitizeItem({ ...item, ...input });
-      if (fields.locationId) find(data.locations, fields.locationId, 'Lagerort');
+      checkPlace(data, fields, id);
       const changes = describeItemChanges(item, fields, data);
       Object.assign(item, fields);
       touch(item, user);
@@ -596,9 +764,90 @@ export class InventoryService {
       const item = find(data.items, id, 'Eintrag');
       checkVersion(item, expectedVersion, 'Dieser Eintrag');
       data.items = data.items.filter((i) => i.id !== id);
-      this.#log(data, user, { type: 'item', entityId: id, entityName: item.name, action: 'delete', text: 'Gerät gelöscht' });
+      // Teile eines gelöschten Sets bleiben dort, wo das Set lag.
+      const contents = data.items.filter((i) => i.setId === id);
+      for (const c of contents) { c.setId = null; c.locationId = item.locationId ?? null; touch(c, user); }
+      for (const a of data.articles) a.itemIds = a.itemIds.filter((x) => x !== id);
+      this.#log(data, user, {
+        type: 'item', entityId: id, entityName: item.name, action: 'delete', relatedIds: contents.map((c) => c.id),
+        text: item.kind === 'set'
+          ? `Set gelöscht${contents.length ? `, ${contents.length} Teile liegen jetzt direkt am Lagerort des Sets` : ''}`
+          : `${KIND_LABEL[item.kind] ?? 'Gerät'} gelöscht`,
+      });
       // Die Fotos selbst liegen woanders; der Aufrufer räumt sie anhand dieser Liste weg.
-      return { id, images: item.images ?? [] };
+      return { id, images: item.images ?? [], movedItems: contents.length };
+    });
+  }
+
+  // ---------- Verbrauchsmaterial: Bestand buchen ----------
+
+  /**
+   * Bucht Verbrauchsmaterial: `change` (+3 aufgefüllt, −2 entnommen) oder
+   * `counted` (gezählter neuer Bestand). Wie beim Abhaken ohne Versionsprüfung,
+   * damit zwei Leute gleichzeitig buchen können, ohne sich zu blockieren.
+   */
+  async adjustStock(itemId, { change, counted, note } = {}) {
+    const user = await this.#requireUser();
+    const comment = text(note, 'Notiz', { max: 200 });
+    return this.store.transaction((data) => {
+      const item = find(data.items, itemId, 'Eintrag');
+      if (item.kind !== 'verbrauch') throw new ValidationError('Bestand buchen geht nur bei Verbrauchsmaterial.');
+      const before = item.quantity;
+      let after;
+      let verb;
+      if (counted !== undefined && counted !== null && counted !== '') {
+        after = count(counted, 'Bestand');
+        verb = 'Gezählt';
+      } else {
+        const delta = Number(change);
+        if (!Number.isInteger(delta) || delta === 0) throw new ValidationError('Bitte eine Menge angeben (z. B. −2 oder +5).');
+        after = before + delta;
+        if (after < 0) throw new ValidationError(`Es sind nur noch ${amountText(before, item)} da.`);
+        verb = delta < 0 ? 'Entnommen' : 'Aufgefüllt';
+      }
+      item.quantity = after;
+      touch(item, user);
+      const diff = after - before;
+      this.#log(data, user, {
+        type: 'item', entityId: itemId, entityName: item.name, action: 'stock',
+        text: `${verb}${diff ? ` ${diff > 0 ? '+' : '−'}${Math.abs(diff)}` : ''}: Bestand ${before} → ${amountText(after, item)}${comment ? ` · ${comment}` : ''}`,
+      });
+      return item;
+    });
+  }
+
+  // ---------- Sets ----------
+
+  /** Legt vorhandene Einträge in ein Set (sie gehören dann dorthin, wo das Set liegt). */
+  async addToSet(setId, itemIds) {
+    const user = await this.#requireUser();
+    if (!Array.isArray(itemIds) || !itemIds.length) throw new ValidationError('Bitte mindestens ein Gerät auswählen.');
+    return this.store.transaction((data) => {
+      const set = find(data.items, setId, 'Set');
+      if (set.kind !== 'set') throw new ValidationError(`„${set.name}“ ist kein Set.`);
+      const ts = now();
+      const moved = [];
+      for (const id of new Set(itemIds.map(String))) {
+        const item = find(data.items, id, 'Eintrag');
+        if (item.kind === 'set') throw new ValidationError(`„${item.name}“ ist selbst ein Set und kann nicht in ein anderes Set.`);
+        if (item.setId === setId) continue;
+        const from = placeIndex(data.items, data.locations).path(item);
+        item.setId = setId;
+        item.locationId = null;
+        touch(item, user, ts);
+        this.#log(data, user, {
+          type: 'item', entityId: id, entityName: item.name, action: 'update', relatedIds: [setId],
+          text: `In Set „${set.name}“ gelegt${from ? ` (vorher: ${from})` : ''}`,
+        });
+        moved.push(item);
+      }
+      if (moved.length) {
+        this.#log(data, user, {
+          type: 'item', entityId: setId, entityName: set.name, action: 'update', relatedIds: moved.map((i) => i.id),
+          text: `Hineingelegt: ${moved.map((i) => i.name).join(', ')}`,
+        });
+      }
+      return { set, moved: moved.length };
     });
   }
 
@@ -737,6 +986,7 @@ export class InventoryService {
       const entry = event.items.find((e) => e.itemId === itemId);
       if (!entry) throw new NotFoundError('Gerät gehört nicht zu dieser Veranstaltung.');
       const before = { ...entry };
+      const consumable = entry.kind === 'verbrauch';
       if (quantity !== undefined) entry.quantity = count(quantity, 'Anzahl');
       if (status !== undefined) {
         if (!RETURN_STATUSES.includes(status)) throw new ValidationError(`Unbekannter Status: ${status}`);
@@ -746,8 +996,14 @@ export class InventoryService {
       }
       if (returned !== undefined) {
         entry.returned = returned === null || returned === '' ? null : count(returned, 'Zurück');
+        if (consumable && entry.returned !== null && entry.returned > entry.quantity) {
+          throw new ValidationError(`Es wurden nur ${amountText(entry.quantity, entry)} mitgenommen.`);
+        }
         if (entry.returned !== null && status === undefined) {
-          entry.status = entry.returned >= entry.quantity ? 'vorhanden' : 'fehlt';
+          // Verbrauchsmaterial, das nicht zurückkommt, ist verbraucht – nicht „fehlt“.
+          entry.status = consumable || entry.returned >= entry.quantity ? 'vorhanden' : 'fehlt';
+        } else if (entry.returned === null && status === undefined && consumable) {
+          entry.status = 'offen';
         }
       }
       if (note !== undefined) entry.note = text(note, 'Notiz', { max: 500 });
@@ -759,8 +1015,12 @@ export class InventoryService {
 
       const parts = [];
       if (entry.quantity !== before.quantity) parts.push(`Anzahl ${before.quantity} → ${entry.quantity}`);
-      if (entry.status !== before.status) parts.push(`als „${RETURN_STATUS_LABEL[entry.status]}“ markiert`);
-      if (entry.returned !== before.returned && entry.returned !== null) parts.push(`${entry.returned} von ${entry.quantity} zurück`);
+      if (consumable && entry.returned !== null && (entry.returned !== before.returned || entry.status !== before.status)) {
+        parts.push(`${entry.returned} von ${amountText(entry.quantity, entry)} zurück, ${entry.quantity - entry.returned} verbraucht`);
+      } else {
+        if (entry.status !== before.status) parts.push(`als „${RETURN_STATUS_LABEL[entry.status]}“ markiert`);
+        if (entry.returned !== before.returned && entry.returned !== null) parts.push(`${entry.returned} von ${entry.quantity} zurück`);
+      }
       if (entry.note !== before.note) parts.push(entry.note ? `Notiz: ${entry.note}` : 'Notiz entfernt');
       if (parts.length) {
         this.#log(data, user, {
@@ -773,11 +1033,37 @@ export class InventoryService {
   }
 
   /**
+   * Hakt ein ganzes Set auf einmal ab: das Case selbst und alle seine Teile,
+   * die noch offen sind, werden „vorhanden“. Schon markierte Teile (z. B. ein
+   * fehlendes Mikro) bleiben, wie sie sind.
+   */
+  async checkEventSet(eventId, setId) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      assertReturnCheckOpen(event);
+      const setEntry = event.items.find((e) => e.itemId === setId);
+      if (!setEntry) throw new NotFoundError('Dieses Set gehört nicht zu dieser Veranstaltung.');
+      const open = event.items.filter((e) => (e.itemId === setId || e.setId === setId) && e.status === 'offen');
+      if (!open.length) return event;
+      const ts = now();
+      for (const e of open) { e.status = 'vorhanden'; e.returned = e.quantity; e.checkedBy = userRef(user); e.updatedAt = ts; }
+      touch(event, user, ts);
+      this.#log(data, user, {
+        type: 'event', entityId: eventId, entityName: event.title, action: 'check', relatedIds: open.map((e) => e.itemId),
+        text: `${setEntry.name}: ${open.length === 1 ? '1 Teil' : `${open.length} Teile`} auf einmal als „Vorhanden“ markiert`,
+      });
+      return event;
+    });
+  }
+
+  /**
    * Schließt die Rückkontrolle ab. Noch offene Geräte werden – wenn gewünscht –
    * als „fehlt“ markiert. Beschädigte Geräte können direkt im Inventar auf
-   * „defekt“ gesetzt werden.
+   * „defekt“ gesetzt werden. Verbrauchtes Material (mitgenommen − zurück) wird
+   * vom Bestand abgebucht; nach erneutem Öffnen und Abschließen nur die Differenz.
    */
-  async completeReturnCheck(eventId, { markOpenAsMissing = false, markDamagedAsDefect = false } = {}) {
+  async completeReturnCheck(eventId, { markOpenAsMissing = false, markDamagedAsDefect = false, bookConsumption = true } = {}) {
     const user = await this.#requireUser();
     return this.store.transaction((data) => {
       const event = find(data.events, eventId, 'Veranstaltung');
@@ -801,13 +1087,31 @@ export class InventoryService {
           }
         }
       }
+      let booked = 0;
+      if (bookConsumption) {
+        for (const e of event.items.filter((x) => x.kind === 'verbrauch')) {
+          const used = Math.max(0, e.quantity - (e.returned ?? 0));
+          const delta = used - (e.booked ?? 0);
+          const item = data.items.find((i) => i.id === e.itemId && i.kind === 'verbrauch');
+          if (!delta || !item) continue;
+          const before = item.quantity;
+          item.quantity = Math.max(0, before - delta);
+          e.booked = used;
+          touch(item, user, ts);
+          booked += 1;
+          this.#log(data, user, {
+            type: 'item', entityId: item.id, entityName: item.name, action: 'stock', relatedIds: [eventId],
+            text: `${delta > 0 ? 'Verbraucht' : 'Korrektur'} bei „${event.title}“: ${delta > 0 ? '−' : '+'}${Math.abs(delta)} · Bestand ${before} → ${amountText(item.quantity, item)}`,
+          });
+        }
+      }
       event.returnCheck = { completedAt: ts, completedBy: userRef(user) };
       touch(event, user, ts);
       const s = summarizeReturnCheck(event);
       this.#log(data, user, {
         type: 'event', entityId: eventId, entityName: event.title, action: 'complete',
         relatedIds: event.items.filter((e) => e.status !== 'vorhanden').map((e) => e.itemId),
-        text: `Rückkontrolle abgeschlossen: ${s.vorhanden} vorhanden, ${s.fehlt} fehlt, ${s.beschaedigt} beschädigt${open.length ? ` (${open.length} offene als fehlend markiert)` : ''}`,
+        text: `Rückkontrolle abgeschlossen: ${s.vorhanden} vorhanden, ${s.fehlt} fehlt, ${s.beschaedigt} beschädigt${open.length ? ` (${open.length} offene als fehlend markiert)` : ''}${booked ? `, Verbrauch von ${booked} Material${booked === 1 ? '' : 'ien'} abgebucht` : ''}`,
       });
       return event;
     });
@@ -822,6 +1126,71 @@ export class InventoryService {
       touch(event, user);
       this.#log(data, user, { type: 'event', entityId: eventId, entityName: event.title, action: 'reopen', text: 'Rückkontrolle wieder geöffnet' });
       return event;
+    });
+  }
+
+  // ======================= Wissen =======================
+
+  /** Alle Anleitungen, nach Bereich und Titel sortiert. Lesen darf jeder. */
+  async listArticles() {
+    const { articles } = await this.store.read();
+    return articles.sort((a, b) => (!a.topic - !b.topic) || a.topic.localeCompare(b.topic, 'de')
+      || a.title.localeCompare(b.title, 'de', { numeric: true }));
+  }
+
+  async getArticle(id) {
+    return find((await this.store.read()).articles, id, 'Anleitung');
+  }
+
+  async createArticle(input = {}) {
+    const user = await this.#requireUser();
+    const fields = sanitizeArticle(input);
+    return this.store.transaction((data) => {
+      fields.itemIds = fields.itemIds.filter((id) => data.items.some((i) => i.id === id));
+      const ts = now();
+      const article = { id: newId(), ...fields, version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user) };
+      data.articles.push(article);
+      this.#log(data, user, { type: 'article', entityId: article.id, entityName: article.title, action: 'create', relatedIds: article.itemIds, text: 'Anleitung angelegt' });
+      return article;
+    });
+  }
+
+  async updateArticle(id, input = {}, expectedVersion) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const article = find(data.articles, id, 'Anleitung');
+      checkVersion(article, expectedVersion, 'Diese Anleitung');
+      const fields = sanitizeArticle({ ...article, ...input });
+      fields.itemIds = fields.itemIds.filter((x) => data.items.some((i) => i.id === x));
+      const parts = [];
+      if (fields.title !== article.title) parts.push(`Titel: ${article.title} → ${fields.title}`);
+      if (fields.topic !== article.topic) parts.push(`Bereich: ${article.topic || '–'} → ${fields.topic || '–'}`);
+      if (fields.body !== article.body) parts.push('Text geändert');
+      const added = fields.itemIds.filter((x) => !article.itemIds.includes(x));
+      const removed = article.itemIds.filter((x) => !fields.itemIds.includes(x));
+      const name = (x) => data.items.find((i) => i.id === x)?.name ?? '?';
+      if (added.length) parts.push(`verknüpft: ${added.map(name).join(', ')}`);
+      if (removed.length) parts.push(`nicht mehr verknüpft: ${removed.map(name).join(', ')}`);
+      Object.assign(article, fields);
+      touch(article, user);
+      if (parts.length) {
+        this.#log(data, user, {
+          type: 'article', entityId: id, entityName: article.title, action: 'update',
+          relatedIds: [...new Set([...article.itemIds, ...removed])], text: parts.join(', '),
+        });
+      }
+      return article;
+    });
+  }
+
+  async deleteArticle(id, expectedVersion) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const article = find(data.articles, id, 'Anleitung');
+      checkVersion(article, expectedVersion, 'Diese Anleitung');
+      data.articles = data.articles.filter((a) => a.id !== id);
+      this.#log(data, user, { type: 'article', entityId: id, entityName: article.title, action: 'delete', relatedIds: article.itemIds, text: 'Anleitung gelöscht' });
+      return { id };
     });
   }
 
@@ -848,13 +1217,24 @@ export class InventoryService {
     const clean = migrate(imported);
     return this.store.transaction((data) => {
       data.schemaVersion = clean.schemaVersion;
-      for (const key of ['items', 'locations', 'events', 'users', 'history']) data[key] = clean[key];
+      for (const key of ['items', 'locations', 'events', 'articles', 'users', 'history']) data[key] = clean[key];
       const ids = new Set(data.users.map((u) => u.id));
       data.sessions = data.sessions.filter((s) => ids.has(s.userId));
       this.#log(data, actor, { type: 'backup', entityId: null, entityName: 'Sicherung', action: 'import', text: `Sicherung eingelesen (${data.items.length} Geräte, ${data.events.length} Veranstaltungen)` });
       return { items: data.items.length, events: data.events.length, users: data.users.length };
     });
   }
+}
+
+/**
+ * Was wurde bei einer Veranstaltung verbraucht? Nur Verbrauchsmaterial, das
+ * schon abgehakt ist: [{ itemId, name, unit, kind, taken, returned, used }]
+ */
+export function eventConsumption(event) {
+  return event.items
+    .filter((e) => e.kind === 'verbrauch' && e.status !== 'offen')
+    .map((e) => ({ itemId: e.itemId, name: e.name, unit: e.unit, kind: e.kind, taken: e.quantity, returned: e.returned ?? 0, used: Math.max(0, e.quantity - (e.returned ?? 0)) }))
+    .filter((c) => c.used > 0);
 }
 
 /** Zählt die Geräte einer Veranstaltung nach Rückkontroll-Status. */
