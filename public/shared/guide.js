@@ -1,0 +1,130 @@
+// Die vorinstallierte Anleitung „So funktioniert die App“ im Bereich Wissen.
+//
+// Sie wird bei jedem neuen Datenbestand angelegt und beim Umstieg auf
+// Datenformat 5 einmalig ergänzt. Wer den Text ändern will, erhöht
+// GUIDE_REVISION: Dann bekommen alle Geräte den neuen Text – außer dort, wo
+// jemand die Anleitung schon selbst bearbeitet hat (version > 1).
+
+export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
+export const GUIDE_REVISION = 1;
+
+const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
+
+> Kurz gesagt: **Ansehen darf jeder, ändern nur, wer angemeldet ist.** Oben rechts geht es zur Anmeldung, zu den Einstellungen (⚙︎) und zum Hell/Dunkel-Knopf (Mond/Sonne).
+
+# Bedienung
+
+- **Am Computer** stehen die Bereiche oben in der Kopfzeile: Start, Inventar, Lager, Veranstaltungen, Wissen.
+- **Auf dem Handy** sind sie unten als Leiste (mit dem Daumen erreichbar). Dialoge kommen dort von unten.
+- **Als App installieren:** iPad/iPhone in Safari „Teilen“ → „Zum Home-Bildschirm“. Android in Chrome „App installieren“. Windows/Mac in Chrome/Edge über das Installieren-Symbol in der Adressleiste. Danach startet die App auch ohne Internet.
+- **Dunkel-Modus:** Mond-/Sonnen-Knopf oben oder unter [Einstellungen](#/einstellungen). „Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne.
+
+# Start
+
+Die [Startseite](#/start) ist die Übersicht beim Öffnen.
+
+- **Suche** ganz oben: ein Feld für alles – Name, Hersteller, Modell, Inventar- oder Seriennummer, Notizen, Wagen, Box, Set und Anleitungen. Bei jedem Treffer steht sofort, **wo er hingehört**, z. B. „📍 Kabelwagen 1 › Box 3“.
+- **Nächste Veranstaltungen** mit Datum und Anzahl der eingeplanten Geräte.
+- **Rückkontrolle offen:** vergangene Veranstaltungen, bei denen noch nicht alles abgehakt ist.
+- **Nachkaufen:** Verbrauchsmaterial, das beim Mindestbestand oder darunter ist.
+- **Nicht einsatzbereit:** Geräte, die defekt oder in Reparatur sind.
+- **Zuletzt geändert**, Zahlen zum Bestand und Schnell-Knöpfe „+ Veranstaltung“, „+ Gerät / Material“ und „+ Anleitung“ (wenn angemeldet).
+
+# Inventar
+
+Im [Inventar](#/inventar) steht alles, was die AG besitzt. Jeder Eintrag hat eine **Art**:
+
+- **Gerät** – z. B. Mikrofon, Scheinwerfer, Kabel. Mit Kategorie, Anzahl, Hersteller, Modell, Inventar- und Seriennummer und Zustand (in Ordnung, defekt, in Reparatur, ausgemustert).
+- **Verbrauchsmaterial** – z. B. Gaffa, Batterien, Kabelbinder. Mit **Bestand**, Einheit („Rollen“) und **Mindestbestand**. Auf der Seite des Materials bucht man mit −1 / +1 oder „Buchen …“ (entnommen, aufgefüllt, gezählt, mit Notiz). Ist der Bestand beim Mindestbestand oder darunter, erscheint es unter „Nachkaufen“.
+- **Set / Case** – ein fest bestücktes Flight Case. Auf seiner Seite sieht man den **Inhalt**, legt neue Teile an oder legt vorhandene Geräte hinein. Teile eines Sets gehören dorthin, wo das Set steht.
+
+Für alle Einträge gibt es:
+
+- **Lagerort** (Wagen/Box oder Set) und Platz, z. B. „rechts hinten“.
+- **Notizen** für Besonderheiten, Zubehör und Macken.
+- **Fotos** mit der Kamera oder aus der Galerie (bis zu 12, werden automatisch verkleinert).
+- **Anleitungen**, die mit dem Gerät verknüpft sind, und „+ Anleitung“ direkt vom Gerät aus.
+- **Verlauf** (wer hat wann was geändert) und die Veranstaltungen, bei denen es dabei war.
+
+Oben in der Liste kann man nach Art, Kategorie und Lagerort filtern und mit „⚠︎ Nachkaufen“ nur das zeigen, was fehlt.
+
+**Excel-Export:** Der Knopf im Inventar erstellt eine .xlsx-Datei mit den Blättern „Inventar“, „Nach Lagerort“ (Packliste je Wagen/Box), „Nach Kategorie“, „Sets“ (Packliste je Case) und „Nachkaufen“ (Einkaufsliste).
+
+# Lager
+
+Im [Lager](#/lager) stehen die Lagerorte als Baum, z. B. *Kabelwagen 1* mit *Box 1 – XLR* und *Box 2 – Strom*.
+
+1. Mit „+ Lagerort“ einen Wagen, Schrank oder Raum anlegen.
+2. Darin Boxen oder Fächer als Unter-Lagerorte anlegen.
+3. Auf der Seite eines Wagens sieht man jede Box mit allem, was hineingehört, und kann direkt Geräte hinzufügen.
+
+# Veranstaltungen
+
+Unter [Veranstaltungen](#/veranstaltungen) (auf dem Handy „Events“) hat jede Veranstaltung eigene Reiter:
+
+- **Übersicht:** Titel, Datum, Ort und Notizen.
+- **Geräte:** was mitkommt und in welcher Anzahl. Ein Set nimmt man mit einem Haken samt Inhalt mit.
+- **Rückkontrolle:** nach der Veranstaltung jedes Gerät abhaken – ✓ vorhanden, ✗ fehlt, ! beschädigt, dazu Anzahl zurück und eine Notiz. Bei jedem Gerät steht, wer es wann markiert hat. Mehrere Leute können gleichzeitig abhaken.
+- **Sets** erscheinen als Block mit „✓ Komplett da“, um den ganzen Inhalt auf einmal abzuhaken.
+- **Verbrauchsmaterial:** Man trägt ein, wie viel zurückkommt. Der Rest gilt als verbraucht und wird beim **Abschließen** der Rückkontrolle vom Bestand abgebucht.
+- **Verlauf:** alle Änderungen an dieser Veranstaltung.
+
+> Taucht ein fehlendes Kabel doch noch auf, lässt sich eine abgeschlossene Rückkontrolle wieder öffnen.
+
+# Wissen
+
+Im [Wissen](#/wissen) stehen Anleitungen und Tipps der AG, z. B. „Mischpult einschalten“ oder „Funkstrecken koppeln“ – sortiert nach Bereich (Licht, Ton, Stage …).
+
+- **Schreiben:** „+ Anleitung“, dann Titel, Bereich und Text. Formatieren geht mit \`# Überschrift\`, \`- Liste\`, \`1. Schritt\`, \`> Hinweis\` und \`**fett**\`. Links wie https://… werden automatisch erkannt.
+- **Dateien anhängen:** Auf der Seite einer Anleitung mit „+ Datei“ (oder schon beim Schreiben im Dialog) **PDFs** wie Handbücher, Bilder, Text, Audio, Video oder andere Dateien hochladen – bis zu 20 Dateien mit je 25 MB. Am Computer kann man Dateien auch einfach auf die Seite ziehen. PDFs und Bilder öffnen sich mit „Ansehen“ direkt in der App, alles andere lässt sich herunterladen.
+- **Mit Geräten verknüpfen:** Im Dialog unter „Verknüpfte Geräte“ ankreuzen. Die Anleitung erscheint dann auch auf der Seite des Geräts oder Sets.
+- **Suchen:** Das Suchfeld durchsucht Titel, Bereich, Text und die Namen der angehängten Dateien.
+
+# Einstellungen
+
+Unter [Einstellungen](#/einstellungen) (⚙︎):
+
+- **Allgemein:** Darstellung, wo die Daten liegen, Datei verbinden, Sicherung und „Als App installieren“.
+- **Benutzer:** Admins legen Benutzer an, vergeben Rollen (Admin/Mitglied), setzen Passwörter zurück und deaktivieren Benutzer. Jedes Mitglied kann Namen und Passwort selbst ändern.
+- **Team-Labels** wie Licht, Ton, Stage zeigen, wer was macht. Sie ändern keine Rechte.
+- **Verlauf:** alle Änderungen mit Name und Zeit.
+
+# Anmeldung und Rechte
+
+- Beim allerersten Start legt man sich als **Admin** an.
+- **Mitglieder** dürfen Inventar, Lager, Veranstaltungen und Wissen ändern.
+- **Admins** dürfen zusätzlich Benutzer verwalten und Sicherungen speichern/einlesen.
+- Jede Änderung landet im **Verlauf**: wer hat was angelegt, geändert, abgehakt oder Material entnommen.
+
+# Wo liegen die Daten?
+
+- **Nur auf diesem Gerät:** Ohne Server speichert die App im Browser. Am Computer kann sie in Chrome/Edge zusätzlich direkt in eine **JSON-Datei** speichern. Auf iPad/Android geht das über „Sicherung speichern“ und „Sicherung einlesen“.
+- **Gemeinsamer Server:** Wird die App über den Server im WLAN geöffnet, sehen alle Geräte denselben Stand. Änderungen der anderen erscheinen nach wenigen Sekunden.
+- **Fotos und Datei-Anhänge** liegen nur in der App (im Browser bzw. auf dem Server in den Ordnern \`data/bilder\` und \`data/anhaenge\`). Sie sind nicht in der JSON-Sicherung und nicht im Excel-Export.
+
+> Ohne Server ist die Anmeldung nur eine Sperre in der App. Wirklich geschützt sind die Daten erst mit dem gemeinsamen Server hinter HTTPS.
+
+# Tipps
+
+- Gleich beim Einräumen den **Lagerort** eintragen – dann findet die Suche später jedes Kabel.
+- Für jedes Flight Case ein **Set** anlegen: Bei Veranstaltungen spart das viele Haken.
+- Beim **Verbrauchsmaterial** einen Mindestbestand setzen, dann sagt die Startseite rechtzeitig „Nachkaufen“.
+- Handbücher der Geräte als **PDF an eine Anleitung hängen** und die Anleitung mit dem Gerät verknüpfen.`;
+
+/** Die Anleitung als Datensatz (ohne Benutzer, Version 1). */
+export function guideArticle(ts) {
+  return {
+    id: GUIDE_ID,
+    title: 'So funktioniert die App',
+    topic: 'App',
+    body: BODY,
+    itemIds: [],
+    attachments: [],
+    builtin: true,
+    builtinRevision: GUIDE_REVISION,
+    version: 1,
+    createdAt: ts,
+    updatedAt: ts,
+    updatedBy: null,
+  };
+}

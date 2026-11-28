@@ -1,9 +1,10 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { InventoryService } from '../public/shared/inventory.js';
+import { InventoryService, MAX_ATTACHMENT_BYTES, attachmentInfo } from '../public/shared/inventory.js';
 import { inventoryToXlsx } from '../public/shared/excel-export.js';
 import { ImageStore, decodeJpegDataUrl } from './storage/ImageStore.js';
+import { AttachmentStore } from './storage/AttachmentStore.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -16,9 +17,10 @@ const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
  * zwischen "lokal" und "Server" umschalten kann, ohne dass sich die
  * Oberfläche ändert. Anmeldung: Header `Authorization: Bearer <token>`.
  */
-export function createApp(store, { imageDir = 'data/bilder' } = {}) {
+export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'data/anhaenge' } = {}) {
   const base = new InventoryService(store);
   const images = new ImageStore(imageDir);
+  const files = new AttachmentStore(attachmentDir);
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '15mb' }));
@@ -127,7 +129,59 @@ export function createApp(store, { imageDir = 'data/bilder' } = {}) {
   app.get('/api/articles/:id', route((s, req) => s.getArticle(req.params.id)));
   app.post('/api/articles', route((s, req) => s.createArticle(req.body), 201));
   app.put('/api/articles/:id', route((s, req) => s.updateArticle(req.params.id, req.body, ver(req))));
-  app.delete('/api/articles/:id', route((s, req) => s.deleteArticle(req.params.id, ver(req))));
+  app.delete('/api/articles/:id', route(async (s, req) => {
+    const res = await s.deleteArticle(req.params.id, ver(req));
+    for (const att of res.attachments) await files.delete(att.id);
+    return res;
+  }));
+  app.post('/api/articles/restore-guide', route((s) => s.restoreGuide()));
+
+  // Datei-Anhänge (PDF, Bilder …). Hochgeladen wird die Datei direkt als
+  // Inhalt der Anfrage, der Name steht im Header X-File-Name.
+  const rawUpload = express.raw({ type: () => true, limit: MAX_ATTACHMENT_BYTES });
+  app.post('/api/articles/:id/attachments', (req, res, next) => {
+    // Erst die Anmeldung prüfen, dann die (große) Datei annehmen.
+    if (!req.user) return next(Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 }));
+    return rawUpload(req, res, (err) => next(err?.type === 'entity.too.large'
+      ? Object.assign(new Error(`Die Datei ist zu groß (höchstens ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB).`), { status: 413 })
+      : err));
+  }, route(async (s, req) => {
+    const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    let name = '';
+    try { name = decodeURIComponent(req.get('x-file-name') ?? ''); } catch { /* bleibt leer */ }
+    const id = globalThis.crypto.randomUUID();
+    await files.put(id, bytes);
+    try {
+      return await s.addArticleAttachment(req.params.id, { id, name, size: bytes.length });
+    } catch (err) {
+      await files.delete(id);
+      throw err;
+    }
+  }, 201));
+  app.delete('/api/articles/:id/attachments/:attId', route(async (s, req) => {
+    const article = await s.removeArticleAttachment(req.params.id, req.params.attId);
+    await files.delete(req.params.attId);
+    return article;
+  }));
+  // Der Name am Ende der Adresse ist nur für den Browser (Titel/Download-Name).
+  app.get(['/api/attachments/:attId', '/api/attachments/:attId/:name'], async (req, res, next) => {
+    try {
+      const att = files.file(req.params.attId) ? await base.findAttachment(req.params.attId) : null;
+      if (!att) return res.status(404).json({ error: 'Datei nicht gefunden.' });
+      const info = attachmentInfo(att.name);
+      const download = req.query.download !== undefined || !info.viewable;
+      res.set('Content-Type', info.mime);
+      res.set('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(att.name)}`);
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.set('Cache-Control', 'private, max-age=31536000, immutable');
+      // Nichts aus der Datei darf Skripte im Namen der App ausführen.
+      // (PDFs ausgenommen: der PDF-Betrachter des Browsers verträgt „sandbox“ nicht.)
+      if (info.kind !== 'pdf') res.set('Content-Security-Policy', "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'");
+      return res.sendFile(files.file(att.id), (err) => {
+        if (err && !res.headersSent) res.status(404).json({ error: 'Datei nicht gefunden.' });
+      });
+    } catch (err) { return next(err); }
+  });
 
   // Sicherung & Excel
   app.get('/api/export', route((s) => s.exportData()));

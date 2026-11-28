@@ -9,10 +9,13 @@ const HOST = process.env.HOST ?? '127.0.0.1';
 const DATA_FILE = process.env.DATA_FILE ?? 'data/inventar.json';
 // Fotos liegen als Dateien neben der Datendatei (nicht in der JSON-Datei).
 const IMAGE_DIR = process.env.IMAGE_DIR ?? path.join(path.dirname(DATA_FILE), 'bilder');
+// Datei-Anhänge der Anleitungen (PDFs …) ebenso.
+const ATTACHMENT_DIR = process.env.ATTACHMENT_DIR ?? path.join(path.dirname(DATA_FILE), 'anhaenge');
 
 const store = new JsonFileStore(DATA_FILE);
-createApp(store, { imageDir: IMAGE_DIR }).listen(PORT, HOST, () => {
+createApp(store, { imageDir: IMAGE_DIR, attachmentDir: ATTACHMENT_DIR }).listen(PORT, HOST, () => {
   console.log(`Technik AG läuft auf http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   console.log(`Daten werden gespeichert in: ${store.filePath}`);
   console.log(`Fotos werden gespeichert in: ${path.resolve(IMAGE_DIR)}`);
+  console.log(`Datei-Anhänge werden gespeichert in: ${path.resolve(ATTACHMENT_DIR)}`);
 });

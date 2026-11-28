@@ -22,7 +22,9 @@
 //   - Veranstaltungen (events):  Details, mitgenommene Geräte, Rückkontrolle.
 //                                Weitere Bausteine (Packliste, Team …) kommen
 //                                später als zusätzliche Felder dazu.
-//   - Wissen (articles):         Anleitungen, optional mit Geräten verknüpft
+//   - Wissen (articles):         Anleitungen, optional mit Geräten verknüpft und
+//                                mit Datei-Anhängen (PDF, Bilder …). Die erste
+//                                Anleitung erklärt die App selbst (shared/guide.js).
 //   - Benutzer (users, sessions) mit Team-Labels (Licht, Ton …) und Verlauf (history)
 //
 // Regeln:
@@ -34,8 +36,9 @@
 //     Änderung eines anderen zu überschreiben.
 
 import { hashPassword, verifyPassword, randomHex, sha256 } from './auth.js';
+import { GUIDE_ID, GUIDE_REVISION, guideArticle } from './guide.js';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const KINDS = ['geraet', 'verbrauch', 'set'];
 export const KIND_LABEL = { geraet: 'Gerät', verbrauch: 'Verbrauchsmaterial', set: 'Set / Case' };
@@ -57,6 +60,43 @@ export const ITEM_FIELD_LABEL = {
 };
 
 export const MAX_IMAGES_PER_ITEM = 12;
+
+export const MAX_ATTACHMENTS_PER_ARTICLE = 20;
+export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024; // 25 MB pro Datei
+
+// Dateitypen, die die App direkt anzeigen kann. Alles andere (z. B. Szenen-
+// Dateien vom Mischpult) lässt sich trotzdem anhängen und herunterladen.
+// Bewusst NICHT dabei: HTML und SVG – die könnten Skripte enthalten.
+const VIEWABLE = {
+  pdf: ['application/pdf', 'pdf'],
+  png: ['image/png', 'image'], jpg: ['image/jpeg', 'image'], jpeg: ['image/jpeg', 'image'],
+  gif: ['image/gif', 'image'], webp: ['image/webp', 'image'],
+  txt: ['text/plain; charset=utf-8', 'text'], md: ['text/plain; charset=utf-8', 'text'], csv: ['text/plain; charset=utf-8', 'text'],
+  mp3: ['audio/mpeg', 'audio'], m4a: ['audio/mp4', 'audio'], wav: ['audio/wav', 'audio'],
+  mp4: ['video/mp4', 'video'], webm: ['video/webm', 'video'],
+};
+
+/**
+ * Was ist das für eine Datei (nach der Endung)? Wird im Browser und auf dem
+ * Server gleich benutzt: { ext, mime, kind, viewable }.
+ * kind: pdf | image | text | audio | video | file
+ */
+export function attachmentInfo(name) {
+  const ext = /\.([a-z0-9]{1,8})$/i.exec(String(name ?? ''))?.[1]?.toLowerCase() ?? '';
+  const [mime, kind] = VIEWABLE[ext] ?? ['application/octet-stream', 'file'];
+  return { ext, mime, kind, viewable: kind !== 'file' };
+}
+
+/** Dateiname ohne Pfad und Steuerzeichen, höchstens 120 Zeichen (Endung bleibt). */
+export function sanitizeFileName(name) {
+  let v = String(name ?? '').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f"<>|?*:]/g, '').replace(/\s+/g, ' ').trim();
+  if (v.length > 120) {
+    const ext = /\.[^.]{1,8}$/.exec(v)?.[0] ?? '';
+    v = v.slice(0, 120 - ext.length).trim() + ext;
+  }
+  if (!v || /^\.+$/.test(v)) throw new ValidationError('Die Datei braucht einen Namen.');
+  return v;
+}
 
 /** Vorschläge für Team-Labels und Wissens-Bereiche. Eigene sind jederzeit möglich. */
 export const SUGGESTED_TEAMS = ['Licht', 'Ton', 'Stage', 'Video', 'Leitung'];
@@ -86,7 +126,8 @@ export class ConflictError extends Error {
 export function emptyData() {
   return {
     schemaVersion: SCHEMA_VERSION, revision: 0,
-    items: [], locations: [], events: [], articles: [], users: [], sessions: [], history: [],
+    // Ein frischer Bestand bringt die Anleitung zur App gleich mit.
+    items: [], locations: [], events: [], articles: [guideArticle(now())], users: [], sessions: [], history: [],
   };
 }
 
@@ -133,6 +174,11 @@ export function migrate(input) {
     // die unten mit Standardwerten gefüllt werden.
     v = 4;
   }
+  if (v < 5) {
+    // v5: Datei-Anhänge im Wissen und die vorinstallierte Anleitung zur App.
+    if (!(data.articles ?? []).some((a) => a.id === GUIDE_ID)) data.articles = [guideArticle(now()), ...(data.articles ?? [])];
+    v = 5;
+  }
   for (const key of ['items', 'locations', 'events', 'articles', 'users', 'sessions', 'history']) data[key] ??= [];
   for (const item of data.items) {
     item.images ??= [];
@@ -145,6 +191,14 @@ export function migrate(input) {
     for (const e of event.items ?? []) { e.kind ??= 'geraet'; e.unit ??= ''; e.setId ??= null; }
   }
   for (const user of data.users) user.teams ??= [];
+  for (const article of data.articles) {
+    article.attachments ??= [];
+    // Die mitgelieferte Anleitung wird mit neuen App-Versionen aktualisiert,
+    // solange niemand sie selbst bearbeitet hat.
+    if (article.id === GUIDE_ID && article.builtin && article.version === 1 && (article.builtinRevision ?? 0) < GUIDE_REVISION) {
+      Object.assign(article, guideArticle(article.createdAt));
+    }
+  }
   data.schemaVersion = v;
   return data;
 }
@@ -1148,7 +1202,7 @@ export class InventoryService {
     return this.store.transaction((data) => {
       fields.itemIds = fields.itemIds.filter((id) => data.items.some((i) => i.id === id));
       const ts = now();
-      const article = { id: newId(), ...fields, version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user) };
+      const article = { id: newId(), ...fields, attachments: [], version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user) };
       data.articles.push(article);
       this.#log(data, user, { type: 'article', entityId: article.id, entityName: article.title, action: 'create', relatedIds: article.itemIds, text: 'Anleitung angelegt' });
       return article;
@@ -1190,8 +1244,70 @@ export class InventoryService {
       checkVersion(article, expectedVersion, 'Diese Anleitung');
       data.articles = data.articles.filter((a) => a.id !== id);
       this.#log(data, user, { type: 'article', entityId: id, entityName: article.title, action: 'delete', relatedIds: article.itemIds, text: 'Anleitung gelöscht' });
-      return { id };
+      // Die Dateien selbst liegen woanders; der Aufrufer räumt sie anhand dieser Liste weg.
+      return { id, attachments: article.attachments ?? [] };
     });
+  }
+
+  /** Die mitgelieferte Anleitung zur App wieder anlegen, falls sie gelöscht wurde. */
+  async restoreGuide() {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const existing = data.articles.find((a) => a.id === GUIDE_ID);
+      if (existing) return existing;
+      const article = guideArticle(now());
+      data.articles.push(article);
+      this.#log(data, user, { type: 'article', entityId: article.id, entityName: article.title, action: 'create', text: 'Anleitung zur App wieder hinzugefügt' });
+      return article;
+    });
+  }
+
+  // ---------- Datei-Anhänge ----------
+  // Wie bei den Fotos stehen hier nur die Angaben (Name, Größe, wer, wann).
+  // Die Dateien selbst liegen im Browser in IndexedDB bzw. auf dem Server im
+  // Ordner data/anhaenge. Sie sind nicht in der JSON-Sicherung enthalten.
+
+  async addArticleAttachment(articleId, { id, name, size } = {}) {
+    const user = await this.#requireUser();
+    if (!/^[0-9a-f-]{36}$/.test(String(id ?? ''))) throw new ValidationError('Ungültige Datei-ID.');
+    const cleanName = sanitizeFileName(name);
+    const bytes = Number(size);
+    if (!Number.isFinite(bytes) || bytes <= 0) throw new ValidationError('Die Datei ist leer.');
+    if (bytes > MAX_ATTACHMENT_BYTES) throw new ValidationError(`„${cleanName}“ ist zu groß (höchstens ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB).`);
+    return this.store.transaction((data) => {
+      const article = find(data.articles, articleId, 'Anleitung');
+      article.attachments ??= [];
+      if (article.attachments.length >= MAX_ATTACHMENTS_PER_ARTICLE) {
+        throw new ValidationError(`Höchstens ${MAX_ATTACHMENTS_PER_ARTICLE} Dateien pro Anleitung.`);
+      }
+      const ts = now();
+      article.attachments.push({ id, name: cleanName, type: attachmentInfo(cleanName).kind, size: bytes, createdAt: ts, createdBy: userRef(user) });
+      touch(article, user, ts);
+      this.#log(data, user, { type: 'article', entityId: articleId, entityName: article.title, action: 'attachment', text: `Datei angehängt: ${cleanName}` });
+      return article;
+    });
+  }
+
+  async removeArticleAttachment(articleId, attachmentId) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const article = find(data.articles, articleId, 'Anleitung');
+      const att = (article.attachments ?? []).find((a) => a.id === attachmentId);
+      if (!att) throw new NotFoundError('Datei nicht gefunden.');
+      article.attachments = article.attachments.filter((a) => a.id !== attachmentId);
+      touch(article, user);
+      this.#log(data, user, { type: 'article', entityId: articleId, entityName: article.title, action: 'attachment', text: `Datei gelöscht: ${att.name}` });
+      return article;
+    });
+  }
+
+  /** Sucht einen Anhang über alle Anleitungen (für das Ausliefern der Datei). */
+  async findAttachment(attachmentId) {
+    for (const article of (await this.store.read()).articles) {
+      const att = (article.attachments ?? []).find((a) => a.id === attachmentId);
+      if (att) return att;
+    }
+    return null;
   }
 
   // ======================= Sicherung =======================

@@ -48,12 +48,13 @@ Sortiert grob danach, was als Nächstes am meisten bringt. Nichts davon ist fest
 
 - **Team bei Veranstaltungen:** Reiter „Team“ – wer macht Licht/Ton/Stage, Vorschläge anhand der Team-Labels.
 - **Rechte nach Bereich:** z. B. nur das Team „Licht“ darf Lichtpulte bearbeiten.
-- **Wissen erweitern:** Fotos und PDF-Handbücher an Anleitungen hängen, Checklisten zum Abhaken (z. B. „Aufbau Aula“), Anleitung als PDF drucken.
+- **Wissen erweitern:** Checklisten zum Abhaken (z. B. „Aufbau Aula“), Anleitung als PDF drucken.
 - **Wunschliste/Anschaffungen** mit Preis und Abstimmung.
 
 ## Technik / Qualität
 
 - Automatische Tests im Browser (Playwright) und GitHub Actions, die bei jedem Pull Request laufen.
 - Veröffentlichung von `public/` über GitHub Pages für die reine Offline-Variante.
+- **Sicherung mit Dateien:** Fotos und Datei-Anhänge optional mit in die Sicherung packen (z. B. als ZIP).
 - Automatische Sicherungen des Servers (täglich, z. B. die letzten 30 Tage aufheben).
 - Barrierefreiheit prüfen (Bildschirmleser, Tastaturbedienung) und englische Übersetzung.

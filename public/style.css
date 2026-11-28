@@ -534,6 +534,23 @@ dialog.photo-viewer { width: min(1100px, calc(100vw - 16px)); padding: 0; backgr
 .photo-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; background: #0b0e13; }
 .photo-bar .btn { background: #1f2733; color: #d4d8de; border-color: #2b3442; }
 .photo-bar .btn.danger { color: #f87171; border-color: #7f1d1d; }
+/* Datei-Anhänge im Wissen */
+.attachments .item { gap: 12px; }
+.attachments .file-ico { font-size: 1.6rem; line-height: 1; width: 2rem; text-align: center; flex: none; }
+.attachments .file-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.attachments .missing-file { color: var(--bad); }
+a.btn.disabled { pointer-events: none; opacity: .45; }
+.drop-hint { border: 2px dashed var(--line); border-radius: 14px; padding: 14px; text-align: center; }
+body.dragging .drop-hint { border-color: var(--accent); background: var(--accent-soft); }
+dialog.file-viewer { width: min(1100px, calc(100vw - 16px)); }
+.file-frame { display: flex; align-items: center; justify-content: center; background: #000; }
+.file-frame iframe { width: 100%; height: calc(100dvh - 110px); border: 0; background: #fff; display: block; }
+.file-frame img, .file-frame video { max-width: 100%; max-height: calc(100dvh - 90px); object-fit: contain; display: block; }
+.file-frame audio { width: min(560px, 100%); margin: 40px 16px; }
+.file-frame pre { width: 100%; margin: 0; padding: 16px; max-height: calc(100dvh - 90px); overflow: auto; background: #0b0e13; color: #d4d8de; white-space: pre-wrap; }
+.file-frame .empty { color: #d4d8de; padding: 40px 16px; }
+.pill-builtin { background: var(--sunken); }
+
 /* Bei Dunkel auch Bilder etwas abdunkeln, damit sie nicht blenden */
 :root[data-theme="dark"] .photo img, :root[data-theme="dark"] .thumb img { filter: brightness(.85); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .photo img, :root:not([data-theme="light"]) .thumb img { filter: brightness(.85); } }
@@ -599,3 +616,7 @@ dialog .chips { margin: -4px 0 0; }
 .prose hr { border: 0; border-top: 1px solid var(--line); margin: 1.2em 0; }
 #article-form textarea { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .92rem; min-height: 34vh; }
 #article-form details .check-items { max-height: 30vh; }
+@media (max-width: 560px) {
+  .attachments .item { flex-wrap: wrap; }
+  .attachments .file-actions { flex: 1 1 100%; }
+}

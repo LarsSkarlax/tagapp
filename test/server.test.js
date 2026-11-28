@@ -11,7 +11,7 @@ let server, base, dir, file;
 before(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'inventar-'));
   file = path.join(dir, 'inventar.json');
-  server = createApp(new JsonFileStore(file), { imageDir: path.join(dir, 'bilder') }).listen(0);
+  server = createApp(new JsonFileStore(file), { imageDir: path.join(dir, 'bilder'), attachmentDir: path.join(dir, 'anhaenge') }).listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -180,7 +180,7 @@ test('API: Verbrauchsmaterial, Sets und Wissen', async () => {
 
   const art = await api('POST', '/api/articles', { title: 'Funk aufbauen', topic: 'Ton', body: '- Antennen', itemIds: [kiste.id] });
   assert.equal(art.status, 201);
-  assert.equal((await api('GET', '/api/articles', undefined, null)).body.length, 1, 'Lesen ohne Anmeldung');
+  assert.equal((await api('GET', '/api/articles', undefined, null)).body.length, 2, 'Lesen ohne Anmeldung (mit der Anleitung zur App)');
   assert.equal((await api('PUT', `/api/articles/${art.body.id}`, { title: 'Funk', version: 1 })).body.version, 2);
   assert.equal((await api('PUT', `/api/articles/${art.body.id}`, { title: 'X', version: 1 })).status, 409);
   assert.equal((await api('POST', '/api/articles', { title: 'X' }, null)).status, 401);
@@ -190,8 +190,61 @@ test('API: Verbrauchsmaterial, Sets und Wissen', async () => {
   assert.deepEqual(labelled.body.teams, ['Ton', 'Licht']);
 
   const backup = (await api('GET', '/api/export')).body;
-  assert.equal(backup.articles.length, 1, 'Wissen ist in der Sicherung');
-  assert.equal(backup.schemaVersion, 4);
+  assert.equal(backup.articles.length, 2, 'Wissen ist in der Sicherung');
+  assert.equal(backup.schemaVersion, 5);
+});
+
+test('API: Datei-Anhänge im Wissen hochladen, ansehen, löschen', async () => {
+  const art = (await api('POST', '/api/articles', { title: 'Beamer' })).body;
+  const pdf = Buffer.from('%PDF-1.4\n% Handbuch\n');
+  const upload = (bytes, name, auth = token) => fetch(`${base}/api/articles/${art.id}/attachments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(name), ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
+    body: bytes,
+  });
+
+  assert.equal((await upload(pdf, 'a.pdf', null)).status, 401, 'Nur angemeldet');
+  assert.equal((await upload(Buffer.alloc(0), 'leer.pdf')).status, 400);
+  assert.equal((await upload(Buffer.alloc(25 * 1024 * 1024 + 1), 'gross.pdf')).status, 413);
+
+  const up = await upload(pdf, 'Beamer Handbuch (Epson).pdf');
+  assert.equal(up.status, 201);
+  const [att] = (await up.json()).attachments;
+  assert.equal(att.name, 'Beamer Handbuch (Epson).pdf');
+  assert.equal(att.size, pdf.length);
+
+  // Ansehen geht ohne Anmeldung, wie alles andere zum Lesen.
+  const res = await fetch(`${base}/api/attachments/${att.id}/${encodeURIComponent(att.name)}`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'application/pdf');
+  assert.match(res.headers.get('content-disposition'), /^inline; filename\*=UTF-8''Beamer%20Handbuch%20\(Epson\)\.pdf$/);
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), pdf);
+  assert.match((await fetch(`${base}/api/attachments/${att.id}?download`)).headers.get('content-disposition'), /^attachment;/);
+
+  // HTML wird nie als Seite ausgeliefert, sondern nur zum Herunterladen.
+  const html = await (await upload(Buffer.from('<script>alert(1)</script>'), 'boese.html')).json();
+  const h = await fetch(`${base}/api/attachments/${html.attachments[1].id}`);
+  assert.equal(h.headers.get('content-type'), 'application/octet-stream');
+  assert.match(h.headers.get('content-disposition'), /^attachment;/);
+  assert.match(h.headers.get('content-security-policy'), /sandbox/);
+
+  assert.equal((await fetch(`${base}/api/attachments/..%2F..%2Finventar.json`)).status, 404, 'Kein Zugriff auf andere Dateien');
+  assert.equal((await fetch(`${base}/api/attachments/${globalThis.crypto.randomUUID()}`)).status, 404);
+
+  const backup = await api('GET', '/api/export');
+  assert.ok(!JSON.stringify(backup.body).includes('Handbuch\\n'), 'Keine Dateiinhalte in der Sicherung');
+  assert.ok(backup.body.articles.find((a) => a.id === art.id).attachments.length, 'aber die Liste der Dateien');
+
+  const del = await api('DELETE', `/api/articles/${art.id}/attachments/${att.id}`);
+  assert.equal(del.body.attachments.length, 1);
+  assert.equal((await fetch(`${base}/api/attachments/${att.id}`)).status, 404);
+  const files = await readdir(path.join(dir, 'anhaenge'));
+  assert.equal(files.length, 1);
+
+  const current = (await api('GET', `/api/articles/${art.id}`)).body;
+  await api('DELETE', `/api/articles/${art.id}?version=${current.version}`);
+  assert.deepEqual(await readdir(path.join(dir, 'anhaenge')), [], 'Beim Löschen der Anleitung verschwinden die Dateien');
 });
 
 test('Liefert die Web-App aus', async () => {
