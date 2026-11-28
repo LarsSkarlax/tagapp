@@ -6,16 +6,17 @@ import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { JsonFileStore } from '../src/storage/JsonFileStore.js';
 
-let server, base, dir, file;
+let server, app, base, dir, file;
 
 before(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'inventar-'));
   file = path.join(dir, 'inventar.json');
-  server = createApp(new JsonFileStore(file), { imageDir: path.join(dir, 'bilder'), attachmentDir: path.join(dir, 'anhaenge') }).listen(0);
+  app = createApp(new JsonFileStore(file), { imageDir: path.join(dir, 'bilder'), attachmentDir: path.join(dir, 'anhaenge') });
+  server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(async () => { server.close(); await rm(dir, { recursive: true, force: true }); });
+after(async () => { app.locals.liveHub.close(); server.close(); await rm(dir, { recursive: true, force: true }); });
 
 let token = null;
 const api = async (method, url, body, auth = token) => {
@@ -191,7 +192,7 @@ test('API: Verbrauchsmaterial, Sets und Wissen', async () => {
 
   const backup = (await api('GET', '/api/export')).body;
   assert.equal(backup.articles.length, 2, 'Wissen ist in der Sicherung');
-  assert.equal(backup.schemaVersion, 5);
+  assert.equal(backup.schemaVersion, 6);
 });
 
 test('API: Datei-Anhänge im Wissen hochladen, ansehen, löschen', async () => {
@@ -245,6 +246,62 @@ test('API: Datei-Anhänge im Wissen hochladen, ansehen, löschen', async () => {
   const current = (await api('GET', `/api/articles/${art.id}`)).body;
   await api('DELETE', `/api/articles/${art.id}?version=${current.version}`);
   assert.deepEqual(await readdir(path.join(dir, 'anhaenge')), [], 'Beim Löschen der Anleitung verschwinden die Dateien');
+});
+
+test('API: Live-Script und Echtzeit-Kanal', async () => {
+  // Ein „Gerät“ hört mit
+  const ctrl = new AbortController();
+  const res = await fetch(`${base}/api/stream`, { signal: ctrl.signal });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /text\/event-stream/);
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  const nextMessage = async () => {
+    for (;;) {
+      const m = /data: (.*)\n\n/.exec(buf);
+      if (m) { buf = buf.slice(m.index + m[0].length); return JSON.parse(m[1]); }
+      const { value, done } = await reader.read();
+      if (done) throw new Error('Stream zu');
+      buf += dec.decode(value);
+    }
+  };
+  const hello = await nextMessage();
+  assert.equal(hello.type, 'hello');
+  assert.ok(hello.now && typeof hello.revision === 'number');
+
+  const ev = (await api('POST', '/api/events', { title: 'Konzert' })).body;
+  assert.equal((await nextMessage()).type, 'change');
+  const cue = await api('POST', `/api/events/${ev.id}/cues`, { title: 'Intro', type: 'musik', blocks: [{ team: 'Licht', text: 'Blackout' }] });
+  assert.equal(cue.status, 201);
+  assert.equal((await nextMessage()).type, 'change');
+  const [c1] = cue.body.cues;
+  await api('POST', `/api/events/${ev.id}/cues`, { title: 'Song 1' });
+  await nextMessage();
+
+  assert.equal((await api('POST', `/api/events/${ev.id}/live`, { action: 'next' }, null)).status, 401, 'Regie nur angemeldet');
+  const go = await api('POST', `/api/events/${ev.id}/live`, { action: 'next', from: '' });
+  assert.equal(go.status, 200);
+  assert.equal(go.body.live.cueId, c1.id);
+  const msg = await nextMessage();
+  assert.equal(msg.type, 'live');
+  assert.equal(msg.eventId, ev.id);
+  assert.equal(msg.live.cueId, c1.id);
+  assert.equal(String(msg.revision), go.revision);
+
+  const stale = await api('POST', `/api/events/${ev.id}/live`, { action: 'next', from: '' });
+  assert.equal(stale.status, 409, 'Doppelklick schaltet nicht doppelt');
+  assert.equal(stale.body.current.live.cueId, c1.id);
+
+  const put = await api('PUT', `/api/events/${ev.id}/cues/${c1.id}`, { title: 'Intro neu', version: 1 });
+  assert.equal(put.body.cues[0].title, 'Intro neu');
+  await nextMessage();
+  assert.equal((await api('POST', `/api/events/${ev.id}/cues/${c1.id}/move`, { toIndex: 1 })).body.cues[1].id, c1.id);
+  await nextMessage();
+  assert.equal((await api('DELETE', `/api/events/${ev.id}/cues/${c1.id}`)).body.cues.length, 1);
+
+  ctrl.abort();
+  await reader.cancel().catch(() => {});
 });
 
 test('Liefert die Web-App aus', async () => {

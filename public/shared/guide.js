@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 1;
+export const GUIDE_REVISION = 2;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -64,12 +64,34 @@ Unter [Veranstaltungen](#/veranstaltungen) (auf dem Handy „Events“) hat jede
 
 - **Übersicht:** Titel, Datum, Ort und Notizen.
 - **Geräte:** was mitkommt und in welcher Anzahl. Ein Set nimmt man mit einem Haken samt Inhalt mit.
+- **Live-Script:** der Ablauf der Veranstaltung – siehe nächster Abschnitt.
 - **Rückkontrolle:** nach der Veranstaltung jedes Gerät abhaken – ✓ vorhanden, ✗ fehlt, ! beschädigt, dazu Anzahl zurück und eine Notiz. Bei jedem Gerät steht, wer es wann markiert hat. Mehrere Leute können gleichzeitig abhaken.
 - **Sets** erscheinen als Block mit „✓ Komplett da“, um den ganzen Inhalt auf einmal abzuhaken.
 - **Verbrauchsmaterial:** Man trägt ein, wie viel zurückkommt. Der Rest gilt als verbraucht und wird beim **Abschließen** der Rückkontrolle vom Bestand abgebucht.
 - **Verlauf:** alle Änderungen an dieser Veranstaltung.
 
 > Taucht ein fehlendes Kabel doch noch auf, lässt sich eine abgeschlossene Rückkontrolle wieder öffnen.
+
+# Live-Script
+
+Im Reiter **Live-Script** einer Veranstaltung plant ihr vorab, was wann passiert – wie ein Baukasten.
+
+1. Unten bei „Baustein hinzufügen“ eine Art wählen: Programmpunkt, Moderation, Musik / Auftritt, Rede, Video, Umbau, Pause, Einlass oder Ende.
+2. Titel, geplante **Uhrzeit** und **Dauer** eintragen. Fehlt die Uhrzeit, rechnet die App sie aus dem Baustein davor aus („ca. 19:10“).
+3. Einen **Hinweis für alle** schreiben, z. B. „Schulleitung kommt von links“.
+4. Unter **Anweisungen je Team** mit „+ Licht“, „+ Ton“, „+ Stage“ … festlegen, was jedes Team tun muss. „Cue-Nr.“ ist z. B. die Nummer am Lichtpult oder der Track.
+5. Mit ↑ ↓ sortieren, mit ＋ einen Baustein dahinter einfügen, mit ⧉ kopieren. Mehrere Leute können gleichzeitig an verschiedenen Bausteinen arbeiten.
+
+Wiederkehrende Abläufe (z. B. jedes Jahr der Abiball) übernimmt man mit „Ablauf aus einer anderen Veranstaltung übernehmen …“.
+
+**Während der Veranstaltung:**
+
+- **Regie** (angemeldet): großer **GO**-Knopf schaltet zum nächsten Baustein, „◀ Zurück“ einen zurück, „▶ Hierhin“ springt. Am Laptop geht das auch mit Leertaste, Pfeiltasten oder einer **Presenter-Fernbedienung** (Bild↓/Bild↑). Klicken zwei Leute gleichzeitig, wird trotzdem nur einmal weitergeschaltet.
+- **Live-Ansicht** (für alle, auch ohne Anmeldung): zeigt groß, was **jetzt** dran ist, wie lange schon, und was **als Nächstes** kommt, darunter den ganzen Ablauf.
+- Oben wählt jede Person ihre **Teams**. Angemeldete sehen automatisch die Anweisungen ihrer **Team-Labels** (siehe Einstellungen › Benutzer). Dann steht da nur, was für Licht bzw. Ton wichtig ist, „Du bist dran!“ und **„Dein nächster Einsatz“**.
+- Läuft ein Live-Script, steht es auch ganz oben auf der Startseite. Der Bildschirm bleibt in der Live-Ansicht an.
+
+> Damit alle Geräte live mitlesen, muss die App über den **gemeinsamen Server** geöffnet sein. Ohne Server läuft das Live-Script nur auf diesem einen Gerät.
 
 # Wissen
 
@@ -86,7 +108,7 @@ Unter [Einstellungen](#/einstellungen) (⚙︎):
 
 - **Allgemein:** Darstellung, wo die Daten liegen, Datei verbinden, Sicherung und „Als App installieren“.
 - **Benutzer:** Admins legen Benutzer an, vergeben Rollen (Admin/Mitglied), setzen Passwörter zurück und deaktivieren Benutzer. Jedes Mitglied kann Namen und Passwort selbst ändern.
-- **Team-Labels** wie Licht, Ton, Stage zeigen, wer was macht. Sie ändern keine Rechte.
+- **Team-Labels** wie Licht, Ton, Stage zeigen, wer was macht. Im Live-Script bestimmen sie, welche Anweisungen jemand sieht. Rechte ändern sie nicht.
 - **Verlauf:** alle Änderungen mit Name und Zeit.
 
 # Anmeldung und Rechte
@@ -99,7 +121,7 @@ Unter [Einstellungen](#/einstellungen) (⚙︎):
 # Wo liegen die Daten?
 
 - **Nur auf diesem Gerät:** Ohne Server speichert die App im Browser. Am Computer kann sie in Chrome/Edge zusätzlich direkt in eine **JSON-Datei** speichern. Auf iPad/Android geht das über „Sicherung speichern“ und „Sicherung einlesen“.
-- **Gemeinsamer Server:** Wird die App über den Server im WLAN geöffnet, sehen alle Geräte denselben Stand. Änderungen der anderen erscheinen nach wenigen Sekunden.
+- **Gemeinsamer Server:** Wird die App über den Server im WLAN geöffnet, sehen alle Geräte denselben Stand. Änderungen der anderen und das Weiterschalten der Regie erscheinen sofort.
 - **Fotos und Datei-Anhänge** liegen nur in der App (im Browser bzw. auf dem Server in den Ordnern \`data/bilder\` und \`data/anhaenge\`). Sie sind nicht in der JSON-Sicherung und nicht im Excel-Export.
 
 > Ohne Server ist die Anmeldung nur eine Sperre in der App. Wirklich geschützt sind die Daten erst mit dem gemeinsamen Server hinter HTTPS.
@@ -109,7 +131,8 @@ Unter [Einstellungen](#/einstellungen) (⚙︎):
 - Gleich beim Einräumen den **Lagerort** eintragen – dann findet die Suche später jedes Kabel.
 - Für jedes Flight Case ein **Set** anlegen: Bei Veranstaltungen spart das viele Haken.
 - Beim **Verbrauchsmaterial** einen Mindestbestand setzen, dann sagt die Startseite rechtzeitig „Nachkaufen“.
-- Handbücher der Geräte als **PDF an eine Anleitung hängen** und die Anleitung mit dem Gerät verknüpfen.`;
+- Handbücher der Geräte als **PDF an eine Anleitung hängen** und die Anleitung mit dem Gerät verknüpfen.
+- Bei jedem Benutzer die **Team-Labels** eintragen – dann sieht jede Person im Live-Script sofort ihre eigenen Anweisungen.`;
 
 /** Die Anleitung als Datensatz (ohne Benutzer, Version 1). */
 export function guideArticle(ts) {

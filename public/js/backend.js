@@ -40,6 +40,12 @@ export async function createBackend() {
     backend = { kind: 'local', service, store, onChange: (fn) => store.onChange(fn), serverWanted: mode === 'server' };
   }
 
+  // Live-Script: Mit Server kommen die Klicks der Regie über den Echtzeit-Kanal.
+  // Ohne Server laufen sie über die normalen Änderungs-Meldungen (andere Tabs).
+  backend.onLive = (fn) => backend.service.onLive?.(fn) ?? (() => {});
+  backend.serverNow = () => backend.service.serverNow?.() ?? Date.now();
+  backend.isConnected = () => (backend.kind === 'server' ? backend.service.connected : true);
+
   backend.session = session;
   backend.images = createImageApi(backend);
   backend.attachments = createAttachmentApi(backend);
