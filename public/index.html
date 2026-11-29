@@ -276,21 +276,34 @@
     <form id="cue-form">
       <h2>Baustein</h2>
       <div class="row">
-        <label class="narrow">Art<select name="type"></select></label>
-        <label>Titel *<input name="title" required maxlength="120" placeholder="z. B. Begrüßung durch die Schulleitung"></label>
+        <label class="narrow">Art<select name="type" data-change="cue-type"></select></label>
+        <label>Titel *<input name="title" required maxlength="120" placeholder="z. B. Begrüßung oder Szene 3 – Der Balkon"></label>
       </div>
-      <div class="row">
+      <p class="muted small only-section">Ein Akt/Abschnitt gliedert den Ablauf (z. B. „1. Akt“). Beim Weiterschalten springt die Regie direkt zum ersten Baustein darin.</p>
+      <div class="row not-section">
         <label>Uhrzeit (geplant)<input name="time" type="time"></label>
         <label>Dauer in Minuten<input name="duration" type="number" min="0" max="1440" step="1" inputmode="numeric" placeholder="–"></label>
       </div>
-      <p class="muted small">Ohne Uhrzeit rechnet die App sie aus dem Baustein davor (Uhrzeit + Dauer) aus.</p>
+      <p class="muted small not-section">Ohne Uhrzeit rechnet die App sie aus dem Baustein davor (Uhrzeit + Dauer) aus.</p>
       <label>Hinweis für alle<textarea name="notes" rows="2" maxlength="2000" placeholder="z. B. Schulleitung kommt von links auf die Bühne"></textarea></label>
-      <fieldset class="group">
-        <legend>Anweisungen je Team</legend>
+      <fieldset class="group not-section">
+        <legend>Anweisungen je Team (zu Beginn)</legend>
         <p class="muted small">Live sieht jedes Team seine eigenen Anweisungen – passend zu den Team-Labels der Benutzer. „Cue-Nr.“ ist z. B. die Nummer am Lichtpult oder der Track.</p>
         <div id="cue-blocks"></div>
         <div id="cue-block-add" class="chips"></div>
       </fieldset>
+      <details id="cue-script-box" class="group not-section script-box-edit">
+        <summary><strong>📜 Textbuch</strong> <span class="muted small">– Text der Rollen, z. B. für Theater</span></summary>
+        <p class="muted small">Eine Zeile pro Einsatz. So erkennt die App, was was ist:</p>
+        <ul class="muted small script-help">
+          <li><code>JULIA: Ach, Romeo!</code> – Text einer Rolle (weitere Zeilen ohne „Name:“ gehören dazu)</li>
+          <li><code>(Sie tritt ans Fenster.)</code> – Regieanweisung in Klammern</li>
+          <li><code>@Licht (LX 14): Mondlicht</code> – Technik genau an dieser Stelle im Text, die Cue-Nr. in Klammern ist freiwillig</li>
+        </ul>
+        <textarea name="scriptText" class="script-text" rows="12" maxlength="400000" spellcheck="false" data-input="cue-script" placeholder="ROMEO: Doch still, was schimmert durch das Fenster dort?&#10;(Julia erscheint auf dem Balkon.)&#10;@Licht (LX 14): Mondlicht auf den Balkon&#10;JULIA: Ach, Romeo!"></textarea>
+        <p class="muted small"><span id="cue-script-info"></span> <span id="role-hint"></span></p>
+        <p class="small"><button type="button" class="link" data-action="script-help">Beispiel einfügen</button> · Text aus Word oder PDF lässt sich einfach hineinkopieren.</p>
+      </details>
       <div class="dialog-actions">
         <span class="spacer"></span>
         <button type="button" class="btn" data-close>Abbrechen</button>

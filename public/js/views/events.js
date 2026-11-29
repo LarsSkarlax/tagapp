@@ -15,6 +15,8 @@ import {
 import { sectionScript } from './script.js';
 import { sectionTeam, shiftPills, shiftEditor, readShiftEditor, notifyEvent } from './team.js';
 import { shiftSummary } from '../../shared/shifts.js';
+import { sectionPatch } from './patch.js';
+import { patchUsedCount } from '../../shared/patch.js';
 
 let ctx; // { backend, render, handleError, canEdit }
 const state = { onlyOpen: false };
@@ -24,6 +26,7 @@ const SECTIONS = [
   { id: 'team', label: 'Team', render: sectionTeam },
   { id: 'geraete', label: 'Geräte', render: sectionItems },
   { id: 'ablauf', label: 'Live-Script', render: sectionScript },
+  { id: 'kanaele', label: 'Kanäle', render: sectionPatch },
   { id: 'rueckkontrolle', label: 'Rückkontrolle', render: sectionReturnCheck },
   { id: 'verlauf', label: 'Verlauf', render: sectionHistory },
 ];
@@ -148,6 +151,7 @@ export async function viewEvent(id, sectionId) {
     team: team.needed ? `<span class="count ${team.complete ? 'done' : 'open'}">${team.filled}/${team.needed}</span>` : '',
     geraete: s.total ? `<span class="count">${s.total}</span>` : '',
     ablauf: event.live?.status === 'running' ? '<span class="count live">Live</span>' : event.cues?.length ? `<span class="count">${event.cues.length}</span>` : '',
+    kanaele: patchUsedCount(event) ? `<span class="count">${patchUsedCount(event)}</span>` : '',
     rueckkontrolle: event.returnCheck.completedAt ? '<span class="count">✓</span>' : s.total && s.offen < s.total ? `<span class="count">${s.total - s.offen}/${s.total}</span>` : '',
   };
   return `

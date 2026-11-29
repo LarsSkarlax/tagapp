@@ -192,7 +192,7 @@ test('API: Verbrauchsmaterial, Sets und Wissen', async () => {
 
   const backup = (await api('GET', '/api/export')).body;
   assert.equal(backup.articles.length, 2, 'Wissen ist in der Sicherung');
-  assert.equal(backup.schemaVersion, 6);
+  assert.equal(backup.schemaVersion, 7);
 });
 
 test('API: Datei-Anhänge im Wissen hochladen, ansehen, löschen', async () => {
@@ -302,6 +302,27 @@ test('API: Live-Script und Echtzeit-Kanal', async () => {
 
   ctrl.abort();
   await reader.cancel().catch(() => {});
+});
+
+test('API: Kanalbelegung', async () => {
+  const ev = (await api('POST', '/api/events', { title: 'Konzert' })).body;
+  assert.equal((await api('GET', '/api/patch-defaults')).body[0].inputs, 20);
+  assert.equal((await api('POST', `/api/events/${ev.id}/patch`, {}, null)).status, 401);
+  const created = await api('POST', `/api/events/${ev.id}/patch`, {});
+  assert.equal(created.status, 201);
+  const [mixer, box] = created.body.patch.devices;
+  const ch = await api('PATCH', `/api/events/${ev.id}/patch/devices/${mixer.id}/in/5`, { label: 'Snare', phantom: true });
+  assert.equal(ch.body.patch.devices[0].channels[0].label, 'Snare');
+  assert.equal((await api('PATCH', `/api/events/${ev.id}/patch/devices/${mixer.id}/seitlich/5`, { label: 'x' })).status, 400);
+  const upd = await api('PUT', `/api/events/${ev.id}/patch/devices/${box.id}`, { inputs: 16, outputs: 8, version: box.version });
+  assert.equal(upd.body.patch.devices[1].inputs, 16);
+  assert.equal((await api('PUT', `/api/events/${ev.id}/patch/devices/${box.id}`, { name: 'Alt', version: box.version })).status, 409);
+  const added = await api('POST', `/api/events/${ev.id}/patch/devices`, { name: 'Funk-Rack', inputs: 4, outputs: 0 });
+  assert.equal(added.status, 201);
+  const removed = await api('DELETE', `/api/events/${ev.id}/patch/devices/${added.body.patch.devices[2].id}`);
+  assert.equal(removed.body.patch.devices.length, 2);
+  const defaults = await api('PUT', '/api/patch-defaults', { devices: [{ name: 'Mischpult', inputs: 20, outputs: 20 }, { name: 'Stagebox', inputs: 16, outputs: 8 }] });
+  assert.equal(defaults.body[1].outputs, 8);
 });
 
 test('Liefert die Web-App aus', async () => {

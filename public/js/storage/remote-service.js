@@ -177,6 +177,15 @@ export class RemoteService {
   copyScript(eventId, fromEventId) { return this.#call('POST', `/events/${eventId}/script/copy`, { fromEventId }); }
   liveControl(eventId, input) { return this.#call('POST', `/events/${eventId}/live`, input); }
 
+  // Kanalbelegung
+  getPatchDefaults() { return this.#call('GET', '/patch-defaults'); }
+  setPatchDefaults(devices) { return this.#call('PUT', '/patch-defaults', { devices }); }
+  createPatch(eventId, { fromEventId } = {}) { return this.#call('POST', `/events/${eventId}/patch`, { fromEventId }); }
+  addPatchDevice(eventId, input) { return this.#call('POST', `/events/${eventId}/patch/devices`, input); }
+  updatePatchDevice(eventId, deviceId, input, version) { return this.#call('PUT', `/events/${eventId}/patch/devices/${deviceId}`, { ...input, version }); }
+  deletePatchDevice(eventId, deviceId) { return this.#call('DELETE', `/events/${eventId}/patch/devices/${deviceId}`); }
+  setPatchChannel(eventId, deviceId, dir, n, input) { return this.#call('PATCH', `/events/${eventId}/patch/devices/${deviceId}/${dir}/${n}`, input); }
+
   listArticles() { return this.#call('GET', '/articles'); }
   getArticle(id) { return this.#call('GET', `/articles/${id}`); }
   createArticle(input) { return this.#call('POST', '/articles', input); }

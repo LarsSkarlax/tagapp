@@ -6,7 +6,8 @@
 //   Lager             -> views/storage.js     (#/lager/<id> = Wagen/Box)
 //   Veranstaltungen   -> views/events.js      (mit eigenen Unter-Reitern,
 //                                               Team: views/team.js,
-//                                               Live-Script: views/script.js)
+//                                               Live-Script: views/script.js,
+//                                               Kanäle: views/patch.js)
 //   Live / Regie      -> views/live.js        (#/live/<id>, #/live/<id>/regie)
 //   Wissen            -> views/knowledge.js   (#/wissen/<id> = Anleitung)
 //   Einstellungen     -> views/settings.js    (Allgemein, Benutzer, Verlauf)
@@ -16,7 +17,7 @@ import { createBackend } from './backend.js';
 import { applyTheme, toggleTheme } from './theme.js';
 import { hydrateImages } from './images.js';
 import { hydrateAttachments } from './views/knowledge.js';
-import { $, $$, actions, changes, esc, toast, registerActions, initials } from './ui.js';
+import { $, $$, actions, changes, esc, toast, registerActions, initials, keepFocus } from './ui.js';
 import { initSearch } from './views/search.js';
 import { initHome, viewHome } from './views/home.js';
 import { initInventory, viewInventory } from './views/inventory.js';
@@ -25,6 +26,7 @@ import { initEvents, viewEvents, viewEvent } from './views/events.js';
 import { initTeam } from './views/team.js';
 import { initKnowledge, viewKnowledge } from './views/knowledge.js';
 import { initScript } from './views/script.js';
+import { initPatch } from './views/patch.js';
 import { initLive, viewLive } from './views/live.js';
 import { initSettings, viewSettings, linkedFile, syncFile } from './views/settings.js';
 
@@ -58,7 +60,10 @@ async function render() {
   document.body.dataset.page = page;
   const main = $('main');
   try {
-    main.innerHTML = await PAGES[page](id ? decodeURIComponent(id) : undefined, section);
+    const html = await PAGES[page](id ? decodeURIComponent(id) : undefined, section);
+    // Felder mit data-focus-key (z. B. in der Kanalbelegung) behalten beim
+    // Neuzeichnen Fokus und noch nicht gespeicherte Eingaben.
+    keepFocus(main, () => { main.innerHTML = html; });
     hydrateImages(main, backend.images);
     hydrateAttachments(main, backend.attachments);
   } catch (err) {
@@ -197,7 +202,7 @@ async function start() {
     user: () => backend.session.user,
     canEdit: () => Boolean(backend.session.user),
   };
-  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initLive, initKnowledge, initSettings]) init(context);
+  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initLive, initKnowledge, initSettings]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.
