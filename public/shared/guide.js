@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 4;
+export const GUIDE_REVISION = 5;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -25,6 +25,7 @@ Die [Startseite](#/start) ist die Übersicht beim Öffnen.
 
 - **Suche** ganz oben: ein Feld für alles – Name, Hersteller, Modell, Inventar- oder Seriennummer, Notizen, Wagen, Box, Set und Anleitungen. Bei jedem Treffer steht sofort, **wo er hingehört**, z. B. „📍 Kabelwagen 1 › Box 3“.
 - **Nächste Veranstaltungen** mit Datum und Anzahl der eingeplanten Geräte.
+- **Leute gesucht:** kommende Veranstaltungen, bei denen im Team noch Plätze frei sind. Rollen, die zu deinen Team-Labels passen, sind hervorgehoben.
 - **Rückkontrolle offen:** vergangene Veranstaltungen, bei denen noch nicht alles abgehakt ist.
 - **Nachkaufen:** Verbrauchsmaterial, das beim Mindestbestand oder darunter ist.
 - **Nicht einsatzbereit:** Geräte, die defekt oder in Reparatur sind.
@@ -62,7 +63,8 @@ Im [Lager](#/lager) stehen die Lagerorte als Baum, z. B. *Kabelwagen 1* mit *Box
 
 Unter [Veranstaltungen](#/veranstaltungen) (auf dem Handy „Events“) hat jede Veranstaltung eigene Reiter:
 
-- **Übersicht:** Titel, Datum, Ort und Notizen.
+- **Übersicht:** Titel, Datum, Beginn, Ort und Notizen.
+- **Team:** wer ist dabei? Siehe „Team und Benachrichtigungen“.
 - **Geräte:** was mitkommt und in welcher Anzahl. Ein Set nimmt man mit einem Haken samt Inhalt mit.
 - **Live-Script:** der Ablauf der Veranstaltung – siehe nächster Abschnitt.
 - **Kanäle:** die Kanalbelegung von Mischpult und Stagebox – siehe unten.
@@ -72,6 +74,17 @@ Unter [Veranstaltungen](#/veranstaltungen) (auf dem Handy „Events“) hat jede
 - **Verlauf:** alle Änderungen an dieser Veranstaltung.
 
 > Taucht ein fehlendes Kabel doch noch auf, lässt sich eine abgeschlossene Rückkontrolle wieder öffnen.
+
+# Team und Benachrichtigungen
+
+Beim Anlegen einer Veranstaltung legt man unter **„Wer wird gebraucht?“** fest, wie viele Leute man je Rolle braucht, z. B. 1× Licht, 1× Ton, 3× Auf-/Abbau. Vorschläge lassen sich antippen, eigene Rollen tippt man ein.
+
+- Mit dem Haken **„Alle per Push-Benachrichtigung informieren“** bekommen alle Mitglieder, die Benachrichtigungen eingeschaltet haben, sofort eine Nachricht. Antippen öffnet die Veranstaltung.
+- Im Reiter **Team** trägt man sich mit **„Ich bin dabei“** für eine Rolle ein (auch für mehrere) und mit „Austragen“ wieder aus. Man sieht sofort, welche Plätze besetzt und welche noch frei sind.
+- Fehlen noch Leute, schickt **„📣 Erinnern“** allen eine neue Nachricht mit den freien Rollen.
+- Admins können andere eintragen („Eintragen …“) und austragen.
+- **Benachrichtigungen einschalten:** pro Gerät unter [Einstellungen](#/einstellungen) → Benachrichtigungen. Das geht nur mit dem gemeinsamen Server über https://. Auf **iPhone/iPad** erst die App zum Home-Bildschirm hinzufügen (Safari → „Teilen“ → „Zum Home-Bildschirm“) und von dort öffnen.
+- Wer keine Benachrichtigungen bekommt, sieht freie Plätze trotzdem auf der Startseite unter „Leute gesucht“.
 
 # Live-Script
 
@@ -133,7 +146,7 @@ Im [Wissen](#/wissen) stehen Anleitungen und Tipps der AG, z. B. „Mischpult ei
 
 Unter [Einstellungen](#/einstellungen) (⚙︎):
 
-- **Allgemein:** Darstellung, wo die Daten liegen, Datei verbinden, Sicherung und „Als App installieren“.
+- **Allgemein:** Darstellung, Benachrichtigungen (pro Gerät), wo die Daten liegen, Datei verbinden, Sicherung und „Als App installieren“.
 - **Benutzer:** Admins legen Benutzer an, vergeben Rollen (Admin/Mitglied), setzen Passwörter zurück und deaktivieren Benutzer. Jedes Mitglied kann Namen und Passwort selbst ändern.
 - **Team-Labels** wie Licht, Ton, Stage zeigen, wer was macht. Im Live-Script bestimmen sie, welche Anweisungen jemand sieht. Rechte ändern sie nicht.
 - **Verlauf:** alle Änderungen mit Name und Zeit.

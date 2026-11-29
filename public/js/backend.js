@@ -11,6 +11,7 @@ import { LocalStore } from './storage/local-store.js';
 import { RemoteService } from './storage/remote-service.js';
 import { createImageApi } from './images.js';
 import { createAttachmentApi } from './attachments.js';
+import { createPushApi } from './push.js';
 
 const MODE_KEY = 'technik-inventar:storageMode';
 const TOKEN_KEY = 'technik-inventar:token';
@@ -49,6 +50,7 @@ export async function createBackend() {
   backend.session = session;
   backend.images = createImageApi(backend);
   backend.attachments = createAttachmentApi(backend);
+  backend.push = createPushApi(backend);
 
   backend.refreshSession = async () => {
     session.hasUsers = await backend.service.hasUsers();
@@ -80,6 +82,8 @@ export async function createBackend() {
   };
 
   backend.logout = async () => {
+    // Ein geteiltes iPad soll danach keine Nachrichten für diese Person mehr bekommen.
+    await backend.push.disable().catch(() => {});
     await backend.service.logout(session.token).catch(() => {});
     backend.setToken(null);
     session.user = null;

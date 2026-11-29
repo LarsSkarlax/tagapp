@@ -11,7 +11,7 @@ let server, app, base, dir, file;
 before(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'inventar-'));
   file = path.join(dir, 'inventar.json');
-  app = createApp(new JsonFileStore(file), { imageDir: path.join(dir, 'bilder'), attachmentDir: path.join(dir, 'anhaenge') });
+  app = createApp(new JsonFileStore(file), { imageDir: path.join(dir, 'bilder'), attachmentDir: path.join(dir, 'anhaenge'), pushFile: path.join(dir, 'push.json') });
   server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;

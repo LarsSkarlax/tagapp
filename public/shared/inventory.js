@@ -21,10 +21,11 @@
 //   - Lager (locations):         Lagerorte als Baum, z. B. Kabelwagen 1 › Box 3
 //   - Veranstaltungen (events):  Details, mitgenommene Geräte, Rückkontrolle
 //                                und das Live-Script (cues + live, siehe
-//                                shared/script.js) sowie die Kanalbelegung von
+//                                shared/script.js), die Kanalbelegung von
 //                                Mischpult und Stagebox (patch, siehe
-//                                shared/patch.js). Weitere Bausteine (Packliste,
-//                                Team …) kommen später als zusätzliche Felder dazu.
+//                                shared/patch.js) und die Team-Besetzung
+//                                (shifts, siehe shared/shifts.js): Wie viele Leute
+//                                braucht es je Rolle, und wer hat sich eingetragen?
 //   - Wissen (articles):         Anleitungen, optional mit Geräten verknüpft und
 //                                mit Datei-Anhängen (PDF, Bilder …). Die erste
 //                                Anleitung erklärt die App selbst (shared/guide.js).
@@ -41,6 +42,7 @@
 import { hashPassword, verifyPassword, randomHex, sha256 } from './auth.js';
 import { GUIDE_ID, GUIDE_REVISION, guideArticle } from './guide.js';
 import { sanitizeCue, emptyLive, applyLiveAction, MAX_CUES, liveState } from './script.js';
+import { sanitizeShifts as checkShifts, addToShift as addShiftPerson } from './shifts.js';
 import {
   deviceFields, sanitizePatchDefaults, patchDefaults, checkDirection, checkChannelNumber, channelPatch, channelUsed,
   channelContent, emptyChannel, MAX_PATCH_DEVICES,
@@ -209,6 +211,9 @@ export function migrate(input) {
     for (const e of event.items ?? []) { e.kind ??= 'geraet'; e.unit ??= ''; e.setId ??= null; }
     event.cues ??= [];
     for (const cue of event.cues) { cue.lines ??= []; cue.blocks ??= []; }
+    // Team-Besetzung und Uhrzeit (kamen nach v6 dazu, ohne Formatwechsel).
+    event.shifts ??= [];
+    event.time ??= '';
     event.live = { ...emptyLive(), ...(event.live ?? {}) };
   }
   for (const user of data.users) user.teams ??= [];
@@ -263,6 +268,21 @@ function labels(value, field, { max = MAX_TEAMS, maxLength = 30 } = {}) {
 function isoDate(value, field) {
   const v = text(value, field, { max: 10 });
   if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new ValidationError(`„${field}“ muss ein Datum (JJJJ-MM-TT) sein.`);
+  return v;
+}
+
+// shifts.js wirft einfache Fehler mit status 400 – hier werden daraus ValidationErrors.
+function validated(fn) {
+  return (...args) => {
+    try { return fn(...args); } catch (err) { throw err.status === 400 ? new ValidationError(err.message) : err; }
+  };
+}
+const sanitizeShifts = validated(checkShifts);
+const addToShift = validated(addShiftPerson);
+
+function clock(value, field) {
+  const v = text(value, field, { max: 5 });
+  if (v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw new ValidationError(`„${field}“ muss eine Uhrzeit (HH:MM) sein.`);
   return v;
 }
 
@@ -438,6 +458,7 @@ export function sanitizeEvent(input) {
   return {
     title: text(input.title, 'Veranstaltung', { required: true, max: 120 }),
     date: isoDate(input.date, 'Datum'),
+    time: clock(input.time, 'Uhrzeit'),
     location: text(input.location, 'Ort', { max: 120 }),
     notes: text(input.notes, 'Notizen', { max: 4000 }),
   };
@@ -997,6 +1018,7 @@ export class InventoryService {
         id: newId(), ...fields, items,
         returnCheck: { completedAt: null, completedBy: null },
         cues: [], live: emptyLive(),
+        shifts: sanitizeShifts(input.shifts ?? [], []),
         version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user),
       };
       data.events.push(event);
@@ -1011,8 +1033,11 @@ export class InventoryService {
       const event = find(data.events, id, 'Veranstaltung');
       checkVersion(event, expectedVersion, 'Diese Veranstaltung');
       Object.assign(event, sanitizeEvent({ ...event, ...input }));
+      const before = shiftsText(event);
+      if (input.shifts !== undefined) event.shifts = sanitizeShifts(input.shifts, event.shifts);
       touch(event, user);
-      this.#log(data, user, { type: 'event', entityId: id, entityName: event.title, action: 'update', text: 'Details geändert' });
+      const after = shiftsText(event);
+      this.#log(data, user, { type: 'event', entityId: id, entityName: event.title, action: 'update', text: before === after ? 'Details geändert' : `Besetzung: ${after || '–'}` });
       return event;
     });
   }
@@ -1025,6 +1050,64 @@ export class InventoryService {
       this.#log(data, user, { type: 'event', entityId: id, entityName: event.title, action: 'delete', text: 'Veranstaltung gelöscht' });
       return { id };
     });
+  }
+
+  // ---------- Team-Besetzung ----------
+
+  /**
+   * Trägt sich (oder als Admin: `userId`) für eine Rolle ein.
+   * Man darf mehrere Rollen übernehmen (z. B. Licht und Abbau).
+   */
+  async joinShift(eventId, shiftId, { userId } = {}) {
+    const actor = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const shift = find(event.shifts ?? [], shiftId, 'Rolle');
+      const person = this.#shiftPerson(data, actor, userId);
+      // Ohne touch(): Wer gerade die Details bearbeitet, soll keinen
+      // Konflikt bekommen, nur weil sich jemand eingetragen hat.
+      if (addToShift(shift, person, now())) {
+        const who = person.id === actor.id ? '' : ` (eingetragen von ${actor.displayName})`;
+        this.#log(data, actor, { type: 'event', entityId: event.id, entityName: event.title, action: 'shift', text: `${person.displayName} ist dabei: ${shift.role}${who}`, relatedIds: [person.id] });
+      }
+      return event;
+    });
+  }
+
+  /** Trägt sich (oder als Admin: `userId`) wieder aus. */
+  async leaveShift(eventId, shiftId, { userId } = {}) {
+    const actor = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const shift = find(event.shifts ?? [], shiftId, 'Rolle');
+      const person = this.#shiftPerson(data, actor, userId);
+      const entry = shift.people.find((p) => p.userId === person.id);
+      if (entry) {
+        shift.people = shift.people.filter((p) => p !== entry);
+        const who = person.id === actor.id ? '' : ` (ausgetragen von ${actor.displayName})`;
+        this.#log(data, actor, { type: 'event', entityId: event.id, entityName: event.title, action: 'shift', text: `${entry.name} ist nicht mehr dabei: ${shift.role}${who}`, relatedIds: [person.id] });
+      }
+      return event;
+    });
+  }
+
+  /** Vermerkt im Verlauf, dass jemand alle benachrichtigt hat (nur Server). */
+  async noteEventNotification(eventId, text) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      this.#log(data, user, { type: 'event', entityId: event.id, entityName: event.title, action: 'notify', text });
+      return { ok: true };
+    });
+  }
+
+  /** Für sich selbst darf jeder, für andere nur Admins. */
+  #shiftPerson(data, actor, userId) {
+    if (!userId || userId === actor.id) return actor;
+    if (actor.role !== 'admin') throw new ForbiddenError('Andere eintragen oder austragen dürfen nur Admins.');
+    const person = find(data.users, userId, 'Benutzer');
+    if (!person.active) throw new ValidationError(`${person.displayName} ist deaktiviert.`);
+    return person;
   }
 
   /**
@@ -1644,6 +1727,11 @@ export class InventoryService {
  * Was wurde bei einer Veranstaltung verbraucht? Nur Verbrauchsmaterial, das
  * schon abgehakt ist: [{ itemId, name, unit, kind, taken, returned, used }]
  */
+/** „1× Licht, 3× Auf-/Abbau“ – für den Verlauf. */
+function shiftsText(event) {
+  return (event.shifts ?? []).map((s) => `${s.needed}× ${s.role}`).join(', ');
+}
+
 export function eventConsumption(event) {
   return event.items
     .filter((e) => e.kind === 'verbrauch' && e.status !== 'offen')

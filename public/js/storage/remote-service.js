@@ -52,7 +52,7 @@ export class RemoteService {
       if (res.status === 401 && this.token && !path.startsWith('/auth/')) this.onUnauthorized?.();
       throw err;
     }
-    if (method !== 'GET' && !path.startsWith('/auth/')) this.#notify('self');
+    if (method !== 'GET' && !path.startsWith('/auth/') && !path.startsWith('/push/')) this.#notify('self');
     return data;
   }
 
@@ -157,6 +157,16 @@ export class RemoteService {
   checkEventSet(eventId, setId) { return this.#call('POST', `/events/${eventId}/sets/${setId}/check`, {}); }
   completeReturnCheck(eventId, options) { return this.#call('POST', `/events/${eventId}/return-check/complete`, options); }
   reopenReturnCheck(eventId) { return this.#call('POST', `/events/${eventId}/return-check/reopen`, {}); }
+
+  // Team-Besetzung und Benachrichtigungen
+  joinShift(eventId, shiftId, { userId } = {}) { return this.#call('POST', `/events/${eventId}/shifts/${shiftId}/join`, { userId }); }
+  leaveShift(eventId, shiftId, { userId } = {}) { return this.#call('POST', `/events/${eventId}/shifts/${shiftId}/leave`, { userId }); }
+  notifyEvent(eventId, { reminder = false } = {}) { return this.#call('POST', `/events/${eventId}/notify`, { reminder }); }
+  pushKey() { return this.#call('GET', '/push/key'); }
+  pushStatus(endpoint) { return this.#call('POST', '/push/status', { endpoint }); }
+  pushSubscribe(subscription) { return this.#call('POST', '/push/subscribe', { subscription }); }
+  pushUnsubscribe(endpoint) { return this.#call('POST', '/push/unsubscribe', { endpoint }); }
+  pushTest() { return this.#call('POST', '/push/test', {}); }
 
   // Live-Script
   addCue(eventId, input, { afterId } = {}) { return this.#call('POST', `/events/${eventId}/cues`, { ...input, afterId }); }

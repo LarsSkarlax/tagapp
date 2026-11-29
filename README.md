@@ -19,19 +19,35 @@ App der Veranstaltungstechnik-AG am AEG Sankt Augustin: Inventar, Lager, Veranst
   Für alle: **Lagerort** (Wagen/Box oder Set) und Platz, **Notizen**, **Fotos** (Kamera oder Galerie, bis zu 12, werden automatisch verkleinert), verknüpfte **Anleitungen**, Verlauf und die Veranstaltungen, bei denen es dabei war. Filter nach Art, Kategorie und Lagerort. **Excel-Export** (.xlsx) mit den Blättern „Inventar“, „Nach Lagerort“ (Packliste je Wagen/Box), „Nach Kategorie“, „Sets“ (Packliste je Case) und „Nachkaufen“ (Einkaufsliste).
 - **Lager:** Lagerorte als Baum, z. B. *Kabelwagen 1* mit *Box 1 – XLR*, *Box 2 – Strom*. Auf der Seite eines Wagens sieht man jede Box mit allem, was hineingehört, und kann direkt Geräte hinzufügen.
 - **Veranstaltungen:** eigener Bereich mit Unter-Reitern
-  - *Übersicht* (Datum, Ort, Notizen)
+  - *Übersicht* (Datum, Beginn, Ort, Notizen)
+  - *Team* (wer ist dabei?): Beim Anlegen legt man fest, wie viele Leute je Rolle gebraucht werden (z. B. 1× Licht, 1× Ton, 3× Auf-/Abbau). Alle bekommen eine **Push-Benachrichtigung** und tragen sich mit „Ich bin dabei“ für eine Rolle ein. Man sieht, welche Plätze besetzt und welche frei sind; „📣 Erinnern“ schickt eine neue Nachricht mit den freien Rollen. Admins können andere ein- und austragen. Offene Plätze stehen auch auf der Startseite unter **„Leute gesucht“** (für alle ohne Benachrichtigungen). Siehe [Push-Benachrichtigungen](#push-benachrichtigungen).
   - *Geräte* (was kommt mit, in welcher Anzahl)
   - *Live-Script* (Ablauf im Baukasten: Bausteine wie Einlass, Moderation, Musik, Umbau, Pause mit Uhrzeit, Dauer, Hinweis für alle und **Anweisungen je Team** – z. B. Licht „LX 12 – Bühne warm“, Ton „Funk 1 auf“). Während der Veranstaltung schaltet die **Regie** weiter (großer GO-Knopf, Tastatur oder Presenter-Fernbedienung), und alle Geräte zeigen in der **Live-Ansicht** sofort, was jetzt dran ist und was als Nächstes kommt – gefiltert nach den Team-Labels der Person, mit „Dein nächster Einsatz“. Ablauf aus einer anderen Veranstaltung übernehmen geht mit einem Klick. Für **Theater** gibt es Akte/Abschnitte (zuklappbar, mit Suche und Kompakt-Ansicht) und je Szene ein **Textbuch** mit dem Text der Rollen (`NAME: Text`, `(Regieanweisung)`, `@Licht (LX 14): Mondlicht`). Die Regie geht darin Zeile für Zeile weiter, alle Geräte scrollen mit; Schauspieler wählen ihre Rolle und sehen „Dein nächster Text“, die Technik „Gleich für dich“.
   - *Kanäle* (Kanalbelegung von **Mischpult und Stagebox**: pro Veranstaltung eine Tabelle je Gerät, welcher Ein- und Ausgang wofür benutzt wird – Verwendung, Gerät/Quelle mit Vorschlägen aus dem Inventar, 48 V, Notiz. Anzahl der Ein-/Ausgänge in den Einstellungen bzw. pro Veranstaltung einstellbar, weitere Geräte wie eine zweite Stagebox ergänzbar, von einer anderen Veranstaltung übernehmen, drucken.)
   - *Rückkontrolle* (nach der Veranstaltung abhaken: ✓ vorhanden, ✗ fehlt, ! beschädigt, Anzahl zurück, Notiz; bei jedem Gerät steht, wer es wann markiert hat). Sets als Block mit „✓ Komplett da“. Bei Verbrauchsmaterial trägt man ein, wie viel zurückkommt – der Rest gilt als verbraucht und wird beim Abschließen vom Bestand abgebucht.
   - *Verlauf*
-  Weitere Bausteine (Packliste, Team …) werden in `public/js/views/events.js` als neuer Eintrag in `SECTIONS` ergänzt.
+  Weitere Bausteine (Packliste, Bühnenplan …) werden in `public/js/views/events.js` als neuer Eintrag in `SECTIONS` ergänzt.
 - **Wissen:** Anleitungen und Tipps der AG („Mischpult einschalten“, „Funkstrecken koppeln“), sortiert nach Bereich (z. B. Licht, Ton, Stage). Einfache Formatierung: `# Überschrift`, `- Liste`, `1. Schritt`, `> Hinweis`, `**fett**`, Links. Anleitungen lassen sich mit Geräten und Sets verknüpfen und erscheinen dann auch auf deren Seite.
   - **Dateien anhängen:** PDF-Handbücher, Fotos, Text, Audio/Video oder beliebige andere Dateien (z. B. Szenen-Dateien vom Pult), bis zu 20 pro Anleitung mit je 25 MB. Hochladen mit „+ Datei“, schon beim Schreiben im Dialog oder am Computer per Ziehen auf die Seite. PDFs, Bilder, Text, Audio und Video lassen sich mit „Ansehen“ direkt in der App öffnen (auf Android-Handys ohne eingebauten PDF-Betrachter öffnet „Öffnen“ die Datei), alles andere wird heruntergeladen. Die Dateinamen werden bei der Suche mit durchsucht.
   - **Mitgeliefert:** Die erste Anleitung „So funktioniert die App“ erklärt alle Funktionen. Sie ist bei jedem neuen Datenbestand dabei und wird bei bestehenden einmalig ergänzt. Sie lässt sich bearbeiten oder löschen (und im Wissen wieder hinzufügen). Der Text steht in `public/shared/guide.js`; wer ihn dort ändert und `GUIDE_REVISION` erhöht, aktualisiert ihn überall, wo niemand ihn selbst bearbeitet hat.
 - **Einstellungen (⚙︎):** Darstellung, Speicherort, Datei, Sicherung · **Benutzer** mit **Team-Labels** (z. B. Licht, Ton, Stage – mit Übersicht „wer macht was“) · **Verlauf** aller Änderungen.
 - **Dark Mode:** Mond-/Sonnen-Knopf oben oder unter Einstellungen (Automatisch/Dunkel/Hell). Das dunkle Design ist extra gedimmt für die Arbeit hinter der Bühne.
 - **Bedienung je Gerät:** Am Computer stehen die Bereiche oben in der Kopfzeile, auf dem Handy als Leiste unten (mit dem Daumen erreichbar). Dialoge kommen auf dem Handy von unten. Geräte ohne Foto bekommen in Listen ein farbiges Kürzel (Farbe je Kategorie).
+
+## Push-Benachrichtigungen
+
+Push gibt es nur mit dem **gemeinsamen Server** (er verschickt die Nachrichten) und nur, wenn die App über **https://** läuft (Ausnahme: `localhost` am Server-Rechner). Jede Person schaltet sie pro Gerät unter *Einstellungen → Allgemein → Benachrichtigungen* ein.
+
+| Gerät | Was nötig ist |
+|---|---|
+| Android, Windows, Mac (Chrome, Edge, Firefox, Safari ab macOS 13) | Einschalten und erlauben, fertig. |
+| iPhone / iPad (ab iOS/iPadOS 16.4) | Erst in Safari „Teilen“ → **„Zum Home-Bildschirm“**, die App **von dort** öffnen, dann einschalten. Im normalen Safari-Tab bietet Apple kein Web Push an. |
+
+- Verschickt wird mit dem Standard **Web Push** (verschlüsselt nach RFC 8291, Absender-Nachweis VAPID) über die Push-Dienste von Google, Apple, Mozilla bzw. Microsoft. Es wird keine fremde Bibliothek und kein Konto bei einem Anbieter gebraucht. Der Server schickt nur an diese bekannten Push-Dienste.
+- Beim ersten Start erzeugt der Server ein Schlüsselpaar und speichert es zusammen mit den Abos der Geräte in `data/push.json` (änderbar mit `PUSH_FILE`). Diese Datei ist **nicht** in der Sicherung. Geht sie verloren, schalten alle Benachrichtigungen einfach neu ein.
+- Für den Dauerbetrieb `VAPID_SUBJECT` auf eine echte Kontaktadresse setzen, z. B. `VAPID_SUBJECT=mailto:technik-ag@schule.de` (Apple lehnt Fantasie-Adressen teilweise ab). Wer die Schlüssel lieber selbst verwaltet, setzt `VAPID_PUBLIC_KEY` und `VAPID_PRIVATE_KEY`.
+- Abos gehören zum angemeldeten Konto. Beim Abmelden wird das Abo des Geräts gelöscht, damit ein geteiltes iPad keine Nachrichten für die Person davor bekommt.
+- Benachrichtigen kann jedes angemeldete Mitglied, höchstens einmal pro Minute und Veranstaltung. Wer die Nachricht schickt, bekommt sie selbst nicht.
 
 ## Fotos und Datei-Anhänge
 
@@ -78,7 +94,7 @@ $env:HOST="0.0.0.0"; npm start  # Windows PowerShell
 
 Dann auf dem iPad/Handy `http://<IP-des-Rechners>:3000` öffnen. Für den Dauerbetrieb im Schulnetz gehört der Server hinter HTTPS (z. B. Reverse-Proxy), sonst gehen Passwörter unverschlüsselt durchs WLAN.
 
-Weitere Einstellungen über Umgebungsvariablen: `PORT` (Standard 3000), `DATA_FILE` (Standard `data/inventar.json`), `IMAGE_DIR` (Fotos) und `ATTACHMENT_DIR` (Datei-Anhänge, Standard `data/anhaenge` neben der Datendatei).
+Weitere Einstellungen über Umgebungsvariablen: `PORT` (Standard 3000), `DATA_FILE` (Standard `data/inventar.json`), `IMAGE_DIR` (Fotos), `ATTACHMENT_DIR` (Datei-Anhänge, Standard `data/anhaenge` neben der Datendatei), `PUSH_FILE` (Push-Abos und -Schlüssel, Standard `data/push.json`) und `VAPID_SUBJECT` (Kontaktadresse für die Push-Dienste, siehe oben).
 
 **Ohne Server:** Der Ordner `public/` ist eine reine statische Web-App und kann z. B. über GitHub Pages veröffentlicht werden. Dann speichert jedes Gerät für sich. (Installierbar als App und offline-fähig ist sie nur über `https://` oder `localhost`.)
 
@@ -97,6 +113,7 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
   shared/inventory.js           Fachlogik + Rechte + Verlauf – läuft im Browser UND auf dem Server
   shared/script.js              Live-Script: Bausteine, Textbuch lesen, „wo sind wir?“, Filter nach Team und Rolle
   shared/patch.js               Kanalbelegung: Geräte (Mischpult, Stagebox …) und Kanäle prüfen, zählen
+  shared/shifts.js              Team-Besetzung: Rollen je Veranstaltung, Eintragen, Text der Benachrichtigung
   shared/guide.js               mitgelieferte Anleitung „So funktioniert die App“
   shared/auth.js                Passwort-Hashing und Tokens (Web Crypto)
   shared/xlsx.js                kleiner Excel-Schreiber ohne fremde Bibliothek
@@ -108,7 +125,8 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
   js/images.js                  Fotos verkleinern, speichern, anzeigen
   js/attachments.js             Datei-Anhänge im Wissen (lokal/Server)
   js/markdown.js                kleiner, sicherer Markdown-Leser für Anleitungen
-  js/views/                     ein Modul pro Bereich: home (Start), search, inventory, storage, events,
+  js/push.js                    Push-Benachrichtigungen auf diesem Gerät ein-/ausschalten
+  js/views/                     ein Modul pro Bereich: home (Start), search, inventory, storage, events, team,
                                 script (Live-Script planen), live (Live-Ansicht + Regie), knowledge, settings
   js/storage/local-store.js     Speicher im Browser (IndexedDB)
   js/storage/file-sync.js       JSON-Datei: Export/Import, Datei verbinden (Chrome/Edge), Teilen auf iPad
@@ -116,6 +134,8 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
 src/
   server.js, app.js             optionaler Server mit REST-API
   live-hub.js                   Echtzeit-Kanal zu allen Geräten (Server-Sent Events)
+  push/web-push.js              Web Push ohne Bibliothek: Verschlüsselung (RFC 8291) und VAPID
+  push/PushService.js           Push-Abos der Geräte, Schlüssel, Versand an alle
   storage/JsonFileStore.js      Speicher als JSON-Datei auf dem Server
   storage/ImageStore.js         Fotos als Dateien auf dem Server
   storage/AttachmentStore.js    Datei-Anhänge als Dateien auf dem Server

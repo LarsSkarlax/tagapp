@@ -15,7 +15,7 @@ Sortiert grob danach, was als Nächstes am meisten bringt. Nichts davon ist fest
 - **Etiketten mit QR-Code/Barcode drucken** und in der App per Kamera scannen – zum schnellen Finden und Abhaken.
 - **Fotos von Schäden** direkt bei der Rückkontrolle aufnehmen.
 - **Nachkaufliste erweitern:** Preis, Lieferant und Bestelllink pro Material, „bestellt“ markieren, Liste per Teilen/E-Mail an die Lehrkraft schicken.
-- **Erinnerung bei Mindestbestand** (Push-Nachricht oder E-Mail), statt nur Hinweis in der App.
+- **Erinnerung bei Mindestbestand** (Push-Nachricht – die Technik dafür ist jetzt da – oder E-Mail), statt nur Hinweis in der App.
 - **Set-Inventur:** Ein Case unabhängig von Veranstaltungen durchgehen und abhaken („ist alles drin?“), mit Datum der letzten Prüfung.
 - **Verschachtelte Sets** (Case im Wagen im Case) und Set-Vorlagen („so ist ein Funk-Case bestückt“) für mehrere gleiche Cases.
 - **Ganzen Wagen/Box zur Veranstaltung mitnehmen:** In der Geräteauswahl „Kabelwagen 1“ anklicken, und alles darin ist eingeplant. Bei der Rückkontrolle nach Box sortiert abhaken („Box 3 komplett?“).
@@ -48,7 +48,7 @@ Sortiert grob danach, was als Nächstes am meisten bringt. Nichts davon ist fest
 
 ## AG-Organisation
 
-- **Team bei Veranstaltungen:** Reiter „Team“ – wer macht Licht/Ton/Stage, Vorschläge anhand der Team-Labels.
+- **Team bei Veranstaltungen erweitern** (Reiter „Team“ mit Push gibt es): automatische Erinnerung am Vortag an alle Eingetragenen, Nachricht an die Leitung, wenn sich jemand kurzfristig austrägt, Push nur an passende Team-Labels, Treffpunkt/Aufbauzeit je Rolle, Kalender-Eintrag (iCal) für die eigenen Einsätze, Statistik „wer hilft wie oft“.
 - **Rechte nach Bereich:** z. B. nur das Team „Licht“ darf Lichtpulte bearbeiten.
 - **Wissen erweitern:** Checklisten zum Abhaken (z. B. „Aufbau Aula“), Anleitung als PDF drucken.
 - **Wunschliste/Anschaffungen** mit Preis und Abstimmung.
