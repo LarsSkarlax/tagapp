@@ -149,6 +149,36 @@ export const loginHint = (what = 'Zum Bearbeiten') =>
 /** Symbol aus dem Satz in index.html, z. B. icon('calendar'). */
 export const icon = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
+/** Unter-Reiter der Hauptbereiche (ein Ort für alle, damit sie überall gleich heißen). */
+export const AREA_TABS = {
+  inventar: [
+    { id: 'liste', label: 'Geräte & Material', href: '#/inventar', icon: 'box' },
+    { id: 'lager', label: 'Lagerorte', href: '#/lager', icon: 'shelf' },
+  ],
+  veranstaltungen: [
+    { id: 'termine', label: 'Termine', href: '#/veranstaltungen', icon: 'calendar' },
+    { id: 'orte', label: 'Orte', href: '#/orte', icon: 'pin' },
+    { id: 'vorlagen', label: 'Vorlagen', href: '#/vorlagen', icon: 'sliders' },
+  ],
+};
+
+/**
+ * Kopf eines Bereichs mit Unter-Reitern, z. B. Inventar (Geräte & Material · Lagerorte)
+ * oder Veranstaltungen (Termine · Orte · Vorlagen). Alle Reiter eines Bereichs
+ * teilen sich Überschrift und Knöpfe rechts, damit man immer weiß, wo man ist.
+ *   tabs: [{ id, label, href, icon }]   actions: HTML für die Knöpfe rechts
+ */
+export function areaHead(title, tabs, activeId, actionsHtml = '') {
+  return `
+    <div class="toolbar area-toolbar">
+      <h1>${esc(title)}</h1>
+      ${actionsHtml ? `<div class="toolbar-actions">${actionsHtml}</div>` : ''}
+    </div>
+    <nav class="subnav area-tabs" aria-label="${esc(title)}">
+      ${tabs.map((t) => `<a href="${t.href}" class="${t.id === activeId ? 'active' : ''}" ${t.id === activeId ? 'aria-current="page"' : ''}>${t.icon ? icon(t.icon) : ''}<span>${esc(t.label)}</span>${t.badge ?? ''}</a>`).join('')}
+    </nav>`;
+}
+
 /** Initialen für Platzhalter: „Lars Skarlax“ → „LS“, „Gaffa“ → „G“. */
 export function initials(name = '') {
   const words = String(name).replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean);

@@ -175,7 +175,7 @@ async function dashboard({ items, locations, articles, events, place }) {
     }).join('')}</div>
 
     ${top.length ? `
-      <div class="section-head"><h2>Lager</h2>${moreLink('#/lager')}</div>
+      <div class="section-head"><h2>Lagerorte</h2>${moreLink('#/lager')}</div>
       <div class="grid">${top.map((l) => `
         <a class="card tile" href="#/lager/${esc(l.id)}">
           <span class="tile-ico">${icon('shelf')}</span>
@@ -225,7 +225,7 @@ function focusPanel(e, t) {
     e.cues?.length && ctx.canEdit() ? btn(`#/live/${esc(e.id)}/regie`, '🎬', 'Regie', live ? 'Weiterschalten' : 'GO-Knopf') : '',
     btn(`${base}/team`, sectionIcon.team, 'Team', team.needed ? `${team.filled}/${team.needed} besetzt` : 'Wer ist dabei?', team.open ? 'is-warn' : ''),
     btn(`${base}/geraete`, sectionIcon.geraete, 'Geräte', check.total ? plural(check.total, 'Eintrag', 'Einträge') : 'Noch nichts eingeplant'),
-    e.cues?.length ? '' : btn(`${base}/ablauf`, sectionIcon.ablauf, 'Live-Script', 'Ablauf planen'),
+    e.cues?.length ? '' : btn(`${base}/ablauf`, sectionIcon.ablauf, 'Ablauf', 'Live-Script planen'),
     btn(`${base}/kanaele`, sectionIcon.kanaele, 'Kanäle', patch ? `${patch} belegt` : 'Belegung'),
     stagePlans(e).length ? btn(`${base}/buehne`, sectionIcon.buehne, 'Bühne', stagePlans(e).length === 1 ? 'Plan' : `${stagePlans(e).length} Pläne`) : '',
   ].filter(Boolean).join('');
@@ -258,7 +258,7 @@ function firstSteps() {
     <section class="panel">
       ${panelHead('check', 'So geht’s los')}
       <div class="steps">
-        ${step(1, 'shelf', 'Lager anlegen', 'Kabelwagen, Schränke und ihre Boxen', '#/lager')}
+        ${step(1, 'shelf', 'Lagerorte anlegen', 'Kabelwagen, Schränke und ihre Boxen', '#/lager')}
         ${step(2, 'box', 'Inventar erfassen', 'Geräte, Material und Flight Cases', '#/inventar')}
         ${step(3, 'calendar', 'Veranstaltung planen', 'Geräte einplanen und danach zurück abhaken', '#/veranstaltungen')}
       </div>

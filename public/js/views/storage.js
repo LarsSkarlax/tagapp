@@ -1,9 +1,9 @@
-// Bereich „Lager“: Wagen, Schränke, Regale … mit ihren Boxen/Fächern.
+// Inventar › Lagerorte: Wagen, Schränke, Regale … mit ihren Boxen/Fächern.
 // Auf jeder Seite sieht man, was dort hineingehört.
 
 import { locationIndex, placeIndex } from '../../shared/inventory.js';
 import {
-  $, esc, toast, confirmDialog, registerActions, changedBy, locationOptions, locationLinks, loginHint, countText,
+  $, esc, toast, confirmDialog, registerActions, changedBy, locationOptions, locationLinks, loginHint, countText, icon, areaHead, AREA_TABS,
 } from '../ui.js';
 import { thumbHtml } from '../images.js';
 import { itemSide } from './inventory.js';
@@ -63,10 +63,7 @@ export async function viewStorage(id) {
   const top = loc.children(null);
   const unassigned = map.get(null) ?? [];
   return `
-    <div class="toolbar">
-      <h1>Lager</h1>
-      ${ctx.canEdit() ? '<button class="btn primary" data-action="new-location">+ Lagerort</button>' : ''}
-    </div>
+    ${areaHead('Inventar', AREA_TABS.inventar, 'lager', ctx.canEdit() ? '<button class="btn primary" data-action="new-location">+ Lagerort</button>' : '')}
     <p class="muted small">Wagen, Schränke oder Regale – und darin Boxen oder Fächer. Tippe auf einen Lagerort, um zu sehen, was dort hineingehört.</p>
     ${ctx.canEdit() ? '' : loginHint('Um Lagerorte anzulegen oder zu ändern,')}
     ${top.length ? `<div class="grid">${top.map((l) => {
@@ -115,7 +112,7 @@ async function viewLocation(id) {
   };
 
   return `
-    <p><a href="#/lager">← Lager</a>${here.parentId ? ` <span class="muted">·</span> ${locationLinks(loc, here.parentId)}` : ''}</p>
+    <p class="crumbs"><a href="#/lager">${icon('arrow-left')} Lagerorte</a>${here.parentId ? ` <span class="muted">›</span> ${locationLinks(loc, here.parentId)}` : ''}</p>
     <div class="toolbar">
       <div>
         <h1>${esc(here.name)}</h1>

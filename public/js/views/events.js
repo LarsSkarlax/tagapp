@@ -1,16 +1,18 @@
-// Bereich „Veranstaltungen“.
+// Veranstaltungen › Termine: Liste und die Seite einer Veranstaltung.
 //
-// Eine Veranstaltung hat mehrere Abschnitte (Reiter). Neue Funktionen – z. B.
-// Packliste – werden einfach als weiterer Eintrag in
-// SECTIONS ergänzt: { id, label, render(event) }.
-// Der Reiter „Team“ (wer ist dabei?) steht in views/team.js, „Bühne“ in views/stage.js.
+// Eine Veranstaltung hat mehrere Abschnitte (Reiter), sortiert wie die Arbeit
+// abläuft: Übersicht · Vorbereiten (Team, Geräte, Bühne, Kanäle, Ablauf) ·
+// Danach (Rückkontrolle). Neue Funktionen – z. B. Packliste – werden einfach
+// als weiterer Eintrag in SECTIONS ergänzt: { id, label, group, render(event) }.
+// Der Reiter „Team“ (wer ist dabei?) steht in views/team.js, „Bühne“ in
+// views/stage.js, „Kanäle“ in views/patch.js, „Ablauf“ (Live-Script) in views/script.js.
 
 import {
   CONDITION_LABEL, RETURN_STATUS_LABEL, summarizeReturnCheck, eventConsumption, placeIndex, amountText,
 } from '../../shared/inventory.js';
 import {
   $, $$, esc, fmtDate, fmtDateTime, today, groupBy, toast, confirmDialog, textDialog, registerActions, registerChanges,
-  changedBy, loginHint, historyHtml, amount, plural, icon,
+  changedBy, loginHint, historyHtml, amount, plural, icon, areaHead, AREA_TABS,
 } from '../ui.js';
 import { sectionScript } from './script.js';
 import { sectionTeam, shiftPills, shiftEditor, readShiftEditor, notifyEvent } from './team.js';
@@ -24,18 +26,20 @@ import { stagePlans, stageElementCount } from '../../shared/stage.js';
 let ctx; // { backend, render, handleError, canEdit }
 const state = { onlyOpen: false };
 
-// icon: Symbol aus index.html. summary(event): Kachel auf der Übersicht
-// ({ value, sub, tone: 'ok' | 'warn' | 'live' | '' }) – ohne summary gibt es
-// eine einfache Kachel „öffnen“.
+// icon: Symbol aus index.html. group: Phase der Arbeit (in der Reiter-Leiste
+// durch einen Strich getrennt, auf der Übersicht mit Überschrift).
+// summary(event): Kachel auf der Übersicht ({ value, sub, tone: 'ok' | 'warn' | 'live' | '' }).
+// hidden: kein eigener Reiter (Verlauf steht unten auf der Übersicht, „Alle“ führt hin).
+const GROUPS = { vorbereiten: 'Vorbereiten', danach: 'Nach der Veranstaltung' };
 const SECTIONS = [
   { id: 'uebersicht', label: 'Übersicht', icon: 'info', render: sectionOverview },
-  { id: 'team', label: 'Team', icon: 'users', render: sectionTeam, summary: teamSummary },
-  { id: 'geraete', label: 'Geräte', icon: 'box', render: sectionItems, summary: itemsSummary },
-  { id: 'ablauf', label: 'Live-Script', icon: 'list', render: sectionScript, summary: scriptSummary },
-  { id: 'kanaele', label: 'Kanäle', icon: 'plug', render: sectionPatch, summary: patchSummary },
-  { id: 'buehne', label: 'Bühne', icon: 'stage', render: sectionStage, summary: stageSummary },
-  { id: 'rueckkontrolle', label: 'Rückkontrolle', icon: 'check-square', render: sectionReturnCheck, summary: returnSummary },
-  { id: 'verlauf', label: 'Verlauf', icon: 'clock', render: sectionHistory },
+  { id: 'team', label: 'Team', icon: 'users', group: 'vorbereiten', render: sectionTeam, summary: teamSummary },
+  { id: 'geraete', label: 'Geräte', icon: 'box', group: 'vorbereiten', render: sectionItems, summary: itemsSummary },
+  { id: 'buehne', label: 'Bühne', icon: 'stage', group: 'vorbereiten', render: sectionStage, summary: stageSummary },
+  { id: 'kanaele', label: 'Kanäle', icon: 'plug', group: 'vorbereiten', render: sectionPatch, summary: patchSummary },
+  { id: 'ablauf', label: 'Ablauf', icon: 'list', group: 'vorbereiten', render: sectionScript, summary: scriptSummary },
+  { id: 'rueckkontrolle', label: 'Rückkontrolle', short: 'Kontrolle', icon: 'check-square', group: 'danach', render: sectionReturnCheck, summary: returnSummary },
+  { id: 'verlauf', label: 'Verlauf', icon: 'clock', hidden: true, render: sectionHistory },
 ];
 
 /** Reiter einer Veranstaltung (für die Schnellsuche und die Startseite). */
@@ -142,13 +146,7 @@ export async function viewEvents() {
   const todays = upcoming.filter((e) => e.date === t);
   const later = upcoming.filter((e) => e.date !== t);
   return `
-    <div class="toolbar">
-      <h1>Veranstaltungen</h1>
-      <div class="patch-buttons">
-        <a class="btn" href="#/orte" title="Aula, Forum, Schulhof … für Bühnenpläne">${icon('pin')}Orte</a>
-        ${ctx.canEdit() ? '<button class="btn primary" data-action="new-event">+ Veranstaltung</button>' : ''}
-      </div>
-    </div>
+    ${areaHead('Veranstaltungen', AREA_TABS.veranstaltungen, 'termine', ctx.canEdit() ? '<button class="btn primary" data-action="new-event">+ Veranstaltung</button>' : '')}
     ${ctx.canEdit() ? '' : loginHint('Um Veranstaltungen anzulegen oder Geräte abzuhaken,')}
     ${!events.length ? '<p class="empty">Noch keine Veranstaltungen. Leg eine an, plane die Geräte ein und hake sie danach bei der Rückkontrolle ab.</p>' : ''}
     ${todays.length ? `<h3>Heute</h3><ul class="list">${todays.map((e) => eventRow(e, t)).join('')}</ul>` : ''}
@@ -187,7 +185,7 @@ export async function viewEvent(id, sectionId) {
       </div>
     </div>
     <nav class="subnav subnav-sticky" aria-label="Abschnitte der Veranstaltung">
-      ${SECTIONS.map((x) => `<a href="#/veranstaltungen/${esc(event.id)}/${x.id}" class="${x === section ? 'active' : ''}" ${x === section ? 'aria-current="page"' : ''}>${x.icon ? icon(x.icon) : ''}<span>${x.label}</span>${tabBadge[x.id] ?? ''}</a>`).join('')}
+      ${SECTIONS.filter((x) => !x.hidden).map((x, i, list) => `${i && x.group !== list[i - 1].group ? '<span class="subnav-sep" aria-hidden="true"></span>' : ''}<a href="#/veranstaltungen/${esc(event.id)}/${x.id}" class="${x === section ? 'active' : ''}" ${x === section ? 'aria-current="page"' : ''} ${x.group ? `title="${esc(GROUPS[x.group])}: ${esc(x.label)}"` : ''}>${x.icon ? icon(x.icon) : ''}${x.short ? `<span class="tab-long">${x.label}</span><span class="tab-short">${x.short}</span>` : `<span>${x.label}</span>`}${tabBadge[x.id] ?? ''}</a>`).join('')}
     </nav>
     <div id="event-view" data-event="${esc(event.id)}" data-version="${event.version}">
       ${await section.render(event)}
@@ -266,9 +264,15 @@ function returnSummary(event) {
   return { value: `${s.total - s.offen}/${s.total}`, sub: 'geprüft', progress: Math.round(((s.total - s.offen) / s.total) * 100) };
 }
 
-/** Kacheln für alle Reiter: Stand auf einen Blick, ein Tipp führt hin. */
+/** Kacheln für alle Reiter, nach Phase gruppiert: Stand auf einen Blick, ein Tipp führt hin. */
 function overviewTiles(event) {
-  return SECTIONS.filter((x) => x.id !== 'uebersicht' && x.id !== 'verlauf').map((x) => {
+  return Object.entries(GROUPS).map(([group, title]) => `
+    <h2 class="ov-group">${esc(title)}</h2>
+    <div class="ov-grid">${groupTiles(event, group)}</div>`).join('');
+}
+
+function groupTiles(event, group) {
+  return SECTIONS.filter((x) => x.group === group && !x.hidden).map((x) => {
     const sum = x.summary ? x.summary(event) : { value: '', sub: 'Öffnen' };
     return `
       <a class="card ov-tile ${sum.tone ? `tone-${sum.tone}` : ''}" href="#/veranstaltungen/${esc(event.id)}/${x.id}">
@@ -280,10 +284,12 @@ function overviewTiles(event) {
   }).join('');
 }
 
-function sectionOverview(event) {
+async function sectionOverview(event) {
   const used = consumptionText(event);
+  const history = ctx.canEdit() ? await svc().listHistory({ entityId: event.id, limit: 5 }).catch(() => []) : [];
   return `
-    <div class="ov-grid">${overviewTiles(event)}</div>
+    ${overviewTiles(event)}
+    <h2 class="ov-group">Angaben</h2>
     <section class="card pad">
       <dl class="details">
         <dt>Datum</dt><dd>${event.date ? esc(fmtDate(event.date)) : '–'}${event.time ? ` · ${esc(event.time)} Uhr` : ''}</dd>
@@ -294,7 +300,10 @@ function sectionOverview(event) {
       <p class="muted small">${changedBy(event)}</p>
       ${ctx.canEdit() ? `<button class="btn" data-action="edit-event">${icon('pencil')} Bearbeiten</button>
       <button class="btn danger" data-action="delete-event">Löschen</button>` : ''}
-    </section>`;
+    </section>
+    ${history.length ? `
+      <div class="section-head"><h2 class="ov-group">Zuletzt geändert</h2><a class="more" href="#/veranstaltungen/${esc(event.id)}/verlauf">Ganzer Verlauf ${icon('chevron')}</a></div>
+      ${historyHtml(history, { withEntity: false })}` : ''}`;
 }
 
 // --- Abschnitt: Geräte (was kommt mit?) ---
@@ -487,7 +496,7 @@ function sectionReturnCheck(event) {
 
 async function sectionHistory(event) {
   if (!ctx.canEdit()) return loginHint('Um den Verlauf zu sehen,');
-  return historyHtml(await svc().listHistory({ entityId: event.id, limit: 200 }), { withEntity: false });
+  return `<h2>Verlauf dieser Veranstaltung</h2>` + historyHtml(await svc().listHistory({ entityId: event.id, limit: 200 }), { withEntity: false });
 }
 
 // ---------- Anlegen / Bearbeiten ----------

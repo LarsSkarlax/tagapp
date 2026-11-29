@@ -163,7 +163,7 @@ nav.tabs a.active .ico { color: var(--brand); }
   .brand-text small { display: none; }
   nav.tabs {
     position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; margin: 0;
-    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; overflow: visible;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; overflow: visible;
     padding: 6px max(4px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
     background: var(--card); background: var(--tabbar); color: var(--muted);
     -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
@@ -1217,3 +1217,32 @@ dialog .cmdk-search { display: flex; font-size: 1rem; }
   .stage-legend-table tr.on td { background: none; }
 }
 #stage-plan-dialog [hidden], #stage-venue-dialog [hidden] { display: none !important; }
+
+/* ---------- Bereiche mit Unter-Reitern (areaHead in ui.js) ---------- */
+.area-toolbar { margin-bottom: 0; }
+.area-tabs { margin-top: 8px; }
+/* Strich zwischen den Phasen einer Veranstaltung (Übersicht | Vorbereiten | Danach) */
+.subnav-sep { flex: 0 0 1px; align-self: center; height: 24px; background: var(--line); margin: 0 6px; }
+@media (max-width: 760px) { .subnav-sep { height: 36px; margin: 0; } }
+/* Überschriften der Kachel-Gruppen auf der Übersicht einer Veranstaltung */
+.ov-group { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; margin: 18px 0 8px; }
+.ov-group:first-child { margin-top: 4px; }
+.section-head .ov-group { margin: 0; }
+/* Handy: alle Reiter einer Veranstaltung möglichst ohne Seitwärts-Scrollen */
+@media (max-width: 760px) {
+  .subnav-sticky a { min-width: 0; flex: 1 0 auto; padding: 8px 4px; font-size: .7rem; }
+  .subnav-sticky a .count { left: calc(50% + 4px); }
+}
+.subnav .tab-short { display: none; }
+@media (max-width: 760px) {
+  .subnav .tab-short { display: inline; }
+  .subnav .tab-long { display: none; }
+}
+/* iPad hochkant: Reiter wie am Handy (Symbol über Text), damit alle in eine Zeile passen */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .subnav-sticky { gap: 2px; }
+  .subnav-sticky a { flex: 1 0 auto; flex-direction: column; gap: 2px; padding: 8px 8px; font-size: .82rem; position: relative; }
+  .subnav-sticky a .ico { width: 20px; height: 20px; }
+  .subnav-sticky a .count { position: absolute; top: 2px; left: calc(50% + 6px); font-size: .62rem; padding: 0 5px; }
+  .subnav-sep { height: 36px; margin: 0 2px; }
+}

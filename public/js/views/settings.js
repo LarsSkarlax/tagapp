@@ -1,16 +1,17 @@
-// Bereich „Einstellungen“ mit Unter-Reitern:
-//   Allgemein – Darstellung, Benachrichtigungen, Speicherort, Kanalbelegung (views/patch.js), Datei, Sicherung, Installation
-//   Benutzer  – Benutzer anlegen/ändern, eigenes Passwort, Team-Labels (Licht, Ton …)
-//   Verlauf   – alle Änderungen, neueste zuerst
+// Bereich „Einstellungen“ (⚙︎ oben) mit Unter-Reitern:
+//   Dieses Gerät      – Benachrichtigungen, Darstellung, Als App installieren (gilt nur hier)
+//   Daten & Sicherung – Speicherort, Datei, Sicherung (gilt für alle)
+//   Benutzer          – Benutzer anlegen/ändern, eigenes Passwort, Team-Labels (Licht, Ton …)
+//   Verlauf           – alle Änderungen, neueste zuerst
+// Vorlagen für Veranstaltungen (Kanalbelegung, Bühnen-Bausteine) stehen unter
+// Veranstaltungen › Vorlagen (views/templates.js).
 
 import { ROLES, ROLE_LABEL, SUGGESTED_TEAMS } from '../../shared/inventory.js';
 import { getStorageMode, setStorageMode } from '../backend.js';
 import { getTheme, setTheme } from '../theme.js';
-import { patchDefaultsCard } from './patch.js';
-import { stageTypesCard } from './stage.js';
 import { LinkedFile, canLinkFile, downloadJson, pickJsonFile } from '../storage/file-sync.js';
 import {
-  $, actions, esc, today, toast, confirmDialog, registerActions, registerChanges, historyHtml, loginHint, fmtDateTime, labelPills,
+  $, actions, esc, today, toast, confirmDialog, registerActions, registerChanges, historyHtml, loginHint, fmtDateTime, labelPills, areaHead,
 } from '../ui.js';
 
 export const linkedFile = new LinkedFile();
@@ -19,10 +20,12 @@ const svc = () => ctx.backend.service;
 const historyState = { limit: 200 };
 
 const SECTIONS = [
-  { id: 'allgemein', label: 'Allgemein', render: sectionGeneral },
-  { id: 'benutzer', label: 'Benutzer', render: sectionUsers },
-  { id: 'verlauf', label: 'Verlauf', render: sectionHistory },
+  { id: 'geraet', label: 'Dieses Gerät', icon: 'sun', render: sectionDevice },
+  { id: 'daten', label: 'Daten & Sicherung', icon: 'shelf', render: sectionData },
+  { id: 'benutzer', label: 'Benutzer', icon: 'users', render: sectionUsers },
+  { id: 'verlauf', label: 'Verlauf', icon: 'clock', render: sectionHistory },
 ];
+const OLD_SECTIONS = { allgemein: 'geraet' }; // alte Lesezeichen
 
 export function initSettings(context) {
   ctx = context;
@@ -30,18 +33,36 @@ export function initSettings(context) {
 }
 
 export async function viewSettings(sectionId) {
-  const section = SECTIONS.find((s) => s.id === sectionId) ?? SECTIONS[0];
+  const wanted = OLD_SECTIONS[sectionId] ?? sectionId;
+  const section = SECTIONS.find((s) => s.id === wanted) ?? SECTIONS[0];
+  const tabs = SECTIONS.map((x) => ({ ...x, href: `#/einstellungen/${x.id}` }));
   return `
-    <h1>Einstellungen</h1>
-    <nav class="subnav" aria-label="Einstellungen">
-      ${SECTIONS.map((x) => `<a href="#/einstellungen/${x.id}" class="${x === section ? 'active' : ''}">${x.label}</a>`).join('')}
-    </nav>
+    ${areaHead('Einstellungen', tabs, section.id)}
     ${await section.render()}`;
 }
 
-// ---------- Allgemein ----------
+// ---------- Dieses Gerät ----------
 
-async function sectionGeneral() {
+async function sectionDevice() {
+  const theme = getTheme();
+  return `
+    <p class="muted">Diese Einstellungen gelten nur für dieses Gerät und diesen Browser.</p>
+    ${await pushBlock()}
+    <section class="card pad">
+      <h2>Darstellung</h2>
+      <p class="muted small">„Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Umschalten geht auch jederzeit oben mit dem Mond-/Sonnen-Knopf.</p>
+      ${[['auto', 'Automatisch (wie das Gerät)'], ['dark', 'Dunkel'], ['light', 'Hell']].map(([v, label]) =>
+        `<label class="radio"><input type="radio" name="theme" value="${v}" data-change="theme" ${theme === v ? 'checked' : ''}> ${label}</label>`).join('')}
+    </section>
+    <section class="card pad">
+      <h2>Als App installieren</h2>
+      <p class="muted small"><strong>iPad/iPhone:</strong> In Safari auf „Teilen“ → „Zum Home-Bildschirm“. <strong>Android:</strong> In Chrome im Menü „App installieren“. <strong>Windows/Mac:</strong> In Chrome/Edge rechts in der Adressleiste auf das Installieren-Symbol.</p>
+    </section>`;
+}
+
+// ---------- Daten & Sicherung ----------
+
+async function sectionData() {
   const { backend } = ctx;
   const mode = getStorageMode();
   const isAdmin = ctx.user()?.role === 'admin';
@@ -62,15 +83,7 @@ async function sectionGeneral() {
       <p class="muted small">Dieser Browser kann nicht direkt in eine Datei speichern (das geht nur in Chrome/Edge am Computer). Die Daten liegen sicher im Speicher dieses Geräts. Nutze „Sicherung speichern“, um eine Datei zu erhalten, z. B. für iCloud oder zum Weitergeben.</p>
     </section>`;
 
-  const theme = getTheme();
   return `
-    ${await pushBlock()}
-    <section class="card pad">
-      <h2>Darstellung</h2>
-      <p class="muted small">„Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Umschalten geht auch jederzeit oben mit dem Mond-/Sonnen-Knopf.</p>
-      ${[['auto', 'Automatisch (wie das Gerät)'], ['dark', 'Dunkel'], ['light', 'Hell']].map(([v, label]) =>
-        `<label class="radio"><input type="radio" name="theme" value="${v}" data-change="theme" ${theme === v ? 'checked' : ''}> ${label}</label>`).join('')}
-    </section>
     <section class="card pad">
       <h2>Wo liegen die Daten?</h2>
       <p>Aktuell: <strong>${backend.kind === 'server' ? 'auf dem gemeinsamen Server (alle Geräte sehen dasselbe)' : 'nur auf diesem Gerät'}</strong>.</p>
@@ -79,20 +92,14 @@ async function sectionGeneral() {
       <label class="radio"><input type="radio" name="mode" value="auto" data-change="storage-mode" ${mode === 'auto' ? 'checked' : ''}> Automatisch (Server, wenn vorhanden)</label>
       <label class="radio"><input type="radio" name="mode" value="local" data-change="storage-mode" ${mode === 'local' ? 'checked' : ''}> Immer nur auf diesem Gerät</label>
     </section>
-    ${await patchDefaultsCard()}
-    ${await stageTypesCard()}
     ${fileBlock}
     <section class="card pad">
       <h2>Sicherung</h2>
-      <p class="muted small">Speichert alles (Inventar, Lager, Veranstaltungen, Benutzer, Verlauf) als JSON-Datei bzw. stellt eine Sicherung wieder her. Beim Einlesen wird der aktuelle Stand ersetzt. Fotos sind bewusst nicht enthalten, sie bleiben nur in der App. Für eine Tabelle zum Weitergeben gibt es im Inventar den Excel-Export.</p>
+      <p class="muted small">Speichert alles (Inventar, Lager, Veranstaltungen, Benutzer, Verlauf) als JSON-Datei bzw. stellt eine Sicherung wieder her. Beim Einlesen wird der aktuelle Stand ersetzt. Fotos sind bewusst nicht enthalten, sie bleiben nur in der App. Für eine Tabelle zum Weitergeben gibt es den <a href="#/inventar">Excel-Export im Inventar</a>.</p>
       ${isAdmin || noUsers ? `
         ${isAdmin ? '<button class="btn" data-action="export-json">Sicherung speichern</button>' : ''}
         <button class="btn" data-action="import-json">Sicherung einlesen …</button>`
       : '<p class="muted small">Nur für Admins.</p>'}
-    </section>
-    <section class="card pad">
-      <h2>Als App installieren</h2>
-      <p class="muted small"><strong>iPad/iPhone:</strong> In Safari auf „Teilen“ → „Zum Home-Bildschirm“. <strong>Android:</strong> In Chrome im Menü „App installieren“. <strong>Windows/Mac:</strong> In Chrome/Edge rechts in der Adressleiste auf das Installieren-Symbol.</p>
     </section>`;
 }
 

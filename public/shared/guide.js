@@ -6,20 +6,33 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 7;
+export const GUIDE_REVISION = 8;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
 > Kurz gesagt: **Ansehen darf jeder, ändern nur, wer angemeldet ist.** Oben rechts geht es zur Anmeldung, zu den Einstellungen (⚙︎) und zum Hell/Dunkel-Knopf (Mond/Sonne).
 
+# Aufbau der App
+
+Die App hat vier Bereiche. Jeder hat oben eigene Reiter, so findet man alles an derselben Stelle:
+
+- **Start:** Was steht an, was ist offen? Dazu die Suche über alles.
+- **Veranstaltungen** (Reiter *Termine · Orte · Vorlagen*): alles rund um Auftritte – planen, live durchführen, nachbereiten.
+- **Inventar** (Reiter *Geräte & Material · Lagerorte*): was die AG besitzt und wo es hingehört.
+- **Wissen:** Anleitungen, Handbücher und Tipps.
+
+Dazu oben rechts: **Einstellungen (⚙︎)** für dieses Gerät, Daten, Benutzer und Verlauf.
+
+Eine Veranstaltung hat ihre Reiter in der Reihenfolge, in der man arbeitet: **Übersicht** · *Vorbereiten:* **Team, Geräte, Bühne, Kanäle, Ablauf** · *Danach:* **Rückkontrolle**. Am Tag selbst führen **Live-Ansicht** und **Regie** oben rechts durch den Ablauf.
+
 # Bedienung
 
-- **Am Computer** stehen die Bereiche oben in der Kopfzeile: Start, Veranstaltungen, Inventar, Lager, Wissen.
+- **Am Computer** stehen die Bereiche oben in der Kopfzeile: Start, Veranstaltungen, Inventar, Wissen.
 - **Auf dem Handy** sind sie unten als Leiste (mit dem Daumen erreichbar). Dialoge kommen dort von unten.
 - **Schnellsuche (🔍 oben, am Computer Strg+K bzw. ⌘K oder einfach „/“):** von jeder Seite aus in Sekunden ans Ziel. Ohne Eingabe stehen dort das, was gerade **live** läuft, die **nächste Veranstaltung** mit allen Reitern, **zuletzt Geöffnetes** und Befehle wie „Neue Veranstaltung“ oder „Dunkel schalten“. Mit Eingabe findet sie Veranstaltungen, Geräte (mit Lagerort, z. B. „📍 Kabelwagen 1 › Box 1“), Boxen, Anleitungen und Befehle. Ein Reiter lässt sich direkt mit angeben, z. B. „weihnacht kanäle“ oder „abiball regie“. Mit ↑/↓ wählen, Enter öffnet.
 - **Live-Knopf:** Läuft gerade ein Live-Script, steht oben auf jeder Seite ein roter **● Live**-Knopf. Ein Tipp öffnet die Live-Ansicht.
 - **Als App installieren:** iPad/iPhone in Safari „Teilen“ → „Zum Home-Bildschirm“. Android in Chrome „App installieren“. Windows/Mac in Chrome/Edge über das Installieren-Symbol in der Adressleiste. Danach startet die App auch ohne Internet.
-- **Dunkel-Modus:** Mond-/Sonnen-Knopf oben oder unter [Einstellungen](#/einstellungen). „Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne.
+- **Dunkel-Modus:** Mond-/Sonnen-Knopf oben oder unter [Einstellungen › Dieses Gerät](#/einstellungen/geraet). „Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne.
 
 # Start
 
@@ -51,13 +64,15 @@ Für alle Einträge gibt es:
 - **Anleitungen**, die mit dem Gerät verknüpft sind, und „+ Anleitung“ direkt vom Gerät aus.
 - **Verlauf** (wer hat wann was geändert) und die Veranstaltungen, bei denen es dabei war.
 
+Das Inventar hat zwei Reiter: **Geräte & Material** (die Liste) und **Lagerorte** (Wagen, Schränke, Boxen).
+
 Oben in der Liste kann man nach Art, Kategorie und Lagerort filtern und mit „⚠︎ Nachkaufen“ nur das zeigen, was fehlt.
 
 **Excel-Export:** Der Knopf im Inventar erstellt eine .xlsx-Datei mit den Blättern „Inventar“, „Nach Lagerort“ (Packliste je Wagen/Box), „Nach Kategorie“, „Sets“ (Packliste je Case) und „Nachkaufen“ (Einkaufsliste).
 
-# Lager
+# Lagerorte
 
-Im [Lager](#/lager) stehen die Lagerorte als Baum, z. B. *Kabelwagen 1* mit *Box 1 – XLR* und *Box 2 – Strom*.
+Unter [Inventar › Lagerorte](#/lager) stehen die Lagerorte als Baum, z. B. *Kabelwagen 1* mit *Box 1 – XLR* und *Box 2 – Strom*.
 
 1. Mit „+ Lagerort“ einen Wagen, Schrank oder Raum anlegen.
 2. Darin Boxen oder Fächer als Unter-Lagerorte anlegen.
@@ -65,19 +80,26 @@ Im [Lager](#/lager) stehen die Lagerorte als Baum, z. B. *Kabelwagen 1* mit *Box
 
 # Veranstaltungen
 
-Unter [Veranstaltungen](#/veranstaltungen) (auf dem Handy „Events“) hat jede Veranstaltung eigene Reiter:
+Der Bereich [Veranstaltungen](#/veranstaltungen) (auf dem Handy „Events“) hat drei Reiter:
+
+- **Termine:** heute, anstehend und vergangen.
+- **Orte:** Aula, Forum, Schulhof … mit Grundriss – die Grundlage für Bühnenpläne (siehe „Bühnenplan“).
+- **Vorlagen:** was jede neue Veranstaltung mitbekommt – die Geräte der Kanalbelegung und die Bausteine des Bühnenplans.
+
+Jede Veranstaltung hat eigene Reiter, sortiert wie die Arbeit abläuft:
 
 - Die Reiter bleiben beim Scrollen oben stehen, damit man jederzeit mit einem Tipp wechseln kann. Oben rechts steht der Knopf, den man gerade am ehesten braucht: am Tag selbst „Live-Ansicht“ und „Regie“, danach „Rückkontrolle“.
-- **Übersicht:** eine Kachel je Reiter mit dem Stand auf einen Blick (z. B. „1/6 – 2× Licht frei“, „4 Kanäle belegt“, „3/9 geprüft“), darunter Datum, Ort und Notizen.
+- **Übersicht:** Kacheln mit dem Stand auf einen Blick, getrennt nach „Vorbereiten“ und „Nach der Veranstaltung“ (z. B. „1/6 – 2× Licht frei“, „4 Kanäle belegt“, „3/9 geprüft“). Darunter Datum, Ort, Notizen und die letzten Änderungen mit Link zum ganzen **Verlauf**.
+- *Vorbereiten:*
 - **Team:** wer ist dabei? Siehe „Team und Benachrichtigungen“.
 - **Geräte:** was mitkommt und in welcher Anzahl. Ein Set nimmt man mit einem Haken samt Inhalt mit.
-- **Live-Script:** der Ablauf der Veranstaltung – siehe nächster Abschnitt.
-- **Kanäle:** die Kanalbelegung von Mischpult und Stagebox – siehe unten.
 - **Bühne:** Bühnenpläne – wo steht was? Siehe „Bühnenplan“.
+- **Kanäle:** die Kanalbelegung von Mischpult und Stagebox – siehe unten.
+- **Ablauf:** das Live-Script – was passiert wann? Siehe nächster Abschnitt.
+- *Nach der Veranstaltung:*
 - **Rückkontrolle:** nach der Veranstaltung jedes Gerät abhaken – ✓ vorhanden, ✗ fehlt, ! beschädigt, dazu Anzahl zurück und eine Notiz. Bei jedem Gerät steht, wer es wann markiert hat. Mehrere Leute können gleichzeitig abhaken.
 - **Sets** erscheinen als Block mit „✓ Komplett da“, um den ganzen Inhalt auf einmal abzuhaken.
 - **Verbrauchsmaterial:** Man trägt ein, wie viel zurückkommt. Der Rest gilt als verbraucht und wird beim **Abschließen** der Rückkontrolle vom Bestand abgebucht.
-- **Verlauf:** alle Änderungen an dieser Veranstaltung.
 
 > Taucht ein fehlendes Kabel doch noch auf, lässt sich eine abgeschlossene Rückkontrolle wieder öffnen.
 
@@ -89,12 +111,12 @@ Beim Anlegen einer Veranstaltung legt man unter **„Wer wird gebraucht?“** fe
 - Im Reiter **Team** trägt man sich mit **„Ich bin dabei“** für eine Rolle ein (auch für mehrere) und mit „Austragen“ wieder aus. Man sieht sofort, welche Plätze besetzt und welche noch frei sind.
 - Fehlen noch Leute, schickt **„📣 Erinnern“** allen eine neue Nachricht mit den freien Rollen.
 - Admins können andere eintragen („Eintragen …“) und austragen.
-- **Benachrichtigungen einschalten:** pro Gerät unter [Einstellungen](#/einstellungen) → Benachrichtigungen. Das geht nur mit dem gemeinsamen Server über https://. Auf **iPhone/iPad** erst die App zum Home-Bildschirm hinzufügen (Safari → „Teilen“ → „Zum Home-Bildschirm“) und von dort öffnen.
+- **Benachrichtigungen einschalten:** pro Gerät unter [Einstellungen › Dieses Gerät](#/einstellungen/geraet) → Benachrichtigungen. Das geht nur mit dem gemeinsamen Server über https://. Auf **iPhone/iPad** erst die App zum Home-Bildschirm hinzufügen (Safari → „Teilen“ → „Zum Home-Bildschirm“) und von dort öffnen.
 - Wer keine Benachrichtigungen bekommt, sieht freie Plätze trotzdem auf der Startseite unter „Leute gesucht“.
 
-# Live-Script
+# Ablauf (Live-Script)
 
-Im Reiter **Live-Script** einer Veranstaltung plant ihr vorab, was wann passiert – wie ein Baukasten.
+Im Reiter **Ablauf** einer Veranstaltung plant ihr vorab, was wann passiert – wie ein Baukasten.
 
 1. Unten bei „Baustein hinzufügen“ eine Art wählen: Akt / Abschnitt, Szene, Programmpunkt, Moderation, Musik / Auftritt, Rede, Video, Umbau, Pause, Einlass oder Ende.
 2. Titel, geplante **Uhrzeit** und **Dauer** eintragen. Fehlt die Uhrzeit, rechnet die App sie aus dem Baustein davor aus („ca. 19:10“).
@@ -130,14 +152,14 @@ So schreibt man das Textbuch – eine Zeile pro Einsatz:
 
 Im Reiter **Kanäle** einer Veranstaltung steht, welcher Ein- und Ausgang am **Mischpult** und an der **Stagebox** wofür benutzt wird.
 
-1. „Kanalbelegung anlegen“ – die App legt die Geräte aus den Einstellungen an (z. B. Mischpult und Stagebox mit je 20 Eingängen und 20 Ausgängen). Oder man übernimmt die Belegung einer anderen Veranstaltung mit allen Einträgen.
+1. „Kanalbelegung anlegen“ – die App legt die Geräte aus den Vorlagen an (z. B. Mischpult und Stagebox mit je 20 Eingängen und 20 Ausgängen). Oder man übernimmt die Belegung einer anderen Veranstaltung mit allen Einträgen.
 2. Pro Kanal eintragen: **Verwendung** (z. B. „Gesang Lead“), **Gerät / Quelle** bzw. bei Ausgängen **Ziel** (z. B. „Monitor links“), bei Eingängen **48V** (Phantomspeisung) und eine **Notiz** (z. B. „Stagebox 3 → Pult 1“).
 3. Beim Tippen ins Feld „Gerät“ schlägt die App Geräte aus dem Inventar vor – eingeplante Geräte zuerst. Wählt man eins aus, ist es verknüpft (↗ öffnet es). Stehen verknüpfte Geräte noch nicht auf der Geräteliste, kann man sie mit einem Klick hinzufügen.
 4. Gespeichert wird beim Verlassen eines Feldes. **Enter** springt eine Zeile tiefer. Mehrere Leute können gleichzeitig eintragen.
 5. „Nur belegte“ blendet freie Kanäle aus, „Drucken“ macht ein Blatt für Pult und Bühne.
 
 - Mit **„Bearbeiten“** beim Gerät ändert man Name und Anzahl der Ein- und Ausgänge, mit **„+ Gerät“** kommt z. B. eine zweite Stagebox dazu.
-- Welche Geräte jede neue Kanalbelegung bekommt, legen Admins unter [Einstellungen](#/einstellungen) › Kanalbelegung fest.
+- Welche Geräte jede neue Kanalbelegung bekommt, legen Admins unter [Veranstaltungen › Vorlagen](#/vorlagen) fest.
 
 # Bühnenplan
 
@@ -152,7 +174,7 @@ Im Reiter **Bühne** einer Veranstaltung zeichnet man auf, wo was steht: Mikrofo
 
 - **Mehrere Pläne** pro Veranstaltung: „+ Plan“, z. B. „Band“ und „Theater Akt 2“ oder je Lied eine Tanz-Formation. Ein neuer Plan kann eine Kopie eines anderen sein – auch aus einer früheren Veranstaltung.
 - **Tastatur:** Pfeiltasten verschieben (mit Umschalt 50 cm), R dreht um 15°, Entf löscht, Strg/⌘ + D dupliziert, Esc hebt die Auswahl auf.
-- Eigene Bausteine (Nebelmaschine, In-Ear-Sender, Beamer …) gibt es unter [Einstellungen](#/einstellungen) › Bühnenplan.
+- Eigene Bausteine (Nebelmaschine, In-Ear-Sender, Beamer …) legt jeder Angemeldete unter [Veranstaltungen › Vorlagen](#/vorlagen) an.
 - Gespeichert wird beim Loslassen. Mehrere Leute können gleichzeitig am selben Plan arbeiten.
 
 # Wissen
@@ -168,7 +190,8 @@ Im [Wissen](#/wissen) stehen Anleitungen und Tipps der AG, z. B. „Mischpult ei
 
 Unter [Einstellungen](#/einstellungen) (⚙︎):
 
-- **Allgemein:** Darstellung, Benachrichtigungen (pro Gerät), wo die Daten liegen, Datei verbinden, Sicherung und „Als App installieren“.
+- **Dieses Gerät:** Benachrichtigungen, Darstellung (hell/dunkel) und „Als App installieren“ – gilt nur für das Gerät, das man gerade in der Hand hat.
+- **Daten & Sicherung:** wo die Daten liegen, Datei verbinden, Sicherung speichern und einlesen – gilt für alle.
 - **Benutzer:** Admins legen Benutzer an, vergeben Rollen (Admin/Mitglied), setzen Passwörter zurück und deaktivieren Benutzer. Jedes Mitglied kann Namen und Passwort selbst ändern.
 - **Team-Labels** wie Licht, Ton, Stage zeigen, wer was macht. Im Live-Script bestimmen sie, welche Anweisungen jemand sieht. Rechte ändern sie nicht.
 - **Verlauf:** alle Änderungen mit Name und Zeit.
@@ -176,8 +199,8 @@ Unter [Einstellungen](#/einstellungen) (⚙︎):
 # Anmeldung und Rechte
 
 - Beim allerersten Start legt man sich als **Admin** an.
-- **Mitglieder** dürfen Inventar, Lager, Veranstaltungen und Wissen ändern.
-- **Admins** dürfen zusätzlich Benutzer verwalten und Sicherungen speichern/einlesen.
+- **Mitglieder** dürfen Inventar, Lagerorte, Veranstaltungen und Wissen ändern.
+- **Admins** dürfen zusätzlich Benutzer verwalten, Sicherungen speichern/einlesen und die Vorlage der Kanalbelegung ändern.
 - Jede Änderung landet im **Verlauf**: wer hat was angelegt, geändert, abgehakt oder Material entnommen.
 
 # Wo liegen die Daten?
