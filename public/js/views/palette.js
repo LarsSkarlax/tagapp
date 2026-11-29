@@ -105,7 +105,7 @@ const act = (name, dataset = {}) => () => {
   return actions[name]?.(el);
 };
 
-const SECTION_WORDS = { ablauf: 'live-script ablauf script cue', rueckkontrolle: 'rückkontrolle check zurück', kanaele: 'kanäle kanalbelegung patch mischpult stagebox', geraete: 'geräte packliste', team: 'team leute besetzung' };
+const SECTION_WORDS = { ablauf: 'live-script ablauf script cue', rueckkontrolle: 'rückkontrolle check zurück', kanaele: 'kanäle kanalbelegung patch mischpult stagebox', geraete: 'geräte packliste', team: 'team leute besetzung', buehne: 'bühne bühnenplan plan aufbau' };
 
 function pages() {
   const edit = ctx.canEdit();
@@ -114,6 +114,7 @@ function pages() {
     { group: 'Seiten', icon: 'calendar', title: 'Veranstaltungen', run: go('#/veranstaltungen'), keys: 'veranstaltungen events termine' },
     { group: 'Seiten', icon: 'box', title: 'Inventar', run: go('#/inventar'), keys: 'inventar geräte liste' },
     { group: 'Seiten', icon: 'shelf', title: 'Lager', run: go('#/lager'), keys: 'lager wagen boxen' },
+    { group: 'Seiten', icon: 'stage', title: 'Orte', sub: 'Räume mit Grundriss als Vorlage für Bühnenpläne', run: go('#/orte'), keys: 'orte raum aula bühne grundriss' },
     { group: 'Seiten', icon: 'book', title: 'Wissen', run: go('#/wissen'), keys: 'wissen anleitungen hilfe' },
     { group: 'Seiten', icon: 'alert', title: 'Nachkaufen', sub: 'Verbrauchsmaterial, das knapp ist', run: act('show-restock'), keys: 'nachkaufen einkaufen leer material' },
     { group: 'Seiten', icon: 'sliders', title: 'Einstellungen', run: go('#/einstellungen'), keys: 'einstellungen benachrichtigungen push speicher' },

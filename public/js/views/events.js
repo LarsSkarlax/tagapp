@@ -1,9 +1,9 @@
 // Bereich „Veranstaltungen“.
 //
 // Eine Veranstaltung hat mehrere Abschnitte (Reiter). Neue Funktionen – z. B.
-// Packliste, Bühnenplan – werden einfach als weiterer Eintrag in
+// Packliste – werden einfach als weiterer Eintrag in
 // SECTIONS ergänzt: { id, label, render(event) }.
-// Der Reiter „Team“ (wer ist dabei?) steht in views/team.js.
+// Der Reiter „Team“ (wer ist dabei?) steht in views/team.js, „Bühne“ in views/stage.js.
 
 import {
   CONDITION_LABEL, RETURN_STATUS_LABEL, summarizeReturnCheck, eventConsumption, placeIndex, amountText,
@@ -18,6 +18,8 @@ import { shiftSummary } from '../../shared/shifts.js';
 import { sectionPatch } from './patch.js';
 import { patchUsedCount } from '../../shared/patch.js';
 import { totalMinutes } from '../../shared/script.js';
+import { sectionStage, stageBadge } from './stage.js';
+import { stagePlans, stageElementCount } from '../../shared/stage.js';
 
 let ctx; // { backend, render, handleError, canEdit }
 const state = { onlyOpen: false };
@@ -31,6 +33,7 @@ const SECTIONS = [
   { id: 'geraete', label: 'Geräte', icon: 'box', render: sectionItems, summary: itemsSummary },
   { id: 'ablauf', label: 'Live-Script', icon: 'list', render: sectionScript, summary: scriptSummary },
   { id: 'kanaele', label: 'Kanäle', icon: 'plug', render: sectionPatch, summary: patchSummary },
+  { id: 'buehne', label: 'Bühne', icon: 'stage', render: sectionStage, summary: stageSummary },
   { id: 'rueckkontrolle', label: 'Rückkontrolle', icon: 'check-square', render: sectionReturnCheck, summary: returnSummary },
   { id: 'verlauf', label: 'Verlauf', icon: 'clock', render: sectionHistory },
 ];
@@ -141,7 +144,10 @@ export async function viewEvents() {
   return `
     <div class="toolbar">
       <h1>Veranstaltungen</h1>
-      ${ctx.canEdit() ? '<button class="btn primary" data-action="new-event">+ Veranstaltung</button>' : ''}
+      <div class="patch-buttons">
+        <a class="btn" href="#/orte" title="Aula, Forum, Schulhof … für Bühnenpläne">${icon('pin')}Orte</a>
+        ${ctx.canEdit() ? '<button class="btn primary" data-action="new-event">+ Veranstaltung</button>' : ''}
+      </div>
     </div>
     ${ctx.canEdit() ? '' : loginHint('Um Veranstaltungen anzulegen oder Geräte abzuhaken,')}
     ${!events.length ? '<p class="empty">Noch keine Veranstaltungen. Leg eine an, plane die Geräte ein und hake sie danach bei der Rückkontrolle ab.</p>' : ''}
@@ -162,6 +168,7 @@ export async function viewEvent(id, sectionId) {
     geraete: s.total ? `<span class="count">${s.total}</span>` : '',
     ablauf: event.live?.status === 'running' ? '<span class="count live">Live</span>' : event.cues?.length ? `<span class="count">${event.cues.length}</span>` : '',
     kanaele: patchUsedCount(event) ? `<span class="count">${patchUsedCount(event)}</span>` : '',
+    buehne: stageBadge(event),
     rueckkontrolle: event.returnCheck.completedAt ? '<span class="count">✓</span>' : s.total && s.offen < s.total ? `<span class="count">${s.total - s.offen}/${s.total}</span>` : '',
   };
   const t = today();
@@ -239,6 +246,13 @@ function scriptSummary(event) {
 function patchSummary(event) {
   const n = patchUsedCount(event);
   return n ? { value: n, sub: n === 1 ? 'Kanal belegt' : 'Kanäle belegt' } : { value: '–', sub: 'Noch nichts belegt' };
+}
+
+function stageSummary(event) {
+  const plans = stagePlans(event).length;
+  if (!plans) return { value: '–', sub: ctx.canEdit() ? 'Plan anlegen' : 'Noch kein Plan' };
+  const n = stageElementCount(event);
+  return { value: plans, sub: `${plans === 1 ? 'Plan' : 'Pläne'} · ${plural(n, 'Element', 'Elemente')}` };
 }
 
 function returnSummary(event) {

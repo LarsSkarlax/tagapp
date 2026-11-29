@@ -12,6 +12,7 @@ import { searchState, searchField, searchResults } from './search.js';
 import { eventRow, splitEvents, dateBadge, relativeDay, daysUntil, eventSections } from './events.js';
 import { liveState } from '../../shared/script.js';
 import { patchUsedCount } from '../../shared/patch.js';
+import { stagePlans } from '../../shared/stage.js';
 import { shiftSummary, rolesOf } from '../../shared/shifts.js';
 import { matchesTeams, pushHint } from './team.js';
 
@@ -226,6 +227,7 @@ function focusPanel(e, t) {
     btn(`${base}/geraete`, sectionIcon.geraete, 'Geräte', check.total ? plural(check.total, 'Eintrag', 'Einträge') : 'Noch nichts eingeplant'),
     e.cues?.length ? '' : btn(`${base}/ablauf`, sectionIcon.ablauf, 'Live-Script', 'Ablauf planen'),
     btn(`${base}/kanaele`, sectionIcon.kanaele, 'Kanäle', patch ? `${patch} belegt` : 'Belegung'),
+    stagePlans(e).length ? btn(`${base}/buehne`, sectionIcon.buehne, 'Bühne', stagePlans(e).length === 1 ? 'Plan' : `${stagePlans(e).length} Pläne`) : '',
   ].filter(Boolean).join('');
   return `
     <section class="panel focus-panel ${live ? 'is-live' : ''}">

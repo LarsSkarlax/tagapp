@@ -31,7 +31,8 @@ Sortiert grob danach, was als Nächstes am meisten bringt. Nichts davon ist fest
 
 ## Veranstaltungen
 
-- **Weitere Reiter pro Veranstaltung:** Team (wer macht Licht/Ton), Bühnenplan, Ansprechpersonen, Dateien (z. B. Rider).
+- **Weitere Reiter pro Veranstaltung:** Ansprechpersonen, Dateien (z. B. Rider).
+- **Bühnenplan erweitern:** Kabel als Linienzug mit Knicken statt gerader Strecke; Formationen als Animation abspielen (Plan 1 → Plan 2); Plan mit dem Live-Script verknüpfen („bei Cue 12 gilt Formation 3“); Hintergrundbild (Grundriss/Foto) unter einen Ort legen; Plan als PDF/Bild teilen; im Reiter „Kanäle“ zeigen, wo ein Kanal auf der Bühne steht.
 - **Live-Script erweitern:** Bausteine per Ziehen sortieren; Standby-Hinweis („gleich GO für LX 12“) und Countdown zum nächsten Einsatz; Ablauf als PDF/Excel drucken; Regie nur für bestimmte Personen bzw. das Team „Regie“ freigeben; Vorlagen für wiederkehrende Abläufe; Notizen der Teams während der Show („Mic 3 knackt“), die nach der Veranstaltung in die Rückkontrolle wandern; Zeitprotokoll (wann lief welcher Cue wirklich) für die Nachbesprechung.
 - **Theater-Textbuch erweitern:** Textbuch als PDF drucken (je Rolle mit markiertem Text); Souffleur-Ansicht mit sehr großer Schrift; Import aus Word/PDF mit Vorschau; Rollen mit Personen verknüpfen („LENA = Mia“) für eine automatische Auswahl; Probenmodus, in dem jede Person selbst weiterblättert.
 - **Kanalbelegung erweitern:** Mischpult-Eingang direkt mit einem Stagebox-Eingang verbinden (Name wird übernommen), Kanalbelegung als Excel, Vorlagen („Band-Setup“, „Theater mit 8 Funkstrecken“), Hinweis bei doppelt belegtem Mikrofon.

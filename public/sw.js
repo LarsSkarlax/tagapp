@@ -11,7 +11,7 @@ const FILES = [
   'js/views/knowledge.js', 'js/views/settings.js', 'js/views/script.js', 'js/views/live.js',
   'js/storage/local-store.js', 'js/storage/remote-service.js', 'js/storage/file-sync.js',
   'shared/inventory.js', 'shared/script.js', 'shared/shifts.js', 'shared/guide.js', 'shared/auth.js', 'shared/xlsx.js', 'shared/excel-export.js',
-  'js/views/patch.js', 'shared/patch.js', 'js/views/palette.js',
+  'js/views/patch.js', 'shared/patch.js', 'js/views/stage.js', 'shared/stage.js', 'js/views/palette.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

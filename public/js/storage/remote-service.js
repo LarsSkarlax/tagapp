@@ -186,6 +186,23 @@ export class RemoteService {
   deletePatchDevice(eventId, deviceId) { return this.#call('DELETE', `/events/${eventId}/patch/devices/${deviceId}`); }
   setPatchChannel(eventId, deviceId, dir, n, input) { return this.#call('PATCH', `/events/${eventId}/patch/devices/${deviceId}/${dir}/${n}`, input); }
 
+  listVenues() { return this.#call('GET', '/venues'); }
+  getVenue(id) { return this.#call('GET', `/venues/${id}`); }
+  createVenue(input) { return this.#call('POST', '/venues', input); }
+  updateVenue(id, input, version) { return this.#call('PUT', `/venues/${id}`, { ...input, version }); }
+  deleteVenue(id) { return this.#call('DELETE', `/venues/${id}`); }
+  getStageTypes() { return this.#call('GET', '/stage-types'); }
+  setStageTypes(types) { return this.#call('PUT', '/stage-types', { types }); }
+  createStagePlan(eventId, input) { return this.#call('POST', `/events/${eventId}/stage`, input); }
+  updateStagePlan(eventId, planId, input, version) { return this.#call('PUT', `/events/${eventId}/stage/${planId}`, { ...input, version }); }
+  deleteStagePlan(eventId, planId) { return this.#call('DELETE', `/events/${eventId}/stage/${planId}`); }
+  addStageElement(where, input) { return this.#call('POST', boardPath(where), input); }
+  addStageElements(where, elements) { return this.#call('POST', boardPath(where), { elements }); }
+  updateStageElement(where, id, input) { return this.#call('PATCH', `${boardPath(where)}/${id}`, input); }
+  updateStageElements(where, changes) { return this.#call('PATCH', boardPath(where), { changes }); }
+  deleteStageElements(where, ids) { return this.#call('POST', `${boardPath(where)}/delete`, { ids }); }
+  arrangeStageElement(where, id, to) { return this.#call('POST', `${boardPath(where)}/${id}/arrange`, { to }); }
+
   listArticles() { return this.#call('GET', '/articles'); }
   getArticle(id) { return this.#call('GET', `/articles/${id}`); }
   createArticle(input) { return this.#call('POST', '/articles', input); }
@@ -219,4 +236,9 @@ function blobToDataUrl(blob) {
     r.onerror = () => reject(r.error);
     r.readAsDataURL(blob);
   });
+}
+
+/** Ort ({ venueId }) oder Bühnenplan ({ eventId, planId }) als API-Pfad. */
+function boardPath(where) {
+  return where.venueId ? `/venues/${where.venueId}/elements` : `/events/${where.eventId}/stage/${where.planId}/elements`;
 }
