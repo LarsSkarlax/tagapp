@@ -5,6 +5,7 @@
 //   Inventar          -> views/inventory.js   (#/inventar/<id> = Detailseite)
 //   Lager             -> views/storage.js     (#/lager/<id> = Wagen/Box)
 //   Veranstaltungen   -> views/events.js      (mit eigenen Unter-Reitern,
+//                                               Team: views/team.js,
 //                                               Live-Script: views/script.js)
 //   Live / Regie      -> views/live.js        (#/live/<id>, #/live/<id>/regie)
 //   Wissen            -> views/knowledge.js   (#/wissen/<id> = Anleitung)
@@ -21,6 +22,7 @@ import { initHome, viewHome } from './views/home.js';
 import { initInventory, viewInventory } from './views/inventory.js';
 import { initStorage, viewStorage } from './views/storage.js';
 import { initEvents, viewEvents, viewEvent } from './views/events.js';
+import { initTeam } from './views/team.js';
 import { initKnowledge, viewKnowledge } from './views/knowledge.js';
 import { initScript } from './views/script.js';
 import { initLive, viewLive } from './views/live.js';
@@ -195,7 +197,7 @@ async function start() {
     user: () => backend.session.user,
     canEdit: () => Boolean(backend.session.user),
   };
-  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initScript, initLive, initKnowledge, initSettings]) init(context);
+  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initLive, initKnowledge, initSettings]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.
@@ -217,7 +219,11 @@ async function start() {
   await render();
   if (!backend.session.hasUsers) openLogin();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js').then(() => backend.push.refresh()).catch(() => {});
+    // Tippen auf eine Benachrichtigung, während die App schon offen ist.
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data?.type === 'open' && typeof e.data.hash === 'string' && e.data.hash.startsWith('#/')) location.hash = e.data.hash;
+    });
   }
 }
 

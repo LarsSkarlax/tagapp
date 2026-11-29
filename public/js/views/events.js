@@ -1,8 +1,9 @@
 // Bereich „Veranstaltungen“.
 //
 // Eine Veranstaltung hat mehrere Abschnitte (Reiter). Neue Funktionen – z. B.
-// Packliste, Team, Ablaufplan – werden einfach als weiterer Eintrag in
+// Packliste, Bühnenplan – werden einfach als weiterer Eintrag in
 // SECTIONS ergänzt: { id, label, render(event) }.
+// Der Reiter „Team“ (wer ist dabei?) steht in views/team.js.
 
 import {
   CONDITION_LABEL, RETURN_STATUS_LABEL, summarizeReturnCheck, eventConsumption, placeIndex, amountText,
@@ -12,12 +13,15 @@ import {
   changedBy, loginHint, historyHtml, amount, plural,
 } from '../ui.js';
 import { sectionScript } from './script.js';
+import { sectionTeam, shiftPills, shiftEditor, readShiftEditor, notifyEvent } from './team.js';
+import { shiftSummary } from '../../shared/shifts.js';
 
 let ctx; // { backend, render, handleError, canEdit }
 const state = { onlyOpen: false };
 
 const SECTIONS = [
   { id: 'uebersicht', label: 'Übersicht', render: sectionOverview },
+  { id: 'team', label: 'Team', render: sectionTeam },
   { id: 'geraete', label: 'Geräte', render: sectionItems },
   { id: 'ablauf', label: 'Live-Script', render: sectionScript },
   { id: 'rueckkontrolle', label: 'Rückkontrolle', render: sectionReturnCheck },
@@ -107,7 +111,7 @@ export function eventRow(e, t = today()) {
         <strong>${esc(e.title)}</strong>
         <span class="muted small">${esc([when, e.location].filter(Boolean).join(' · '))}</span>
       </div>
-      <div class="item-side">${e.live?.status === 'running' ? '<span class="pill pill-live">Live</span>' : ''}${returnCheckBadge(e)}</div>
+      <div class="item-side">${e.live?.status === 'running' ? '<span class="pill pill-live">Live</span>' : ''}${(e.date || '9999') >= t ? shiftPills(e, ctx.user()) : ''}${returnCheckBadge(e)}</div>
     </a></li>`;
 }
 
@@ -139,7 +143,9 @@ export async function viewEvent(id, sectionId) {
   const event = await svc().getEvent(id);
   const section = SECTIONS.find((s) => s.id === sectionId) ?? SECTIONS[0];
   const s = summarizeReturnCheck(event);
+  const team = shiftSummary(event);
   const tabBadge = {
+    team: team.needed ? `<span class="count ${team.complete ? 'done' : 'open'}">${team.filled}/${team.needed}</span>` : '',
     geraete: s.total ? `<span class="count">${s.total}</span>` : '',
     ablauf: event.live?.status === 'running' ? '<span class="count live">Live</span>' : event.cues?.length ? `<span class="count">${event.cues.length}</span>` : '',
     rueckkontrolle: event.returnCheck.completedAt ? '<span class="count">✓</span>' : s.total && s.offen < s.total ? `<span class="count">${s.total - s.offen}/${s.total}</span>` : '',
@@ -147,7 +153,7 @@ export async function viewEvent(id, sectionId) {
   return `
     <p><a href="#/veranstaltungen">← Alle Veranstaltungen</a></p>
     <h1>${esc(event.title)}</h1>
-    <p class="muted small">${esc([event.date ? fmtDate(event.date) : 'ohne Datum', event.location].filter(Boolean).join(' · '))}</p>
+    <p class="muted small">${esc([event.date ? fmtDate(event.date) : 'ohne Datum', event.time ? `${event.time} Uhr` : '', event.location].filter(Boolean).join(' · '))}</p>
     <nav class="subnav" aria-label="Abschnitte der Veranstaltung">
       ${SECTIONS.map((x) => `<a href="#/veranstaltungen/${esc(event.id)}/${x.id}" class="${x === section ? 'active' : ''}">${x.label}${tabBadge[x.id] ?? ''}</a>`).join('')}
     </nav>
@@ -168,8 +174,9 @@ function sectionOverview(event) {
   return `
     <section class="card pad">
       <dl class="details">
-        <dt>Datum</dt><dd>${event.date ? esc(fmtDate(event.date)) : '–'}</dd>
+        <dt>Datum</dt><dd>${event.date ? esc(fmtDate(event.date)) : '–'}${event.time ? ` · ${esc(event.time)} Uhr` : ''}</dd>
         <dt>Ort</dt><dd>${esc(event.location) || '–'}</dd>
+        <dt>Team</dt><dd>${teamText(event)}</dd>
         <dt>Geräte</dt><dd>${s.total ? `${s.total} Einträge, ${pieces} Teile <a href="#/veranstaltungen/${esc(event.id)}/geraete">ansehen</a>` : `– <a href="#/veranstaltungen/${esc(event.id)}/geraete">Geräte einplanen</a>`}</dd>
         <dt>Rückkontrolle</dt><dd>${esc(check)}</dd>
         ${consumptionText(event) ? `<dt>Verbraucht</dt><dd>${esc(consumptionText(event))}</dd>` : ''}
@@ -179,6 +186,13 @@ function sectionOverview(event) {
       ${ctx.canEdit() ? `<button class="btn" data-action="edit-event">Bearbeiten</button>
       <button class="btn danger" data-action="delete-event">Löschen</button>` : ''}
     </section>`;
+}
+
+function teamText(event) {
+  const t = shiftSummary(event);
+  const link = (label) => `<a href="#/veranstaltungen/${esc(event.id)}/team">${label}</a>`;
+  if (!t.needed) return `– ${ctx.canEdit() ? link('Rollen festlegen') : ''}`;
+  return `${t.filled} von ${t.needed} Plätzen besetzt${t.open ? ` (${esc(t.roles.filter((r) => r.open).map((r) => `${r.open}× ${r.role}`).join(', '))} frei)` : ' ✓'} ${link('ansehen')}`;
 }
 
 // --- Abschnitt: Geräte (was kommt mit?) ---
@@ -382,7 +396,12 @@ async function openEventDialog(id) {
   const form = $('form', dlg);
   form.reset();
   $('h2', dlg).textContent = id ? 'Veranstaltung bearbeiten' : 'Neue Veranstaltung';
-  for (const f of ['title', 'date', 'location', 'notes']) form.elements[f].value = event[f] ?? '';
+  for (const f of ['title', 'date', 'time', 'location', 'notes']) form.elements[f].value = event[f] ?? '';
+  shiftEditor($('#event-shifts', dlg), event.shifts ?? []);
+  // Benachrichtigen gibt es beim Anlegen (mit Server). Danach im Reiter „Team“.
+  const canPush = ctx.backend.kind === 'server' && !id;
+  $('#event-notify-row', dlg).hidden = !canPush;
+  form.elements.notify.checked = canPush;
   dlg.dataset.id = id ?? '';
   dlg.dataset.version = event.version ?? '';
   dlg.showModal();
@@ -392,15 +411,23 @@ async function openEventDialog(id) {
 async function saveEvent(e) {
   e.preventDefault();
   const dlg = $('#event-dialog');
-  const input = Object.fromEntries(new FormData(e.target));
+  const form = e.target;
+  const { title, date, time, location: place, notes } = form.elements;
+  const input = { title: title.value, date: date.value, time: time.value, location: place.value, notes: notes.value, shifts: readShiftEditor($('#event-shifts', dlg)) };
   try {
     if (dlg.dataset.id) {
+      // Fällt eine Rolle weg, in die sich schon jemand eingetragen hat? Lieber nachfragen.
+      const before = await svc().getEvent(dlg.dataset.id);
+      const kept = new Set(input.shifts.map((x) => x.id).filter(Boolean));
+      const lost = (before.shifts ?? []).filter((x) => x.people.length && !kept.has(x.id));
+      if (lost.length && !(await confirmDialog(`Bei ${lost.map((x) => `„${x.role}“`).join(', ')} sind schon Leute eingetragen. Rolle trotzdem entfernen?`, 'Entfernen', true))) return;
       await svc().updateEvent(dlg.dataset.id, input, Number(dlg.dataset.version));
       dlg.close();
     } else {
       const created = await svc().createEvent(input);
       dlg.close();
-      location.hash = `#/veranstaltungen/${created.id}/geraete`;
+      location.hash = `#/veranstaltungen/${created.id}/${created.shifts.length ? 'team' : 'geraete'}`;
+      if (form.elements.notify.checked && !$('#event-notify-row', dlg).hidden) await notifyEvent(created.id, { ask: false });
     }
   } catch (err) {
     if (err.status === 409) dlg.close();

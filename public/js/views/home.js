@@ -1,7 +1,7 @@
 // Startseite: Was steht an, was ist offen, was fehlt? Dazu die Suche über alles.
 //
 // Bausteine (jeweils nur sichtbar, wenn es etwas zu zeigen gibt):
-//   Nächste Veranstaltungen · Rückkontrolle offen · Nachkaufen · Nicht einsatzbereit
+//   Nächste Veranstaltungen · Leute gesucht · Rückkontrolle offen · Nachkaufen · Nicht einsatzbereit
 //   · Zuletzt geändert (nur angemeldet) · Bestand in Zahlen · Lager · Sets / Cases
 // Sobald man etwas ins Suchfeld tippt, stehen statt der Übersicht die Treffer da.
 
@@ -10,6 +10,8 @@ import { esc, icon, plural, today, historyHtml, amount, stockPill } from '../ui.
 import { searchState, searchField, searchResults } from './search.js';
 import { eventRow, splitEvents, dateBadge, relativeDay } from './events.js';
 import { liveState } from '../../shared/script.js';
+import { shiftSummary, rolesOf } from '../../shared/shifts.js';
+import { matchesTeams, pushHint } from './team.js';
 
 let ctx;
 const svc = () => ctx.backend.service;
@@ -77,6 +79,32 @@ async function dashboard({ items, locations, articles, events, place }) {
         : `<p class="panel-empty">Nichts geplant.${ctx.canEdit() ? ' <button class="link" data-action="new-event">Veranstaltung anlegen</button>' : ''}</p>`}
     </section>`;
 
+  // „Leute gesucht“: auch für alle, die keine Push-Benachrichtigungen bekommen.
+  const user = ctx.user();
+  const wanted = upcoming.filter((e) => shiftSummary(e).open > 0);
+  const pushState = wanted.length && user ? await ctx.backend.push.state().catch(() => '') : '';
+  const wantedPanel = wanted.length ? `
+    <section class="panel panel-wanted">
+      ${panelHead('user', `Leute gesucht <span class="count">${wanted.length}</span>`)}
+      <ul class="list">${wanted.slice(0, 4).map((e) => {
+        const sum = shiftSummary(e);
+        const mine = user ? rolesOf(e, user.id).map((x) => x.role) : [];
+        const open = sum.roles.filter((r) => r.open);
+        return `
+          <li><a class="card item event-row" href="#/veranstaltungen/${esc(e.id)}/team">
+            ${dateBadge(e.date, t)}
+            <div class="item-main">
+              <strong>${esc(e.title)}</strong>
+              <span class="wanted-roles">${open.map((r) => `<span class="pill ${matchesTeams(r.role, user) && !mine.includes(r.role) ? 'pill-match' : ''}">${r.open}× ${esc(r.role)}</span>`).join(' ')}</span>
+              ${mine.length ? `<span class="muted small">Du bist dabei: ${esc(mine.join(', '))}</span>` : ''}
+            </div>
+            <span class="muted small">${sum.filled}/${sum.needed}</span>
+          </a></li>`;
+      }).join('')}</ul>
+      ${wanted.length > 4 ? `<p class="muted small panel-foot">und ${wanted.length - 4} weitere</p>` : ''}
+      ${pushHint(pushState, { compact: true })}
+    </section>` : '';
+
   const checksPanel = openChecks.length ? `
     <section class="panel">
       ${panelHead('clipboard', 'Rückkontrolle offen')}
@@ -139,7 +167,7 @@ async function dashboard({ items, locations, articles, events, place }) {
     }).join('')}</div>
 
     <div class="dash ${side ? '' : 'single'}">
-      <div class="dash-col">${eventsPanel}${checksPanel}</div>
+      <div class="dash-col">${eventsPanel}${wantedPanel}${checksPanel}</div>
       ${side ? `<div class="dash-col">${side}</div>` : ''}
     </div>
 

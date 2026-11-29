@@ -12,8 +12,11 @@ const IMAGE_DIR = process.env.IMAGE_DIR ?? path.join(path.dirname(DATA_FILE), 'b
 // Datei-Anhänge der Anleitungen (PDFs …) ebenso.
 const ATTACHMENT_DIR = process.env.ATTACHMENT_DIR ?? path.join(path.dirname(DATA_FILE), 'anhaenge');
 
+// Push-Abos der Geräte und der Schlüssel des Servers (nicht in der Sicherung).
+const PUSH_FILE = process.env.PUSH_FILE ?? path.join(path.dirname(DATA_FILE), 'push.json');
+
 const store = new JsonFileStore(DATA_FILE);
-const app = createApp(store, { imageDir: IMAGE_DIR, attachmentDir: ATTACHMENT_DIR });
+const app = createApp(store, { imageDir: IMAGE_DIR, attachmentDir: ATTACHMENT_DIR, pushFile: PUSH_FILE });
 const server = app.listen(PORT, HOST, () => {
   console.log(`Technik AG läuft auf http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   console.log(`Daten werden gespeichert in: ${store.filePath}`);

@@ -1,5 +1,5 @@
 // Bereich „Einstellungen“ mit Unter-Reitern:
-//   Allgemein – Speicherort, Datei, Sicherung, Installation
+//   Allgemein – Darstellung, Benachrichtigungen, Speicherort, Datei, Sicherung, Installation
 //   Benutzer  – Benutzer anlegen/ändern, eigenes Passwort, Team-Labels (Licht, Ton …)
 //   Verlauf   – alle Änderungen, neueste zuerst
 
@@ -39,7 +39,7 @@ export async function viewSettings(sectionId) {
 
 // ---------- Allgemein ----------
 
-function sectionGeneral() {
+async function sectionGeneral() {
   const { backend } = ctx;
   const mode = getStorageMode();
   const isAdmin = ctx.user()?.role === 'admin';
@@ -62,6 +62,7 @@ function sectionGeneral() {
 
   const theme = getTheme();
   return `
+    ${await pushBlock()}
     <section class="card pad">
       <h2>Darstellung</h2>
       <p class="muted small">„Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Umschalten geht auch jederzeit oben mit dem Mond-/Sonnen-Knopf.</p>
@@ -88,6 +89,30 @@ function sectionGeneral() {
     <section class="card pad">
       <h2>Als App installieren</h2>
       <p class="muted small"><strong>iPad/iPhone:</strong> In Safari auf „Teilen“ → „Zum Home-Bildschirm“. <strong>Android:</strong> In Chrome im Menü „App installieren“. <strong>Windows/Mac:</strong> In Chrome/Edge rechts in der Adressleiste auf das Installieren-Symbol.</p>
+    </section>`;
+}
+
+/** Push-Benachrichtigungen auf diesem Gerät ein-/ausschalten. */
+async function pushBlock() {
+  const push = ctx.backend.push;
+  const state = await push.state().catch(() => 'unsupported');
+  const ios = push.isIOS();
+  const body = {
+    'no-server': '<p class="muted small">Benachrichtigungen gibt es nur mit dem gemeinsamen Server, denn der verschickt sie.</p>',
+    insecure: '<p class="muted small">Benachrichtigungen gehen nur, wenn die App über <strong>https://</strong> geöffnet wird (oder am Server-Rechner über localhost).</p>',
+    'ios-install': `<p>Auf iPhone und iPad gibt es Benachrichtigungen nur in der <strong>installierten App</strong> (ab iOS/iPadOS 16.4):</p>
+      <ol class="small"><li>In Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.</li><li>Die App über das neue Symbol auf dem Home-Bildschirm öffnen.</li><li>Hier unter Einstellungen „Einschalten“ tippen und erlauben.</li></ol>`,
+    unsupported: '<p class="muted small">Dieser Browser kann keine Push-Benachrichtigungen. Offene Plätze stehen trotzdem auf der Startseite unter „Leute gesucht“.</p>',
+    login: '<p class="muted small">Bitte zuerst <button class="link" data-action="login">anmelden</button>. Benachrichtigungen gehören immer zu deinem Konto.</p>',
+    denied: `<p class="warn small">Benachrichtigungen sind für diese App blockiert.</p><p class="muted small">${ios ? 'iPhone/iPad: Einstellungen → Mitteilungen → Technik AG.' : 'Im Browser auf das Schloss-Symbol links neben der Adresse tippen und Benachrichtigungen erlauben, dann neu laden.'}</p>`,
+    off: '<p>Auf diesem Gerät sind Benachrichtigungen <strong>aus</strong>.</p><button class="btn primary" data-action="push-enable">Einschalten</button>',
+    on: '<p>Auf diesem Gerät sind Benachrichtigungen <strong>an</strong>.</p><button class="btn" data-action="push-test">Test schicken</button> <button class="btn" data-action="push-disable">Ausschalten</button>',
+  }[state] ?? '';
+  return `
+    <section class="card pad">
+      <h2>Benachrichtigungen</h2>
+      <p class="muted small">Wenn eine Veranstaltung angelegt wird und noch Leute gesucht werden (z. B. 1× Licht, 3× Auf-/Abbau), kommt eine Push-Nachricht. Antippen öffnet die Veranstaltung, dort trägst du dich ein. Gilt nur für dieses Gerät, beim Abmelden wird es ausgeschaltet.</p>
+      ${body}
     </section>`;
 }
 
@@ -231,6 +256,11 @@ async function afterImport() {
 }
 
 registerActions({
+  'push-disable': async () => { await ctx.backend.push.disable(); toast('Benachrichtigungen auf diesem Gerät ausgeschaltet.'); ctx.render(); },
+  'push-test': async () => {
+    const r = await ctx.backend.push.test();
+    toast(r.sent ? `Test an ${r.sent === 1 ? 'dein Gerät' : `${r.sent} deiner Geräte`} geschickt.` : 'Der Test konnte nicht zugestellt werden. Bitte aus- und wieder einschalten.', r.sent ? 'info' : 'error');
+  },
   'new-user': () => openUserDialog(null),
   'toggle-team': (el) => {
     const form = $('#user-form');

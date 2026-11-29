@@ -1,15 +1,16 @@
 // Service Worker: speichert die App-Dateien zwischen, damit die App auch
-// ohne Internet startet (z. B. in der Aula ohne WLAN).
+// ohne Internet startet (z. B. in der Aula ohne WLAN), und zeigt
+// Push-Benachrichtigungen an (z. B. „Neue Veranstaltung – Licht gesucht“).
 // Bei jeder Änderung an den Dateien VERSION hochzählen.
-const VERSION = 'v8';
+const VERSION = 'v9';
 const CACHE = `technik-inventar-${VERSION}`;
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
-  'js/app.js', 'js/backend.js', 'js/ui.js', 'js/theme.js', 'js/images.js', 'js/attachments.js', 'js/markdown.js',
+  'js/app.js', 'js/backend.js', 'js/push.js', 'js/ui.js', 'js/theme.js', 'js/images.js', 'js/attachments.js', 'js/markdown.js',
   'js/views/home.js', 'js/views/search.js', 'js/views/inventory.js', 'js/views/storage.js', 'js/views/events.js',
   'js/views/knowledge.js', 'js/views/settings.js', 'js/views/script.js', 'js/views/live.js',
   'js/storage/local-store.js', 'js/storage/remote-service.js', 'js/storage/file-sync.js',
-  'shared/inventory.js', 'shared/script.js', 'shared/guide.js', 'shared/auth.js', 'shared/xlsx.js', 'shared/excel-export.js',
+  'shared/inventory.js', 'shared/script.js', 'shared/shifts.js', 'shared/guide.js', 'shared/auth.js', 'shared/xlsx.js', 'shared/excel-export.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
@@ -41,4 +42,36 @@ self.addEventListener('fetch', (event) => {
       })
       .catch(() => caches.match(event.request).then((r) => r ?? caches.match('index.html'))),
   );
+});
+
+// ---------- Push-Benachrichtigungen ----------
+// Der Server schickt { title, body, url, tag }. `url` ist eine Adresse in der
+// App (z. B. „#/veranstaltungen/<id>/team“).
+
+self.addEventListener('push', (event) => {
+  let msg = {};
+  try { msg = event.data?.json() ?? {}; } catch { msg = { body: event.data?.text() ?? '' }; }
+  event.waitUntil(self.registration.showNotification(msg.title || 'Technik AG', {
+    body: msg.body || '',
+    tag: msg.tag || undefined,
+    renotify: Boolean(msg.tag),
+    icon: 'icons/icon-192.png',
+    badge: 'icons/icon-192.png',
+    data: { url: typeof msg.url === 'string' && msg.url.startsWith('#/') ? msg.url : '#/start' },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const hash = event.notification.data?.url ?? '#/start';
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const win = windows.find((w) => new URL(w.url).origin === location.origin);
+    if (win) {
+      await win.focus();
+      win.postMessage({ type: 'open', hash });
+      return;
+    }
+    await self.clients.openWindow(new URL(`./${hash}`, self.registration.scope).href);
+  })());
 });

@@ -721,3 +721,41 @@ body[data-page="live"] main { max-width: 1240px; }
 }
 /* Im Baustein-Dialog sind die Textfelder klein (dialog.wide macht sie sonst riesig). */
 dialog.wide#cue-dialog textarea { min-height: 52px; }
+
+/* ---------- Team-Besetzung (Reiter „Team“, Dialog, Startseite) ---------- */
+.count.open { background: var(--warn-bg); color: var(--warn); }
+.count.done { background: var(--ok-bg); color: var(--ok); }
+.shift-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+.shift { padding: 14px 16px; }
+.shift.mine { border-color: var(--ok-solid); box-shadow: 0 0 0 1px var(--ok-solid) inset, var(--shadow-sm); }
+.shift.match { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset, var(--shadow-sm); }
+.shift-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 1.05rem; }
+.shift-hint { margin: 4px 0 0; color: var(--accent-soft-text); font-weight: 600; }
+.slots { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.slot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-height: 44px; padding: 4px 6px; border-radius: 10px; }
+.slot.filled { background: var(--chip); }
+.slot.me { background: var(--ok-bg); }
+.slot.open { border: 1.5px dashed var(--line-strong); }
+.slot .avatar { flex: 0 0 30px; height: 30px; align-self: center; background: hsl(var(--h, 40) 70% 62%); }
+.slot .avatar-free { background: transparent; color: var(--muted); border: 1.5px dashed var(--line-strong); }
+.slot-name { flex: 1 1 6rem; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; overflow-wrap: anywhere; }
+.slot .btn, .slot select { flex-shrink: 0; margin: 0; }
+.slot select.assign { width: auto; max-width: 100%; min-height: 34px; padding: 4px 8px; font-size: .86rem; }
+.slot.open .btn.primary { min-height: 40px; }
+.push-hint { display: flex; text-align: left; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.push-hint .small { flex: 1; min-width: 12rem; }
+.push-hint.compact { margin: 10px 0 0; padding: 10px 12px; box-shadow: none; }
+.push-bell { font-size: 1.2rem; }
+.shift-editor { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; margin: 4px 0 12px; }
+.shift-editor legend { font-weight: 650; padding: 0 4px; }
+.shift-editor p { margin: 0 0 8px; }
+.shift-rows { display: grid; gap: 8px; margin-bottom: 8px; }
+.shift-row { display: flex; align-items: center; gap: 8px; }
+.shift-row .shift-needed { width: 4.2rem; flex-shrink: 0; text-align: center; }
+.shift-row .shift-role { flex: 1; min-width: 0; }
+.shift-editor .chips { margin: 0 0 8px; }
+.wanted-roles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.pill-match { background: var(--accent-soft); color: var(--accent-soft-text); font-weight: 650; }
+.item-side .pill + .pill { margin-left: 4px; }
+#event-notify-row { display: flex; flex-direction: row; align-items: center; gap: 10px; font-weight: 500; margin: 0 0 12px; }
+#event-notify-row[hidden] { display: none; }

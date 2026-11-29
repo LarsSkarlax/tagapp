@@ -6,6 +6,8 @@ import { inventoryToXlsx } from '../public/shared/excel-export.js';
 import { ImageStore, decodeJpegDataUrl } from './storage/ImageStore.js';
 import { AttachmentStore } from './storage/AttachmentStore.js';
 import { LiveHub } from './live-hub.js';
+import { PushService } from './push/PushService.js';
+import { shiftNotification } from '../public/shared/shifts.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -22,13 +24,15 @@ const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
  * und vom Weiterschalten im Live-Script (siehe live-hub.js). Der Kanal liegt
  * unter `app.locals.liveHub`.
  */
-export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'data/anhaenge' } = {}) {
+export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'data/anhaenge', pushFile = 'data/push.json', push } = {}) {
   const base = new InventoryService(store);
   const images = new ImageStore(imageDir);
   const files = new AttachmentStore(attachmentDir);
   const hub = new LiveHub();
+  const pushService = push ?? new PushService(pushFile);
   const app = express();
   app.locals.liveHub = hub;
+  app.locals.push = pushService;
   app.disable('x-powered-by');
   app.use(express.json({ limit: '15mb' }));
 
@@ -52,7 +56,7 @@ export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'da
       const revision = await base.revision();
       res.set('X-Revision', String(revision));
       res.status(status).json(body);
-      if (req.method !== 'GET' && !req.path.startsWith('/api/auth/')) {
+      if (req.method !== 'GET' && !req.path.startsWith('/api/auth/') && !req.path.startsWith('/api/push/') && !req.noChange) {
         hub.publish(req.liveMessage ? { ...req.liveMessage, revision } : { type: 'change', revision });
       }
     } catch (err) { next(err); }
@@ -137,6 +141,28 @@ export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'da
   app.patch('/api/events/:id/items/:itemId', route((s, req) => s.updateEventItem(req.params.id, req.params.itemId, req.body)));
   app.post('/api/events/:id/sets/:setId/check', route((s, req) => s.checkEventSet(req.params.id, req.params.setId)));
   app.post('/api/events/:id/return-check/complete', route((s, req) => s.completeReturnCheck(req.params.id, req.body)));
+  // Team-Besetzung: für eine Rolle eintragen / austragen (Admins auch für andere)
+  app.post('/api/events/:id/shifts/:shiftId/join', route((s, req) => s.joinShift(req.params.id, req.params.shiftId, { userId: req.body?.userId })));
+  app.post('/api/events/:id/shifts/:shiftId/leave', route((s, req) => s.leaveShift(req.params.id, req.params.shiftId, { userId: req.body?.userId })));
+
+  // Push: alle (außer der Person, die schickt) über die Veranstaltung informieren.
+  // Höchstens einmal pro Minute und Veranstaltung, damit niemand aus Versehen spammt.
+  const lastNotice = new Map();
+  app.post('/api/events/:id/notify', route(async (s, req) => {
+    if (!req.user) throw Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 });
+    const event = await s.getEvent(req.params.id);
+    const last = lastNotice.get(event.id) ?? 0;
+    if (Date.now() - last < 60000) throw Object.assign(new Error('Für diese Veranstaltung wurde gerade erst eine Benachrichtigung geschickt. Bitte kurz warten.'), { status: 429 });
+    lastNotice.set(event.id, Date.now());
+    const users = (await s.listUsers()).filter((u) => u.active && u.id !== req.user.id);
+    const active = new Set(users.map((u) => u.id));
+    const dateText = event.date ? new Date(`${event.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' }) : '';
+    const result = await pushService.notify(shiftNotification(event, { reminder: Boolean(req.body?.reminder), dateText }), { activeUserIds: active });
+    const subscribed = await pushService.subscribedUserIds();
+    const withoutPush = users.filter((u) => !subscribed.has(u.id)).length;
+    if (result.people) await s.noteEventNotification(event.id, `Push-Benachrichtigung an ${result.people} ${result.people === 1 ? 'Person' : 'Personen'} geschickt`);
+    return { ...result, members: users.length, withoutPush };
+  }));
   app.post('/api/events/:id/return-check/reopen', route((s, req) => s.reopenReturnCheck(req.params.id)));
 
   // Live-Script
@@ -150,6 +176,25 @@ export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'da
     const result = await s.liveControl(req.params.id, req.body);
     req.liveMessage = { type: 'live', eventId: result.id, live: result.live };
     return result;
+  }));
+
+  // Push-Benachrichtigungen (Web Push). Abos gehören zu angemeldeten Benutzern.
+  app.get('/api/push/key', route(async (s, req) => ({
+    publicKey: await pushService.publicKey(),
+    devices: req.user ? await pushService.countFor(req.user.id) : 0,
+  })));
+  app.post('/api/push/status', route(async (s, req) => ({ subscribed: Boolean(req.user) && await pushService.hasEndpoint(String(req.body?.endpoint ?? ''), req.user.id) })));
+  app.post('/api/push/subscribe', route(async (s, req) => {
+    if (!req.user) throw Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 });
+    return pushService.subscribe(req.user, req.body?.subscription, req.get('user-agent'));
+  }, 201));
+  // Ohne Anmeldung möglich: Nach dem Abmelden muss das Gerät sein Abo noch löschen können.
+  app.post('/api/push/unsubscribe', route(async (s, req) => pushService.unsubscribe(String(req.body?.endpoint ?? ''))));
+  app.post('/api/push/test', route(async (s, req) => {
+    if (!req.user) throw Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 });
+    return pushService.notify({
+      title: 'Technik AG: Test', body: 'So sehen Benachrichtigungen auf diesem Gerät aus. 🎉', url: '#/einstellungen', tag: 'test',
+    }, { userIds: [req.user.id] });
   }));
 
   // Wissen

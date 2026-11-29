@@ -240,7 +240,16 @@
         <label>Name *<input name="title" required maxlength="120" placeholder="z. B. Theater-AG Aufführung"></label>
         <label class="narrow">Datum<input name="date" type="date"></label>
       </div>
-      <label>Ort<input name="location" maxlength="120" placeholder="z. B. Aula"></label>
+      <div class="row">
+        <label>Ort<input name="location" maxlength="120" placeholder="z. B. Aula"></label>
+        <label class="narrow">Beginn<input name="time" type="time"></label>
+      </div>
+      <fieldset class="shift-editor">
+        <legend>Wer wird gebraucht?</legend>
+        <p class="muted small">Wie viele Leute braucht ihr je Rolle? Alle können sich danach im Reiter „Team“ eintragen.</p>
+        <div id="event-shifts"></div>
+      </fieldset>
+      <label class="check-option" id="event-notify-row"><input type="checkbox" name="notify"> Alle per Push-Benachrichtigung informieren</label>
       <label>Notizen<textarea name="notes" rows="3" maxlength="4000" placeholder="Ansprechperson, Aufbauzeit, Besonderheiten …"></textarea></label>
       <div class="dialog-actions">
         <span class="spacer"></span>
