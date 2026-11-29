@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 5;
+export const GUIDE_REVISION = 7;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -14,14 +14,18 @@ const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie
 
 # Bedienung
 
-- **Am Computer** stehen die Bereiche oben in der Kopfzeile: Start, Inventar, Lager, Veranstaltungen, Wissen.
+- **Am Computer** stehen die Bereiche oben in der Kopfzeile: Start, Veranstaltungen, Inventar, Lager, Wissen.
 - **Auf dem Handy** sind sie unten als Leiste (mit dem Daumen erreichbar). Dialoge kommen dort von unten.
+- **Schnellsuche (🔍 oben, am Computer Strg+K bzw. ⌘K oder einfach „/“):** von jeder Seite aus in Sekunden ans Ziel. Ohne Eingabe stehen dort das, was gerade **live** läuft, die **nächste Veranstaltung** mit allen Reitern, **zuletzt Geöffnetes** und Befehle wie „Neue Veranstaltung“ oder „Dunkel schalten“. Mit Eingabe findet sie Veranstaltungen, Geräte (mit Lagerort, z. B. „📍 Kabelwagen 1 › Box 1“), Boxen, Anleitungen und Befehle. Ein Reiter lässt sich direkt mit angeben, z. B. „weihnacht kanäle“ oder „abiball regie“. Mit ↑/↓ wählen, Enter öffnet.
+- **Live-Knopf:** Läuft gerade ein Live-Script, steht oben auf jeder Seite ein roter **● Live**-Knopf. Ein Tipp öffnet die Live-Ansicht.
 - **Als App installieren:** iPad/iPhone in Safari „Teilen“ → „Zum Home-Bildschirm“. Android in Chrome „App installieren“. Windows/Mac in Chrome/Edge über das Installieren-Symbol in der Adressleiste. Danach startet die App auch ohne Internet.
 - **Dunkel-Modus:** Mond-/Sonnen-Knopf oben oder unter [Einstellungen](#/einstellungen). „Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne.
 
 # Start
 
 Die [Startseite](#/start) ist die Übersicht beim Öffnen.
+
+- **Jetzt dran** ganz oben: was gerade live läuft und die Veranstaltung von heute oder morgen – mit großen Knöpfen direkt zu Live-Ansicht, Regie, Team, Geräten und Kanälen. Gedacht für den Aufbau, wenn es schnell gehen muss.
 
 - **Suche** ganz oben: ein Feld für alles – Name, Hersteller, Modell, Inventar- oder Seriennummer, Notizen, Wagen, Box, Set und Anleitungen. Bei jedem Treffer steht sofort, **wo er hingehört**, z. B. „📍 Kabelwagen 1 › Box 3“.
 - **Nächste Veranstaltungen** mit Datum und Anzahl der eingeplanten Geräte.
@@ -63,7 +67,8 @@ Im [Lager](#/lager) stehen die Lagerorte als Baum, z. B. *Kabelwagen 1* mit *Box
 
 Unter [Veranstaltungen](#/veranstaltungen) (auf dem Handy „Events“) hat jede Veranstaltung eigene Reiter:
 
-- **Übersicht:** Titel, Datum, Beginn, Ort und Notizen.
+- Die Reiter bleiben beim Scrollen oben stehen, damit man jederzeit mit einem Tipp wechseln kann. Oben rechts steht der Knopf, den man gerade am ehesten braucht: am Tag selbst „Live-Ansicht“ und „Regie“, danach „Rückkontrolle“.
+- **Übersicht:** eine Kachel je Reiter mit dem Stand auf einen Blick (z. B. „1/6 – 2× Licht frei“, „4 Kanäle belegt“, „3/9 geprüft“), darunter Datum, Ort und Notizen.
 - **Team:** wer ist dabei? Siehe „Team und Benachrichtigungen“.
 - **Geräte:** was mitkommt und in welcher Anzahl. Ein Set nimmt man mit einem Haken samt Inhalt mit.
 - **Live-Script:** der Ablauf der Veranstaltung – siehe nächster Abschnitt.
@@ -116,7 +121,7 @@ So schreibt man das Textbuch – eine Zeile pro Einsatz:
 - **Live-Ansicht** (für alle, auch ohne Anmeldung): zeigt groß, was **jetzt** dran ist, in welchem Akt man ist, wie lange schon, und was **als Nächstes** kommt, darunter den ganzen Ablauf. Erledigte Bausteine werden zugeklappt.
 - Unter **„Ansicht: … ändern“** wählt jede Person ihre **Teams** und – beim Theater – **ihre Rolle**. Angemeldete sehen automatisch die Anweisungen ihrer **Team-Labels** (siehe Einstellungen › Benutzer).
 - Dann steht da nur, was für einen selbst wichtig ist: „Du bist dran!“, **„Gleich für dich“** (z. B. der nächste Lichtwechsel im Text), **„Dein nächster Einsatz“** und für Schauspieler **„Dein nächster Text“**. Eigene Zeilen sind im Textbuch hervorgehoben.
-- Läuft ein Live-Script, steht es auch ganz oben auf der Startseite. Der Bildschirm bleibt in der Live-Ansicht an.
+- Läuft ein Live-Script, steht es auch ganz oben auf der Startseite und als roter **● Live**-Knopf in der Kopfzeile. Der Bildschirm bleibt in der Live-Ansicht an.
 
 > Damit alle Geräte live mitlesen, muss die App über den **gemeinsamen Server** geöffnet sein. Ohne Server läuft das Live-Script nur auf diesem einen Gerät.
 

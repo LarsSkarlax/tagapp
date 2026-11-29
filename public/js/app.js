@@ -1,6 +1,7 @@
 // Einstieg der Web-App: Navigation, Speicher auswählen, Anmeldung, Ereignisse verteilen.
 //
-// Bereiche (Reiter oben, auf dem Handy unten):
+// Bereiche (Reiter oben, auf dem Handy unten) – Veranstaltungen gleich nach Start,
+// weil man sie unter Zeitdruck am häufigsten braucht:
 //   Start             -> views/home.js        (Übersicht + Suche, nutzt views/search.js)
 //   Inventar          -> views/inventory.js   (#/inventar/<id> = Detailseite)
 //   Lager             -> views/storage.js     (#/lager/<id> = Wagen/Box)
@@ -9,6 +10,7 @@
 //                                               Live-Script: views/script.js,
 //                                               Kanäle: views/patch.js)
 //   Live / Regie      -> views/live.js        (#/live/<id>, #/live/<id>/regie)
+//   Schnellsuche      -> views/palette.js     (Lupe oben, Strg+K oder „/“ – überall)
 //   Wissen            -> views/knowledge.js   (#/wissen/<id> = Anleitung)
 //   Einstellungen     -> views/settings.js    (Allgemein, Benutzer, Verlauf)
 // Ein neuer Bereich = neue Datei in views/ + Eintrag in PAGES + Link in index.html (nav.tabs).
@@ -28,6 +30,7 @@ import { initKnowledge, viewKnowledge } from './views/knowledge.js';
 import { initScript } from './views/script.js';
 import { initPatch } from './views/patch.js';
 import { initLive, viewLive } from './views/live.js';
+import { initPalette, rememberVisit } from './views/palette.js';
 import { initSettings, viewSettings, linkedFile, syncFile } from './views/settings.js';
 
 const PAGES = {
@@ -66,10 +69,44 @@ async function render() {
     keepFocus(main, () => { main.innerHTML = html; });
     hydrateImages(main, backend.images);
     hydrateAttachments(main, backend.attachments);
+    if (id && page !== 'einstellungen') rememberVisit(page, decodeURIComponent(id), $('h1', main)?.textContent.trim());
+    centerActiveTab(main);
   } catch (err) {
     main.innerHTML = `<p class="empty">${esc(err.message)}</p><p><a href="#/${page}">Zurück</a></p>`;
   }
   renderStatus();
+  renderLiveLink();
+}
+
+/** Reiter-Leisten, die seitlich scrollen: den aktiven Reiter sichtbar machen. */
+function centerActiveTab(root) {
+  for (const nav of $$('.subnav', root)) {
+    const a = $('a.active', nav);
+    if (a && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2;
+  }
+}
+
+/** Läuft gerade ein Live-Script? Dann oben auf jeder Seite ein roter „Live“-Knopf dorthin. */
+async function renderLiveLink() {
+  const link = $('#live-link');
+  try {
+    const running = (await backend.service.listEvents()).filter((e) => e.live?.status === 'running');
+    const e = running[0];
+    link.hidden = !e || location.hash.startsWith(`#/live/${e.id}`);
+    if (!e) return;
+    link.href = `#/live/${e.id}`;
+    link.title = `Live: ${e.title} – Live-Ansicht öffnen`;
+    $('.live-link-text', link).textContent = running.length > 1 ? `Live (${running.length})` : 'Live';
+  } catch { link.hidden = true; }
+}
+
+/** Höhe der Kopfzeile als CSS-Variable, damit Reiter-Leisten genau darunter kleben. */
+function trackHeaderHeight() {
+  const head = $('body > header');
+  const set = () => document.documentElement.style.setProperty('--head-h', `${Math.round(head.getBoundingClientRect().height)}px`);
+  set();
+  if ('ResizeObserver' in window) new ResizeObserver(set).observe(head);
+  else window.addEventListener('resize', set);
 }
 
 function renderStatus() {
@@ -202,7 +239,7 @@ async function start() {
     user: () => backend.session.user,
     canEdit: () => Boolean(backend.session.user),
   };
-  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initLive, initKnowledge, initSettings]) init(context);
+  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initLive, initKnowledge, initSettings, initPalette]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.
@@ -216,11 +253,12 @@ async function start() {
   backend.onChange(onDataChanged);
   // Die Regie hat weitergeschaltet: nur Seiten neu zeichnen, die das zeigen.
   backend.onLive(() => {
-    if (!['live', 'start', 'veranstaltungen'].includes(document.body.dataset.page)) return;
+    if (!['live', 'start', 'veranstaltungen'].includes(document.body.dataset.page)) { renderLiveLink(); return; }
     if ($('dialog[open]')) { pendingRender = true; return; }
     render();
   });
   wireEvents();
+  trackHeaderHeight();
   await render();
   if (!backend.session.hasUsers) openLogin();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
