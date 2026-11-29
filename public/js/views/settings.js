@@ -1,11 +1,12 @@
 // Bereich „Einstellungen“ mit Unter-Reitern:
-//   Allgemein – Speicherort, Datei, Sicherung, Installation
+//   Allgemein – Darstellung, Speicherort, Kanalbelegung (views/patch.js), Datei, Sicherung, Installation
 //   Benutzer  – Benutzer anlegen/ändern, eigenes Passwort, Team-Labels (Licht, Ton …)
 //   Verlauf   – alle Änderungen, neueste zuerst
 
 import { ROLES, ROLE_LABEL, SUGGESTED_TEAMS } from '../../shared/inventory.js';
 import { getStorageMode, setStorageMode } from '../backend.js';
 import { getTheme, setTheme } from '../theme.js';
+import { patchDefaultsCard } from './patch.js';
 import { LinkedFile, canLinkFile, downloadJson, pickJsonFile } from '../storage/file-sync.js';
 import {
   $, actions, esc, today, toast, confirmDialog, registerActions, registerChanges, historyHtml, loginHint, fmtDateTime, labelPills,
@@ -39,7 +40,7 @@ export async function viewSettings(sectionId) {
 
 // ---------- Allgemein ----------
 
-function sectionGeneral() {
+async function sectionGeneral() {
   const { backend } = ctx;
   const mode = getStorageMode();
   const isAdmin = ctx.user()?.role === 'admin';
@@ -76,6 +77,7 @@ function sectionGeneral() {
       <label class="radio"><input type="radio" name="mode" value="auto" data-change="storage-mode" ${mode === 'auto' ? 'checked' : ''}> Automatisch (Server, wenn vorhanden)</label>
       <label class="radio"><input type="radio" name="mode" value="local" data-change="storage-mode" ${mode === 'local' ? 'checked' : ''}> Immer nur auf diesem Gerät</label>
     </section>
+    ${await patchDefaultsCard()}
     ${fileBlock}
     <section class="card pad">
       <h2>Sicherung</h2>

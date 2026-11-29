@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 3;
+export const GUIDE_REVISION = 4;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -65,6 +65,7 @@ Unter [Veranstaltungen](#/veranstaltungen) (auf dem Handy „Events“) hat jede
 - **Übersicht:** Titel, Datum, Ort und Notizen.
 - **Geräte:** was mitkommt und in welcher Anzahl. Ein Set nimmt man mit einem Haken samt Inhalt mit.
 - **Live-Script:** der Ablauf der Veranstaltung – siehe nächster Abschnitt.
+- **Kanäle:** die Kanalbelegung von Mischpult und Stagebox – siehe unten.
 - **Rückkontrolle:** nach der Veranstaltung jedes Gerät abhaken – ✓ vorhanden, ✗ fehlt, ! beschädigt, dazu Anzahl zurück und eine Notiz. Bei jedem Gerät steht, wer es wann markiert hat. Mehrere Leute können gleichzeitig abhaken.
 - **Sets** erscheinen als Block mit „✓ Komplett da“, um den ganzen Inhalt auf einmal abzuhaken.
 - **Verbrauchsmaterial:** Man trägt ein, wie viel zurückkommt. Der Rest gilt als verbraucht und wird beim **Abschließen** der Rückkontrolle vom Bestand abgebucht.
@@ -105,6 +106,19 @@ So schreibt man das Textbuch – eine Zeile pro Einsatz:
 - Läuft ein Live-Script, steht es auch ganz oben auf der Startseite. Der Bildschirm bleibt in der Live-Ansicht an.
 
 > Damit alle Geräte live mitlesen, muss die App über den **gemeinsamen Server** geöffnet sein. Ohne Server läuft das Live-Script nur auf diesem einen Gerät.
+
+# Kanalbelegung
+
+Im Reiter **Kanäle** einer Veranstaltung steht, welcher Ein- und Ausgang am **Mischpult** und an der **Stagebox** wofür benutzt wird.
+
+1. „Kanalbelegung anlegen“ – die App legt die Geräte aus den Einstellungen an (z. B. Mischpult und Stagebox mit je 20 Eingängen und 20 Ausgängen). Oder man übernimmt die Belegung einer anderen Veranstaltung mit allen Einträgen.
+2. Pro Kanal eintragen: **Verwendung** (z. B. „Gesang Lead“), **Gerät / Quelle** bzw. bei Ausgängen **Ziel** (z. B. „Monitor links“), bei Eingängen **48V** (Phantomspeisung) und eine **Notiz** (z. B. „Stagebox 3 → Pult 1“).
+3. Beim Tippen ins Feld „Gerät“ schlägt die App Geräte aus dem Inventar vor – eingeplante Geräte zuerst. Wählt man eins aus, ist es verknüpft (↗ öffnet es). Stehen verknüpfte Geräte noch nicht auf der Geräteliste, kann man sie mit einem Klick hinzufügen.
+4. Gespeichert wird beim Verlassen eines Feldes. **Enter** springt eine Zeile tiefer. Mehrere Leute können gleichzeitig eintragen.
+5. „Nur belegte“ blendet freie Kanäle aus, „Drucken“ macht ein Blatt für Pult und Bühne.
+
+- Mit **„Bearbeiten“** beim Gerät ändert man Name und Anzahl der Ein- und Ausgänge, mit **„+ Gerät“** kommt z. B. eine zweite Stagebox dazu.
+- Welche Geräte jede neue Kanalbelegung bekommt, legen Admins unter [Einstellungen](#/einstellungen) › Kanalbelegung fest.
 
 # Wissen
 

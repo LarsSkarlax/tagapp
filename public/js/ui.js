@@ -166,3 +166,23 @@ export function hue(text = '') {
 /** „1 Gerät“, „3 Geräte“ */
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export const countText = (c) => `${plural(c.entries, 'Gerät', 'Geräte')}, ${plural(c.pieces, 'Teil', 'Teile')}`;
+
+/**
+ * Zeichnet `root` mit `fn` neu und setzt danach den Fokus wieder in das Feld
+ * mit demselben data-focus-key. Hat die Person dort gerade etwas getippt,
+ * das noch nicht gespeichert ist, bleibt ihr Text stehen.
+ */
+export function keepFocus(root, fn) {
+  const el = document.activeElement;
+  const key = root.contains(el) ? el.dataset?.focusKey : null;
+  const typed = key && el.value !== undefined && el.type !== 'checkbox' && el.value !== el.defaultValue ? el.value : null;
+  let sel = null;
+  try { sel = key ? [el.selectionStart, el.selectionEnd] : null; } catch { /* z. B. Checkbox */ }
+  fn();
+  if (!key) return;
+  const next = [...root.querySelectorAll('[data-focus-key]')].find((x) => x.dataset.focusKey === key);
+  if (!next) return;
+  if (typed !== null) next.value = typed;
+  next.focus({ preventScroll: true });
+  try { if (sel && sel[0] !== null) next.setSelectionRange(sel[0], sel[1]); } catch { /* egal */ }
+}

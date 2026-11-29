@@ -588,6 +588,77 @@ dialog .switch label { flex: 1; display: flex; align-items: center; justify-cont
 .set-option { padding: 4px 0 8px; border-bottom: 1px solid var(--line); }
 .set-option:last-child { border-bottom: 0; }
 .check-items .set-options legend { margin-bottom: 4px; }
+
+/* Kanalbelegung (Veranstaltung › Kanäle) */
+.patch-toolbar { align-items: center; }
+.patch-buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.patch-buttons .toggle { margin: 0 6px 0 0; }
+.patch-missing { padding: 10px 14px; border: 1px solid var(--warn-line); border-radius: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.patch-missing .btn { margin: 0; }
+.patch-copy { align-items: center; }
+.patch-copy .btn { margin: 0; }
+.patch-device .box-head h2 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 1.15rem; }
+.patch-dirs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px 22px; }
+@media (min-width: 1500px) { .patch-dirs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.patch-dir h3 { margin: 12px 0 6px; }
+.patch-table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.patch-table th { text-align: left; font-weight: 600; color: var(--muted); font-size: .8rem; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.patch-table td, .patch-table tbody th { padding: 3px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.patch-table tbody tr:last-child > * { border-bottom: 0; }
+.patch-table .patch-n { width: 3.2em; text-align: right; padding-right: 10px; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .95rem; }
+.patch-table tr.used .patch-n { color: var(--text); font-weight: 700; }
+.patch-table tr.outside { opacity: .65; }
+.patch-table tr.outside .patch-n::after { content: ' !'; color: var(--warn); }
+.patch-table .patch-label { width: 30%; }
+.patch-table .patch-device-cell { width: 32%; }
+.patch-table .patch-phantom { width: 4.2em; text-align: center; }
+.patch-table input:not([type=checkbox]) { min-height: 36px; padding: 6px 8px; border-color: transparent; background: transparent; border-radius: 8px; }
+.patch-table input:not([type=checkbox]):hover { border-color: var(--line-strong); }
+.patch-table input:not([type=checkbox]):focus { background: var(--card); border-color: var(--accent); }
+.patch-table tr.used .patch-label input { font-weight: 600; }
+/* Leere Zeilen ruhig halten: Platzhalter erst beim Zeigen oder Tippen. */
+.patch-table tr:not(.used):not(:focus-within):not(:hover) input::placeholder { color: transparent; }
+.patch-table td > span { display: block; padding: 6px 8px; }
+.patch-device-wrap { display: flex; align-items: center; gap: 4px; }
+.patch-link { text-decoration: none; padding: 4px 6px; border-radius: 6px; flex-shrink: 0; }
+.patch-phantom label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: .8rem; color: var(--muted); }
+.patch-phantom label span { display: none; }
+.patch-print-head { display: none; }
+.patch-default { align-items: flex-end; margin-bottom: 8px; }
+.patch-default .seg { margin-bottom: 4px; }
+@media (max-width: 640px) {
+  /* Auf dem Handy wird jede Zeile zu einer kleinen Karte. */
+  .patch-table thead { display: none; }
+  .patch-table, .patch-table tbody { display: block; }
+  .patch-table tr { display: grid; grid-template-columns: 2.4em minmax(0, 1fr) auto; gap: 0 4px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .patch-table tbody tr:last-child { border-bottom: 0; }
+  .patch-table td, .patch-table tbody th { border: 0; padding: 1px 2px; width: auto !important; }
+  .patch-table .patch-n { grid-row: 1 / span 3; text-align: left; padding-top: 10px; }
+  .patch-table .patch-label { grid-column: 2; }
+  .patch-table .patch-phantom { grid-column: 3; grid-row: 1; }
+  .patch-table .patch-device-cell, .patch-table .patch-note { grid-column: 2 / -1; }
+  .patch-phantom label span { display: inline; }
+  .patch-table tr:not(.used) .patch-device-cell, .patch-table tr:not(.used) .patch-note { display: none; }
+  .patch-table tr:not(.used):focus-within .patch-device-cell, .patch-table tr:not(.used):focus-within .patch-note { display: block; }
+  /* Leere Felder belegter Kanäle erst zeigen, wenn man in der Zeile tippt. */
+  .patch-table tr.used:not(:focus-within) :is(.patch-device-cell, .patch-note):has(input:placeholder-shown) { display: none; }
+  .patch-table input:not([type=checkbox]) { min-height: 34px; padding: 4px 8px; }
+  .patch-table tr { padding: 4px 0; }
+}
+@media print {
+  header, nav, .subnav, .toolbar, .login-hint, .patch-missing, #toasts, .box-head .btn, body > p, main > p:first-child { display: none !important; }
+  body { background: #fff; color: #000; }
+  main { max-width: none; padding: 0; margin: 0; }
+  body[data-page="veranstaltungen"] main > h1, body[data-page="veranstaltungen"] main > p.muted { display: none; }
+  .patch-print-head { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 1.1rem; }
+  .card { box-shadow: none; border: 1px solid #999; break-inside: avoid-page; }
+  .patch-dirs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .patch-table { font-size: 10pt; }
+  .patch-table th, .patch-table td { border-bottom: 1px solid #bbb; color: #000; }
+  .patch-table input:not([type=checkbox]) { border: 0; padding: 2px 4px; min-height: 0; }
+  .patch-table input::placeholder { color: transparent; }
+  .patch-link { display: none; }
+}
 .entry.consumable { border-left-color: var(--line-strong); }
 .entry.consumable.status-vorhanden { border-left-color: var(--ok); }
 
