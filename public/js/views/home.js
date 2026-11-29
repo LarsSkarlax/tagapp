@@ -170,7 +170,7 @@ function livePanel(events) {
         <div class="live-panel-main">
           <span class="live-status running"><span class="live-dot"></span>Live</span>
           <strong>${esc(e.title)}</strong>
-          <span class="muted small">Jetzt: ${st.index + 1}. ${esc(st.current?.title ?? '')}${st.next ? ` · Als Nächstes: ${esc(st.next.title)}` : ''}</span>
+          <span class="muted small">Jetzt: ${st.number}. ${esc(st.current?.title ?? '')}${st.line ? ` (Zeile ${st.lineIndex + 1})` : ''}${st.next ? ` · Als Nächstes: ${esc(st.next.title)}` : ''}</span>
         </div>
         <div class="live-panel-actions">
           <a class="btn primary" href="#/live/${esc(e.id)}">📺 Live-Ansicht</a>

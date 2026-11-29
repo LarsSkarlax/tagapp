@@ -1,7 +1,7 @@
 // Service Worker: speichert die App-Dateien zwischen, damit die App auch
 // ohne Internet startet (z. B. in der Aula ohne WLAN).
 // Bei jeder Änderung an den Dateien VERSION hochzählen.
-const VERSION = 'v9';
+const VERSION = 'v10';
 const CACHE = `technik-inventar-${VERSION}`;
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',

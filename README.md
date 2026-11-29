@@ -21,7 +21,7 @@ App der Veranstaltungstechnik-AG am AEG Sankt Augustin: Inventar, Lager, Veranst
 - **Veranstaltungen:** eigener Bereich mit Unter-Reitern
   - *Übersicht* (Datum, Ort, Notizen)
   - *Geräte* (was kommt mit, in welcher Anzahl)
-  - *Live-Script* (Ablauf im Baukasten: Bausteine wie Einlass, Moderation, Musik, Umbau, Pause mit Uhrzeit, Dauer, Hinweis für alle und **Anweisungen je Team** – z. B. Licht „LX 12 – Bühne warm“, Ton „Funk 1 auf“). Während der Veranstaltung schaltet die **Regie** weiter (großer GO-Knopf, Tastatur oder Presenter-Fernbedienung), und alle Geräte zeigen in der **Live-Ansicht** sofort, was jetzt dran ist und was als Nächstes kommt – gefiltert nach den Team-Labels der Person, mit „Dein nächster Einsatz“. Ablauf aus einer anderen Veranstaltung übernehmen geht mit einem Klick.
+  - *Live-Script* (Ablauf im Baukasten: Bausteine wie Einlass, Moderation, Musik, Umbau, Pause mit Uhrzeit, Dauer, Hinweis für alle und **Anweisungen je Team** – z. B. Licht „LX 12 – Bühne warm“, Ton „Funk 1 auf“). Während der Veranstaltung schaltet die **Regie** weiter (großer GO-Knopf, Tastatur oder Presenter-Fernbedienung), und alle Geräte zeigen in der **Live-Ansicht** sofort, was jetzt dran ist und was als Nächstes kommt – gefiltert nach den Team-Labels der Person, mit „Dein nächster Einsatz“. Ablauf aus einer anderen Veranstaltung übernehmen geht mit einem Klick. Für **Theater** gibt es Akte/Abschnitte (zuklappbar, mit Suche und Kompakt-Ansicht) und je Szene ein **Textbuch** mit dem Text der Rollen (`NAME: Text`, `(Regieanweisung)`, `@Licht (LX 14): Mondlicht`). Die Regie geht darin Zeile für Zeile weiter, alle Geräte scrollen mit; Schauspieler wählen ihre Rolle und sehen „Dein nächster Text“, die Technik „Gleich für dich“.
   - *Kanäle* (Kanalbelegung von **Mischpult und Stagebox**: pro Veranstaltung eine Tabelle je Gerät, welcher Ein- und Ausgang wofür benutzt wird – Verwendung, Gerät/Quelle mit Vorschlägen aus dem Inventar, 48 V, Notiz. Anzahl der Ein-/Ausgänge in den Einstellungen bzw. pro Veranstaltung einstellbar, weitere Geräte wie eine zweite Stagebox ergänzbar, von einer anderen Veranstaltung übernehmen, drucken.)
   - *Rückkontrolle* (nach der Veranstaltung abhaken: ✓ vorhanden, ✗ fehlt, ! beschädigt, Anzahl zurück, Notiz; bei jedem Gerät steht, wer es wann markiert hat). Sets als Block mit „✓ Komplett da“. Bei Verbrauchsmaterial trägt man ein, wie viel zurückkommt – der Rest gilt als verbraucht und wird beim Abschließen vom Bestand abgebucht.
   - *Verlauf*
@@ -95,7 +95,7 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
   index.html, style.css
   sw.js, manifest.webmanifest   PWA: installierbar + offline
   shared/inventory.js           Fachlogik + Rechte + Verlauf – läuft im Browser UND auf dem Server
-  shared/script.js              Live-Script: Bausteine prüfen, „wo sind wir?“, Filter nach Team
+  shared/script.js              Live-Script: Bausteine, Textbuch lesen, „wo sind wir?“, Filter nach Team und Rolle
   shared/patch.js               Kanalbelegung: Geräte (Mischpult, Stagebox …) und Kanäle prüfen, zählen
   shared/guide.js               mitgelieferte Anleitung „So funktioniert die App“
   shared/auth.js                Passwort-Hashing und Tokens (Web Crypto)
@@ -152,11 +152,11 @@ Anmeldung über den Header `Authorization: Bearer <token>`. Lesen geht ohne Anme
 | PATCH | `/api/events/:id/items/:itemId` | ein Gerät ändern/abhaken (`quantity`, `status`, `returned`, `note`) |
 | POST | `/api/events/:id/sets/:setId/check` | ganzes Set als vorhanden abhaken |
 | POST | `/api/events/:id/return-check/complete`, `/reopen` | Rückkontrolle abschließen (`bookConsumption`: Verbrauch abbuchen) / wieder öffnen |
-| POST | `/api/events/:id/cues` | Baustein ins Live-Script (`type`, `title`, `time`, `duration`, `notes`, `blocks: [{ team, ref, text }]`, optional `afterId`) |
+| POST | `/api/events/:id/cues` | Baustein ins Live-Script (`type`, `title`, `time`, `duration`, `notes`, `blocks: [{ team, ref, text }]`, Textbuch als `scriptText` oder `lines`, optional `afterId`) |
 | PUT/DELETE | `/api/events/:id/cues/:cueId` | Baustein ändern (mit `version`) / löschen |
 | POST | `/api/events/:id/cues/:cueId/move`, `/duplicate` | Baustein verschieben (`toIndex`) / kopieren |
 | POST | `/api/events/:id/script/copy` | Ablauf einer anderen Veranstaltung übernehmen (`fromEventId`) |
-| POST | `/api/events/:id/live` | Regie: `action` = `start`, `next`, `prev`, `goto` (`cueId`), `stop`, `reset`; `from` = Cue, auf dem man stand |
+| POST | `/api/events/:id/live` | Regie: `action` = `start`, `next`, `prev`, `goto` (`cueId`), `line` (`cueId`, `lineId`), `nextLine`, `prevLine`, `stop`, `reset`; `from`/`fromLine` = Cue/Zeile, auf der man stand |
 | GET/PUT | `/api/patch-defaults` | Standard-Geräte der Kanalbelegung (`devices: [{ name, inputs, outputs }]`, Ändern nur Admins) |
 | POST | `/api/events/:id/patch` | Kanalbelegung anlegen (Standard-Geräte) oder mit `fromEventId` von einer anderen Veranstaltung übernehmen |
 | POST/PUT/DELETE | `/api/events/:id/patch/devices[/:deviceId]` | Gerät ergänzen, Name/Anzahl ändern (`name`, `inputs`, `outputs`, `version`), entfernen |
