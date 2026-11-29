@@ -1217,3 +1217,47 @@ dialog .cmdk-search { display: flex; font-size: 1rem; }
   .stage-legend-table tr.on td { background: none; }
 }
 #stage-plan-dialog [hidden], #stage-venue-dialog [hidden] { display: none !important; }
+
+/* ---------- Mehrtägige Veranstaltungen: Termine ---------- */
+.session-editor { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; margin: 4px 0 12px; }
+.session-editor legend { font-weight: 650; padding: 0 4px; }
+.session-editor p { margin: 0 0 8px; }
+.session-editor .chips { margin: 0; }
+.session-rows { display: grid; gap: 8px; }
+.session-editor.has-sessions .session-rows { margin-bottom: 10px; }
+#event-dialog:has(.has-sessions) { width: min(820px, calc(100vw - 24px)); }
+.session-row { display: grid; grid-template-columns: minmax(7rem, 8.5rem) minmax(8.5rem, 9.5rem) auto minmax(5rem, 1fr) auto; align-items: center; gap: 6px; padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
+.session-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.session-row input, .session-row select { min-width: 0; }
+.session-times { display: flex; align-items: center; gap: 4px; }
+.session-times input { width: 6.6rem; }
+.session-buttons { display: flex; gap: 2px; }
+@media (max-width: 780px) {
+  .session-row { grid-template-columns: 1fr 1fr; }
+  .session-times { grid-column: 1 / -1; }
+  .session-times input { flex: 1; width: auto; }
+  .session-label { grid-column: 1; }
+  .session-buttons { grid-column: 2; justify-content: flex-end; }
+}
+.shift-row .shift-session { flex: 0 1 13rem; min-width: 0; }
+@media (max-width: 560px) { .shift-row { flex-wrap: wrap; } .shift-row .shift-session { flex: 1 1 100%; order: 5; } }
+
+.event-span { display: inline-flex; align-items: center; gap: 4px; }
+.event-span .ico { width: 14px; height: 14px; }
+.sessions-card .panel-head h2 { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; margin: 0; }
+.session-plan { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.session-day-name { display: block; font-weight: 650; font-size: .9rem; margin-bottom: 4px; }
+.session-day.past .session-day-name { color: var(--muted); }
+.session-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.session-item { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 10px; border-radius: 10px; background: var(--sunken); border-left: 4px solid var(--line-strong); }
+.session-item.type-show { border-left-color: var(--brand); }
+.session-item.type-probe { border-left-color: var(--accent); }
+.session-item.type-aufbau, .session-item.type-abbau { border-left-color: var(--muted); }
+.session-item.now { background: var(--accent-soft); }
+.session-item.done { opacity: .6; }
+.session-main { flex: 1; min-width: 8rem; }
+.shift-group { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; font-size: 1rem; }
+.live-show { margin: 2px 0 6px; font-weight: 600; }
+.live-show-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; font-weight: 600; }
+.live-show-pick select { width: auto; }
+#event-form [data-single-when][hidden] { display: none; }

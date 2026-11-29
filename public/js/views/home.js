@@ -9,11 +9,12 @@
 import { placeIndex, needsRestock, summarizeReturnCheck, CONDITION_LABEL } from '../../shared/inventory.js';
 import { esc, icon, plural, today, historyHtml, amount, stockPill } from '../ui.js';
 import { searchState, searchField, searchResults } from './search.js';
-import { eventRow, splitEvents, dateBadge, relativeDay, daysUntil, eventSections } from './events.js';
+import { eventRow, splitEvents, dateBadge, relativeDay, daysUntil, eventSections, focusDate, nextSessionText, dayOfText } from './events.js';
+import { hasSessions, sessionTitle } from '../../shared/sessions.js';
 import { liveState } from '../../shared/script.js';
 import { patchUsedCount } from '../../shared/patch.js';
 import { stagePlans } from '../../shared/stage.js';
-import { shiftSummary, rolesOf } from '../../shared/shifts.js';
+import { shiftSummary, rolesOf, roleText } from '../../shared/shifts.js';
 import { matchesTeams, pushHint } from './team.js';
 
 let ctx;
@@ -95,10 +96,10 @@ async function dashboard({ items, locations, articles, events, place }) {
         const open = sum.roles.filter((r) => r.open);
         return `
           <li><a class="card item event-row" href="#/veranstaltungen/${esc(e.id)}/team">
-            ${dateBadge(e.date, t)}
+            ${dateBadge(focusDate(e, t), t)}
             <div class="item-main">
               <strong>${esc(e.title)}</strong>
-              <span class="wanted-roles">${open.map((r) => `<span class="pill ${matchesTeams(r.role, user) && !mine.includes(r.role) ? 'pill-match' : ''}">${r.open}× ${esc(r.role)}</span>`).join(' ')}</span>
+              <span class="wanted-roles">${open.map((r) => `<span class="pill ${matchesTeams(r.role, user) && !mine.includes(r.role) ? 'pill-match' : ''}">${esc(roleText(r))}</span>`).join(' ')}</span>
               ${mine.length ? `<span class="muted small">Du bist dabei: ${esc(mine.join(', '))}</span>` : ''}
             </div>
             <span class="muted small">${sum.filled}/${sum.needed}</span>
@@ -200,7 +201,7 @@ async function dashboard({ items, locations, articles, events, place }) {
 function focusPanels(events, t) {
   const running = events.filter((e) => e.live?.status === 'running');
   const soon = splitEvents(events, t).upcoming
-    .filter((e) => e.date && daysUntil(e.date, t) <= 1 && e.live?.status !== 'running')
+    .filter((e) => focusDate(e, t) && daysUntil(focusDate(e, t), t) <= 1 && e.live?.status !== 'running')
     .slice(0, running.length ? 1 : 2);
   return [...running, ...soon].map((e) => focusPanel(e, t)).join('');
 }
@@ -212,8 +213,13 @@ function focusPanel(e, t) {
   const check = summarizeReturnCheck(e);
   const patch = patchUsedCount(e);
   const st = live ? liveState(e) : null;
-  const label = live ? '<span class="live-status running"><span class="live-dot"></span>Live</span>'
-    : `<span class="focus-when">${esc(relativeDay(e.date, t))}${e.time ? ` · ${esc(e.time)} Uhr` : ''}</span>`;
+  const multi = hasSessions(e);
+  // Mehrtägig: Welche Show läuft live? Sonst: welcher Termin ist dran?
+  const liveShow = live && e.live.sessionId ? (e.sessions ?? []).find((x) => x.id === e.live.sessionId) : null;
+  const label = live ? `<span class="live-status running"><span class="live-dot"></span>Live${liveShow ? ` · ${esc(sessionTitle(e, liveShow))}` : ''}</span>`
+    : multi ? `<span class="focus-when">${esc(nextSessionText(e, t))}</span>`
+      : `<span class="focus-when">${esc(relativeDay(e.date, t))}${e.time ? ` · ${esc(e.time)} Uhr` : ''}</span>`;
+  const day = focusDate(e, t);
   const btn = (href, ico, title, sub = '', cls = '') => `
     <a class="focus-btn ${cls}" href="${href}">
       <span class="focus-btn-ico">${ico}</span>
@@ -232,13 +238,13 @@ function focusPanel(e, t) {
   return `
     <section class="panel focus-panel ${live ? 'is-live' : ''}">
       <a class="focus-head" href="${base}">
-        ${dateBadge(e.date, t)}
+        ${dateBadge(day, t)}
         <span class="focus-title">
           ${label}
           <strong>${esc(e.title)}</strong>
           <span class="muted small">${live
             ? `Jetzt: ${st.number}. ${esc(st.current?.title ?? '')}${st.line ? ` (Zeile ${st.lineIndex + 1})` : ''}${st.next ? ` · Als Nächstes: ${esc(st.next.title)}` : ''}`
-            : esc([e.location, e.date ? new Date(`${e.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) : ''].filter(Boolean).join(' · '))}</span>
+            : esc([e.location, day ? new Date(`${day}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) : '', dayOfText(e, t)].filter(Boolean).join(' · '))}</span>
         </span>
         ${icon('chevron', 'focus-chevron')}
       </a>

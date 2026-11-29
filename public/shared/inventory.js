@@ -45,6 +45,7 @@ import { hashPassword, verifyPassword, randomHex, sha256 } from './auth.js';
 import { GUIDE_ID, GUIDE_REVISION, guideArticle } from './guide.js';
 import { sanitizeCue, emptyLive, applyLiveAction, MAX_CUES, liveState } from './script.js';
 import { sanitizeShifts as checkShifts, addToShift as addShiftPerson } from './shifts.js';
+import { sanitizeSessions as checkSessions, applySessionDates, showFor, sessionText, sessionTitle } from './sessions.js';
 import {
   deviceFields, sanitizePatchDefaults, patchDefaults, checkDirection, checkChannelNumber, channelPatch, channelUsed,
   channelContent, emptyChannel, MAX_PATCH_DEVICES,
@@ -220,6 +221,10 @@ export function migrate(input) {
     // Team-Besetzung und Uhrzeit (kamen nach v6 dazu, ohne Formatwechsel).
     event.shifts ??= [];
     event.time ??= '';
+    // Mehrtägige Veranstaltungen mit Terminen (ebenfalls ohne Formatwechsel).
+    event.sessions ??= [];
+    event.endDate ??= '';
+    for (const shift of event.shifts) shift.sessionId ??= null;
     event.live = { ...emptyLive(), ...(event.live ?? {}) };
   }
   for (const user of data.users) user.teams ??= [];
@@ -238,6 +243,11 @@ export function migrate(input) {
 // ---------- kleine Helfer ----------
 
 const now = () => new Date().toISOString();
+/** Datum (JJJJ-MM-TT) und Uhrzeit (HH:MM) in der Zeitzone dieses Geräts/Servers. */
+const localNow = (iso) => {
+  const d = new Date(iso);
+  return [d.toLocaleDateString('sv-SE'), d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })];
+};
 const newId = () => globalThis.crypto.randomUUID();
 
 function text(value, field, { required = false, max = 500 } = {}) {
@@ -284,6 +294,7 @@ function validated(fn) {
   };
 }
 const sanitizeShifts = validated(checkShifts);
+const sanitizeSessions = validated(checkSessions);
 const addToShift = validated(addShiftPerson);
 
 function clock(value, field) {
@@ -1020,13 +1031,16 @@ export class InventoryService {
     return this.store.transaction((data) => {
       const ts = now();
       const items = (input.itemIds ?? []).map((id) => eventItemFrom(find(data.items, id, 'Eintrag'), ts));
+      const sessions = sanitizeSessions(input.sessions ?? [], []);
       const event = {
         id: newId(), ...fields, items,
         returnCheck: { completedAt: null, completedBy: null },
         cues: [], live: emptyLive(),
-        shifts: sanitizeShifts(input.shifts ?? [], []),
+        sessions,
+        shifts: sanitizeShifts(input.shifts ?? [], [], undefined, { sessionIds: sessions.map((x) => x.id) }),
         version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user),
       };
+      applySessionDates(event);
       data.events.push(event);
       this.#log(data, user, { type: 'event', entityId: event.id, entityName: event.title, action: 'create', text: 'Veranstaltung angelegt' });
       return event;
@@ -1040,10 +1054,22 @@ export class InventoryService {
       checkVersion(event, expectedVersion, 'Diese Veranstaltung');
       Object.assign(event, sanitizeEvent({ ...event, ...input }));
       const before = shiftsText(event);
-      if (input.shifts !== undefined) event.shifts = sanitizeShifts(input.shifts, event.shifts);
+      const sessionsBefore = sessionsText(event);
+      if (input.sessions !== undefined) event.sessions = sanitizeSessions(input.sessions, event.sessions ?? []);
+      const sessionIds = (event.sessions ?? []).map((x) => x.id);
+      if (input.shifts !== undefined) event.shifts = sanitizeShifts(input.shifts, event.shifts, undefined, { sessionIds });
+      // Fällt ein Termin weg, fallen auch seine Rollen weg.
+      else event.shifts = (event.shifts ?? []).filter((x) => !x.sessionId || sessionIds.includes(x.sessionId));
+      if (event.live?.sessionId && !sessionIds.includes(event.live.sessionId)) event.live.sessionId = null;
+      applySessionDates(event);
       touch(event, user);
       const after = shiftsText(event);
-      this.#log(data, user, { type: 'event', entityId: id, entityName: event.title, action: 'update', text: before === after ? 'Details geändert' : `Besetzung: ${after || '–'}` });
+      const sessionsAfter = sessionsText(event);
+      const text = [
+        sessionsBefore !== sessionsAfter ? `Termine: ${sessionsAfter || '–'}` : '',
+        before !== after ? `Besetzung: ${after || '–'}` : '',
+      ].filter(Boolean).join(' · ') || 'Details geändert';
+      this.#log(data, user, { type: 'event', entityId: id, entityName: event.title, action: 'update', text });
       return event;
     });
   }
@@ -1422,10 +1448,26 @@ export class InventoryService {
         if (err.stale) throw new ConflictError(err.message, { id: event.id, live: event.live });
         throw err.status === 400 ? new ValidationError(err.message) : err;
       }
-      event.live = live;
       const after = live.status;
+      // Mehrere Shows: Für welche läuft das Live-Script? Die Regie kann sie
+      // wählen (`sessionId`), sonst nimmt die App die laufende/nächste Show.
+      const shows = (event.sessions ?? []).filter((x) => x.type === 'show');
+      if (input.sessionId !== undefined) {
+        if (input.sessionId && !shows.some((x) => x.id === input.sessionId)) throw new ValidationError('Diese Show gibt es nicht (mehr).');
+        live.sessionId = input.sessionId || null;
+      }
+      const ts = live.updatedAt;
+      if (after === 'running' && before !== 'running') {
+        const [date, time] = localNow(ts);
+        live.sessionId ??= showFor(event, date, time)?.id ?? null;
+        const show = shows.find((x) => x.id === live.sessionId);
+        if (show) show.liveAt = ts;
+      }
+      event.live = live;
       if (before !== after || input.action === 'reset') {
-        const text = after === 'running' ? 'Live-Script gestartet' : after === 'ended' ? 'Live-Script beendet' : 'Live-Script zurückgesetzt';
+        const show = shows.find((x) => x.id === live.sessionId);
+        const text = (after === 'running' ? 'Live-Script gestartet' : after === 'ended' ? 'Live-Script beendet' : 'Live-Script zurückgesetzt')
+          + (show && after !== 'off' ? ` (${sessionText(event, show)})` : '');
         this.#cueLog(data, user, event, text);
       }
       return { id: event.id, live };
@@ -2016,7 +2058,14 @@ export class InventoryService {
  */
 /** „1× Licht, 3× Auf-/Abbau“ – für den Verlauf. */
 function shiftsText(event) {
-  return (event.shifts ?? []).map((s) => `${s.needed}× ${s.role}`).join(', ');
+  return (event.shifts ?? []).map((s) => {
+    const session = s.sessionId ? (event.sessions ?? []).find((x) => x.id === s.sessionId) : null;
+    return `${s.needed}× ${s.role}${session ? ` (${sessionTitle(event, session)})` : ''}`;
+  }).join(', ');
+}
+
+function sessionsText(event) {
+  return (event.sessions ?? []).map((s) => sessionText(event, s)).join(', ');
 }
 
 export function eventConsumption(event) {
