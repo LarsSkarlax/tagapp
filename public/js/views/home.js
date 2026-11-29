@@ -222,7 +222,7 @@ function focusPanel(e, t) {
   const sectionIcon = Object.fromEntries(eventSections().map((x) => [x.id, icon(x.icon)]));
   const buttons = [
     e.cues?.length ? btn(`#/live/${esc(e.id)}`, icon('play'), 'Live-Ansicht', live ? 'Was ist gerade dran?' : plural(e.cues.length, 'Baustein', 'Bausteine'), live ? 'is-live' : 'is-primary') : '',
-    e.cues?.length && ctx.canEdit() ? btn(`#/live/${esc(e.id)}/regie`, '🎬', 'Regie', live ? 'Weiterschalten' : 'GO-Knopf') : '',
+    e.cues?.length && ctx.canRegie() ? btn(`#/live/${esc(e.id)}/regie`, '🎬', 'Regie', live ? 'Weiterschalten' : 'GO-Knopf') : '',
     btn(`${base}/team`, sectionIcon.team, 'Team', team.needed ? `${team.filled}/${team.needed} besetzt` : 'Wer ist dabei?', team.open ? 'is-warn' : ''),
     btn(`${base}/geraete`, sectionIcon.geraete, 'Geräte', check.total ? plural(check.total, 'Eintrag', 'Einträge') : 'Noch nichts eingeplant'),
     e.cues?.length ? '' : btn(`${base}/ablauf`, sectionIcon.ablauf, 'Live-Script', 'Ablauf planen'),

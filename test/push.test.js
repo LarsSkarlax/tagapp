@@ -83,7 +83,7 @@ test('API: Abo, Veranstaltung mit Rollen, Benachrichtigung, Eintragen', async ()
   const mia = (await api('POST', '/api/auth/login', { username: 'mia', password: 'geheim123' })).body.token;
   const ben = (await api('POST', '/api/auth/login', { username: 'ben', password: 'geheim123' })).body.token;
 
-  const key = await api('GET', '/api/push/key');
+  const key = await api('GET', '/api/push/key', undefined, mia);
   assert.equal(b64u.decode(key.body.publicKey).length, 65);
   const file = path.join(dir, 'push.json');
   assert.equal((await stat(file)).mode & 0o777, 0o600, 'Schlüsseldatei nur für den Server lesbar');

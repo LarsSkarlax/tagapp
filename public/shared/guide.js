@@ -6,11 +6,11 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 7;
+export const GUIDE_REVISION = 8;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
-> Kurz gesagt: **Ansehen darf jeder, ändern nur, wer angemeldet ist.** Oben rechts geht es zur Anmeldung, zu den Einstellungen (⚙︎) und zum Hell/Dunkel-Knopf (Mond/Sonne).
+> Kurz gesagt: **Ansehen dürfen alle mit Konto, ändern nur Mitglieder.** Auf dem Server im Internet sieht man ohne Anmeldung nichts. Oben rechts geht es zur Anmeldung, zu den Einstellungen (⚙︎) und zum Hell/Dunkel-Knopf (Mond/Sonne).
 
 # Bedienung
 
@@ -117,9 +117,9 @@ So schreibt man das Textbuch – eine Zeile pro Einsatz:
 
 **Während der Veranstaltung:**
 
-- **Regie** (angemeldet): großer **GO**-Knopf schaltet zum nächsten Baustein, „◀ Zurück“ einen zurück, „▶ Hierhin“ springt. Am Laptop geht das auch mit Leertaste, Pfeiltasten oder einer **Presenter-Fernbedienung** (Bild↓/Bild↑). Klicken zwei Leute gleichzeitig, wird trotzdem nur einmal weitergeschaltet.
+- **Regie** (Admins und Mitglieder mit **Regie-Recht**): großer **GO**-Knopf schaltet zum nächsten Baustein, „◀ Zurück“ einen zurück, „▶ Hierhin“ springt. Am Laptop geht das auch mit Leertaste, Pfeiltasten oder einer **Presenter-Fernbedienung** (Bild↓/Bild↑). Klicken zwei Leute gleichzeitig, wird trotzdem nur einmal weitergeschaltet.
 - Hat ein Baustein ein Textbuch, geht die Regie darin **Zeile für Zeile** weiter: mit ▼ / ▲, den Pfeiltasten ↓ / ↑ oder durch Antippen einer Zeile. Alle Geräte scrollen mit.
-- **Live-Ansicht** (für alle, auch ohne Anmeldung): zeigt groß, was **jetzt** dran ist, in welchem Akt man ist, wie lange schon, und was **als Nächstes** kommt, darunter den ganzen Ablauf. Erledigte Bausteine werden zugeklappt.
+- **Live-Ansicht** (für alle, auch für Gäste): zeigt groß, was **jetzt** dran ist, in welchem Akt man ist, wie lange schon, und was **als Nächstes** kommt, darunter den ganzen Ablauf. Erledigte Bausteine werden zugeklappt.
 - Unter **„Ansicht: … ändern“** wählt jede Person ihre **Teams** und – beim Theater – **ihre Rolle**. Angemeldete sehen automatisch die Anweisungen ihrer **Team-Labels** (siehe Einstellungen › Benutzer).
 - Dann steht da nur, was für einen selbst wichtig ist: „Du bist dran!“, **„Gleich für dich“** (z. B. der nächste Lichtwechsel im Text), **„Dein nächster Einsatz“** und für Schauspieler **„Dein nächster Text“**. Eigene Zeilen sind im Textbuch hervorgehoben.
 - Läuft ein Live-Script, steht es auch ganz oben auf der Startseite und als roter **● Live**-Knopf in der Kopfzeile. Der Bildschirm bleibt in der Live-Ansicht an.
@@ -169,15 +169,19 @@ Im [Wissen](#/wissen) stehen Anleitungen und Tipps der AG, z. B. „Mischpult ei
 Unter [Einstellungen](#/einstellungen) (⚙︎):
 
 - **Allgemein:** Darstellung, Benachrichtigungen (pro Gerät), wo die Daten liegen, Datei verbinden, Sicherung und „Als App installieren“.
-- **Benutzer:** Admins legen Benutzer an, vergeben Rollen (Admin/Mitglied), setzen Passwörter zurück und deaktivieren Benutzer. Jedes Mitglied kann Namen und Passwort selbst ändern.
+- **Benutzer:** Admins legen Benutzer an, vergeben Rollen (Admin/Mitglied/Gast) und das Regie-Recht, setzen Passwörter zurück und deaktivieren Benutzer. Alle können Namen und Passwort selbst ändern.
 - **Team-Labels** wie Licht, Ton, Stage zeigen, wer was macht. Im Live-Script bestimmen sie, welche Anweisungen jemand sieht. Rechte ändern sie nicht.
 - **Verlauf:** alle Änderungen mit Name und Zeit.
 
 # Anmeldung und Rechte
 
-- Beim allerersten Start legt man sich als **Admin** an.
-- **Mitglieder** dürfen Inventar, Lager, Veranstaltungen und Wissen ändern.
-- **Admins** dürfen zusätzlich Benutzer verwalten und Sicherungen speichern/einlesen.
+- Beim allerersten Start legt man sich als **Admin** an. Auf dem Server braucht man dafür den **Einrichtungs-Code** aus dem Protokoll des Servers – so kann sich niemand Fremdes zuerst anmelden.
+- **Gäste** (z. B. Lehrkräfte) dürfen alles ansehen, aber nichts ändern.
+- **Mitglieder** dürfen Inventar, Lager, Veranstaltungen, Bühnenpläne (auch Orte und Bausteine) und Wissen ändern und sich ins Team eintragen.
+- **Regie-Recht:** Im Live-Script weiterschalten dürfen nur Admins und Mitglieder, denen ein Admin das Häkchen „Darf Regie führen“ gegeben hat. Den Ablauf vorbereiten dürfen alle Mitglieder.
+- **Admins** dürfen zusätzlich Benutzer verwalten, Rechte vergeben und Sicherungen speichern/einlesen.
+- Nach 5 falschen Passwörtern wartet die Anmeldung 15 Minuten. Setzt ein Admin ein Passwort neu, werden alle Geräte dieser Person abgemeldet.
+- **Benachrichtigungen** gehören immer zu einem Konto und gehen nur an Mitglieder und Admins, nicht an Gäste.
 - Jede Änderung landet im **Verlauf**: wer hat was angelegt, geändert, abgehakt oder Material entnommen.
 
 # Wo liegen die Daten?

@@ -116,7 +116,7 @@ export function sectionScript(event) {
 
   const liveLinks = `
     <a class="btn" href="#/live/${esc(event.id)}">📺 Live-Ansicht</a>
-    ${edit ? `<a class="btn primary" href="#/live/${esc(event.id)}/regie">🎬 Regie</a>` : ''}`;
+    ${ctx.canRegie() ? `<a class="btn primary" href="#/live/${esc(event.id)}/regie">🎬 Regie</a>` : ''}`;
 
   const tools = (cue, i) => (edit ? `<div class="cue-tools">
         <button class="seg ghost" data-action="edit-cue" title="Bearbeiten" aria-label="Bearbeiten">✎</button>

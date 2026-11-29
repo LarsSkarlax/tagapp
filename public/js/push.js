@@ -10,6 +10,7 @@
 //   ios-install  iPhone/iPad im Browser-Tab: erst zum Home-Bildschirm hinzufügen
 //   unsupported  Browser kann kein Web Push
 //   login        nicht angemeldet
+//   guest        mit Gast-Konto angemeldet (Benachrichtigungen nur für Mitglieder)
 //   denied       Benachrichtigungen für diese Seite blockiert
 //   off          möglich, aber auf diesem Gerät nicht eingeschaltet
 //   on           eingeschaltet
@@ -49,6 +50,7 @@ export function createPushApi(backend) {
       if (!window.isSecureContext) return 'insecure';
       if (!supported()) return isIOS() && !isStandalone() ? 'ios-install' : 'unsupported';
       if (!backend.session.user) return 'login';
+      if (backend.session.user.role === 'gast') return 'guest';
       if (Notification.permission === 'denied') return 'denied';
       const sub = await current();
       if (!sub || Notification.permission !== 'granted') return 'off';
