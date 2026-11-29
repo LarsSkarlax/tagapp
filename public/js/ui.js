@@ -186,3 +186,10 @@ export function keepFocus(root, fn) {
   next.focus({ preventScroll: true });
   try { if (sel && sel[0] !== null) next.setSelectionRange(sel[0], sel[1]); } catch { /* egal */ }
 }
+
+/**
+ * Solange `held` gesetzt ist (z. B. während man im Bühnenplan etwas zieht),
+ * wird nicht neu gezeichnet – sonst wäre das gezogene Element plötzlich weg.
+ * Änderungen in der Zwischenzeit merkt sich `pending`.
+ */
+export const renderGate = { held: false, pending: false };

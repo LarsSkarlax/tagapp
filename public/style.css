@@ -893,3 +893,118 @@ dialog.wide#cue-dialog textarea.script-text { min-height: 34vh; font-family: ui-
 .item-side .pill + .pill { margin-left: 4px; }
 #event-notify-row { display: flex; flex-direction: row; align-items: center; gap: 10px; font-weight: 500; margin: 0 0 12px; }
 #event-notify-row[hidden] { display: none; }
+
+/* =====================================================================
+   Bühnenplan (views/stage.js)
+   ===================================================================== */
+.stage-toolbar { align-items: flex-start; }
+.stage-plans { margin: 0; }
+.stage-plans .chip .count { margin-left: 4px; }
+.stage-plans .chip.on .count { background: rgba(255, 255, 255, .22); color: inherit; }
+.stage-sub { margin: -4px 0 10px; }
+.stage-tools { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.stage-layers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chip.small { min-height: 30px; padding: 3px 11px; font-size: .8rem; }
+.stage-zoom { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.stage-zoom .toggle { margin: 0 6px 0 0; font-size: .86rem; }
+.stage-zoom .seg { width: auto; min-width: 40px; height: 38px; padding: 0 10px; }
+.stage-main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+@media (max-width: 1000px) { .stage-main { grid-template-columns: 1fr; } }
+.stage-canvas {
+  width: 100%; max-height: 78vh; min-height: 260px; background: var(--sunken); border: 1px solid var(--line);
+  border-radius: var(--radius); overflow: hidden; position: relative;
+}
+@media (max-width: 760px) { .stage-canvas { max-height: 64vh; } }
+.stage-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.stage-svg:active { cursor: grabbing; }
+.stage-svg.editable .st-el:not(.st-base) { cursor: move; }
+.st-floor { fill: var(--card); }
+.st-grid { fill: none; stroke: var(--line-strong); opacity: .7; }
+.st-edge { fill: none; stroke: var(--muted); }
+.st-ruler { fill: var(--muted); font-family: inherit; }
+.st-hit { fill: transparent; }
+.st-base { pointer-events: none; opacity: .9; }
+.st-symbol { fill: #fff; font-weight: 700; text-anchor: middle; font-family: inherit; pointer-events: none; }
+.st-label, .st-text { fill: var(--text); text-anchor: middle; font-weight: 600; font-family: inherit; paint-order: stroke; stroke: var(--card); stroke-linejoin: round; pointer-events: none; }
+.st-text { stroke: none; font-weight: 700; }
+.st-sub { fill: var(--muted); font-weight: 500; }
+.st-area-label { fill: var(--muted); font-weight: 700; letter-spacing: .02em; }
+.st-sel rect:not(.st-handle), .st-sel line { fill: none; stroke: var(--accent); pointer-events: none; }
+.st-handle { fill: var(--card); stroke: var(--accent); cursor: grab; }
+.st-handle[data-handle=resize] { cursor: nwse-resize; }
+
+.stage-side { margin: 0; position: sticky; top: 80px; max-height: calc(100dvh - 100px); overflow-y: auto; }
+@media (max-width: 1000px) { .stage-side { position: static; max-height: none; } }
+.stage-side h3 { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--text); }
+.stage-type-filter { width: 100%; margin: 6px 0 8px; }
+.stage-palette details { border-top: 1px solid var(--line); padding: 6px 0; }
+.stage-palette summary { cursor: pointer; font-weight: 650; font-size: .9rem; padding: 4px 0; }
+.stage-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; margin-top: 6px; }
+@media (max-width: 1000px) { .stage-types { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); } }
+.stage-type {
+  display: flex; align-items: center; gap: 8px; font: inherit; font-size: .8rem; text-align: left; line-height: 1.15;
+  background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; min-height: 44px; cursor: pointer;
+}
+.stage-type:hover { border-color: var(--line-hover); background: var(--accent-soft); }
+.st-icon { width: 26px; height: 26px; flex-shrink: 0; overflow: visible; }
+.st-inspector-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.st-inspector-head .st-icon { width: 22px; height: 22px; }
+.st-form { display: grid; gap: 8px; margin-top: 6px; }
+.st-field { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: 3px; font-size: .82rem; color: var(--muted); margin: 0; }
+.st-field input, .st-field select, .st-field textarea { color: var(--text); width: 100%; min-width: 0; }
+.st-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.st-rot { display: flex; align-items: flex-end; gap: 6px; }
+.st-rot .seg { width: auto; padding: 0 10px; white-space: nowrap; height: 40px; font-size: .85rem; }
+.st-rot .st-field { flex: 1; }
+.st-item-wrap { display: flex; align-items: center; gap: 4px; }
+.st-field input[type=color] { height: 38px; padding: 2px; }
+.st-more summary { cursor: pointer; font-size: .88rem; font-weight: 600; padding: 4px 0; }
+.st-more[open] .st-grid2 { margin: 6px 0; }
+.stage-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 6px; }
+.stage-actions .btn { margin: 0 !important; }
+
+.stage-legend { margin-top: 14px; }
+.stage-legend h3 { margin-top: 0; }
+.stage-legend-cols { columns: 2 320px; column-gap: 20px; }
+.stage-legend-table { width: 100%; border-collapse: collapse; break-inside: avoid; margin-bottom: 12px; font-size: .9rem; }
+.stage-legend-table caption { text-align: left; font-weight: 700; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 4px 0; }
+.stage-legend-table td { border-top: 1px solid var(--line); padding: 5px 6px; vertical-align: top; }
+.stage-legend-table tr { cursor: pointer; }
+.stage-legend-table tr:hover td, .stage-legend-table tr.on td { background: var(--accent-soft); }
+.st-l-icon { width: 30px; }
+.st-l-icon .st-icon { width: 20px; height: 20px; }
+.st-l-chan { white-space: nowrap; color: var(--muted); text-align: right; }
+.stage-print-head { display: none; }
+.stage-start-row { align-items: flex-end; }
+.stage-start-row label { flex: 1; }
+
+.stage-venues { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.stage-venue-card { display: block; color: inherit; text-decoration: none; overflow: hidden; }
+.stage-venue-card:hover { border-color: var(--line-hover); }
+.stage-venue-card .pad { padding: 10px 14px 12px; display: grid; gap: 2px; }
+.stage-preview { background: var(--sunken); border-bottom: 1px solid var(--line); aspect-ratio: 16 / 10; }
+.stage-svg-preview { display: block; width: 100%; height: 100%; }
+.stage-used { margin-top: 14px; }
+.table-scroll { overflow-x: auto; }
+.stage-types-table { border-collapse: collapse; width: 100%; font-size: .86rem; }
+.stage-types-table th { text-align: left; font-weight: 600; color: var(--muted); padding: 4px; }
+.stage-types-table td { padding: 3px 4px; }
+.stage-types-table input:not([type=color]), .stage-types-table select { min-width: 70px; width: 100%; }
+.stage-types-table input[name=w], .stage-types-table input[name=h] { width: 76px; min-width: 60px; }
+.stage-types-table input[name=symbol] { width: 64px; min-width: 50px; }
+.stage-types-table input[type=color] { width: 44px; height: 36px; padding: 2px; }
+.st-t-icon .st-icon { width: 22px; height: 22px; }
+
+@media print {
+  .stage-tools, .stage-side, .stage-plans, .stage-toolbar, .stage-sub, .stage-used, .stage-empty-hint, body[data-page="orte"] main > .toolbar, body[data-page="orte"] main > p { display: none !important; }
+  .stage-print-head { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 1.1rem; }
+  .stage-main { display: block; }
+  .stage-canvas { border: 1px solid #999; max-height: none; min-height: 0; aspect-ratio: auto !important; background: #fff; }
+  .stage-svg { height: auto; max-height: 165mm; }
+  .st-floor { fill: #fff; } .st-grid { stroke: #ccc; } .st-label { fill: #000; stroke: #fff; } .st-ruler, .st-sub, .st-area-label { fill: #444; }
+  .st-sel { display: none; }
+  .stage-legend { break-before: auto; border: 0; padding: 0; }
+  .stage-legend-table { font-size: 9pt; }
+  .stage-legend-table tr.on td { background: none; }
+}
+#stage-plan-dialog [hidden], #stage-venue-dialog [hidden] { display: none !important; }

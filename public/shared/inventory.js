@@ -26,6 +26,8 @@
 //                                shared/patch.js) und die Team-Besetzung
 //                                (shifts, siehe shared/shifts.js): Wie viele Leute
 //                                braucht es je Rolle, und wer hat sich eingetragen?
+//                                Dazu Bühnenpläne (stage, siehe shared/stage.js).
+//   - Orte (venues):             Aula, Forum, Schulhof … als Vorlage für Bühnenpläne
 //   - Wissen (articles):         Anleitungen, optional mit Geräten verknüpft und
 //                                mit Datei-Anhängen (PDF, Bilder …). Die erste
 //                                Anleitung erklärt die App selbst (shared/guide.js).
@@ -47,6 +49,10 @@ import {
   deviceFields, sanitizePatchDefaults, patchDefaults, checkDirection, checkChannelNumber, channelPatch, channelUsed,
   channelContent, emptyChannel, MAX_PATCH_DEVICES,
 } from './patch.js';
+import {
+  venueFields, planFields, boardSize, elementPatch, newElementFields, elementContent, stageTypes, sanitizeStageTypes,
+  presetElements, VENUE_PRESETS, MAX_VENUES, MAX_PLANS, MAX_ELEMENTS, stagePlans,
+} from './stage.js';
 
 export const SCHEMA_VERSION = 7;
 
@@ -137,7 +143,7 @@ export function emptyData() {
   return {
     schemaVersion: SCHEMA_VERSION, revision: 0,
     // Ein frischer Bestand bringt die Anleitung zur App gleich mit.
-    items: [], locations: [], events: [], articles: [guideArticle(now())], users: [], sessions: [], history: [],
+    items: [], locations: [], events: [], venues: [], articles: [guideArticle(now())], users: [], sessions: [], history: [],
   };
 }
 
@@ -199,7 +205,7 @@ export function migrate(input) {
     // Akte/Abschnitte – neue Felder, die unten mit Standardwerten gefüllt werden.
     v = 7;
   }
-  for (const key of ['items', 'locations', 'events', 'articles', 'users', 'sessions', 'history']) data[key] ??= [];
+  for (const key of ['items', 'locations', 'events', 'articles', 'users', 'sessions', 'history', 'venues']) data[key] ??= [];
   for (const item of data.items) {
     item.images ??= [];
     item.kind ??= 'geraet';
@@ -1563,6 +1569,287 @@ export class InventoryService {
     });
   }
 
+  // ======================= Orte & Bühnenpläne =======================
+  //
+  // Orte (data.venues) sind Vorlagen: Größe und feste Dinge (Bühne, Wände,
+  // Steckdosen …). Pläne hängen an einer Veranstaltung (event.stage.plans)
+  // und legen ihre Elemente über einen Ort oder auf eine freie Fläche.
+  // Siehe shared/stage.js.
+  // Elemente werden ohne Versionsprüfung gespeichert (nur die geänderten
+  // Felder), damit mehrere Leute gleichzeitig am Plan arbeiten können.
+  // Name/Größe von Ort und Plan haben eine eigene `version`.
+
+  /** Orte nach Name. Lesen darf jeder. */
+  async listVenues() {
+    const { venues } = await this.store.read();
+    return venues.sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+  }
+
+  async getVenue(id) {
+    return find((await this.store.read()).venues, id, 'Ort');
+  }
+
+  /** Neuer Ort; `preset` (siehe VENUE_PRESETS) oder `fromVenueId` (Kopie). */
+  async createVenue(input = {}) {
+    const user = await this.#requireUser();
+    const fields = venueFields(input);
+    return this.store.transaction((data) => {
+      if (data.venues.length >= MAX_VENUES) throw new ValidationError(`Höchstens ${MAX_VENUES} Orte.`);
+      const ts = now();
+      let elements;
+      if (input.fromVenueId) {
+        elements = find(data.venues, input.fromVenueId, 'Ort').elements.map((el) => this.#newElement(elementContent(el), user, ts));
+      } else {
+        const preset = VENUE_PRESETS[input.preset] ? input.preset : 'leer';
+        elements = presetElements(preset, fields.width, fields.depth).map((el) => this.#newElement(newElementFields(el), user, ts));
+      }
+      const venue = { id: newId(), ...fields, elements, version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user) };
+      data.venues.push(venue);
+      this.#log(data, user, { type: 'venue', entityId: venue.id, entityName: venue.name, action: 'create', text: `Ort angelegt (${venue.width} × ${venue.depth} m)` });
+      return venue;
+    });
+  }
+
+  async updateVenue(id, input = {}, expectedVersion) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const venue = find(data.venues, id, 'Ort');
+      checkVersion(venue, expectedVersion, 'Dieser Ort');
+      Object.assign(venue, venueFields({ ...venue, ...input }));
+      touch(venue, user);
+      this.#log(data, user, { type: 'venue', entityId: venue.id, entityName: venue.name, action: 'update', text: `Ort geändert (${venue.width} × ${venue.depth} m)` });
+      return venue;
+    });
+  }
+
+  /** Pläne, die den Ort benutzen, behalten eine Kopie davon. */
+  async deleteVenue(id) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const venue = find(data.venues, id, 'Ort');
+      for (const event of data.events) {
+        for (const plan of stagePlans(event)) {
+          if (plan.venueId !== id) continue;
+          plan.venueId = null;
+          plan.width = venue.width;
+          plan.depth = venue.depth;
+          plan.base = structuredClone(venue.elements);
+        }
+      }
+      data.venues = data.venues.filter((v) => v.id !== id);
+      this.#log(data, user, { type: 'venue', entityId: id, entityName: venue.name, action: 'delete', text: 'Ort gelöscht' });
+      return { id };
+    });
+  }
+
+  /** Bausteine für die Seitenleiste. Lesen darf jeder. */
+  async getStageTypes() {
+    return stageTypes(await this.store.read());
+  }
+
+  /** Bausteine ändern/ergänzen; `null` = zurück zur Standard-Auswahl. */
+  async setStageTypes(list) {
+    const user = await this.#requireUser();
+    const clean = list === null ? null : sanitizeStageTypes(list, newId);
+    return this.store.transaction((data) => {
+      if (clean) data.stageTypes = clean; else delete data.stageTypes;
+      this.#log(data, user, {
+        type: 'settings', entityId: null, entityName: 'Bühnenplan', action: 'update',
+        text: clean ? `Bausteine geändert (${clean.length})` : 'Bausteine auf Standard zurückgesetzt',
+      });
+      return stageTypes(data);
+    });
+  }
+
+  #newElement(fields, user, ts = now()) {
+    return { id: newId(), ...fields, updatedAt: ts, updatedBy: userRef(user) };
+  }
+
+  #stageOf(event) {
+    event.stage ??= { plans: [] };
+    event.stage.plans ??= [];
+    return event.stage;
+  }
+
+  #stageLog(data, user, event, text) {
+    this.#log(data, user, { type: 'event', entityId: event.id, entityName: event.title, action: 'stage', text });
+  }
+
+  /**
+   * Neuer Bühnenplan. `venueId` = auf einem Ort, sonst freie Fläche mit
+   * width × depth. Mit `fromEventId` + `fromPlanId` eine Kopie eines
+   * bestehenden Plans (auch aus einer anderen Veranstaltung).
+   * Liefert die Veranstaltung; der neue Plan ist der letzte.
+   */
+  async createStagePlan(eventId, input = {}) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const stage = this.#stageOf(event);
+      if (stage.plans.length >= MAX_PLANS) throw new ValidationError(`Höchstens ${MAX_PLANS} Bühnenpläne pro Veranstaltung.`);
+      const ts = now();
+      let source = null;
+      if (input.fromPlanId) {
+        const from = find(data.events, input.fromEventId || eventId, 'Veranstaltung');
+        source = find(stagePlans(from), input.fromPlanId, 'Bühnenplan');
+      }
+      const venueId = input.venueId !== undefined ? input.venueId : source?.venueId;
+      const venue = venueId ? find(data.venues, venueId, 'Ort') : null;
+      const size = venue ?? (input.width ? input : source ?? { width: 10, depth: 8 });
+      const fields = planFields({
+        name: input.name || (source ? `${source.name} (Kopie)` : venue?.name || 'Bühnenplan'),
+        notes: input.notes ?? source?.notes ?? '',
+        venueId: venue?.id ?? null,
+        width: size.width,
+        depth: size.depth,
+      });
+      const plan = {
+        id: newId(), ...fields,
+        base: venue ? null : source?.base ? structuredClone(source.base) : null,
+        elements: (source?.elements ?? []).map((el) => this.#newElement(elementContent(el), user, ts)),
+        version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user),
+      };
+      stage.plans.push(plan);
+      this.#stageLog(data, user, event, source ? `Bühnenplan „${plan.name}“ aus „${source.name}“ übernommen` : `Bühnenplan „${plan.name}“ angelegt`);
+      return event;
+    });
+  }
+
+  /** Name, Hinweise, Ort oder Größe (bei freier Fläche) ändern. */
+  async updateStagePlan(eventId, planId, input = {}, expectedVersion) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const plan = find(this.#stageOf(event).plans, planId, 'Bühnenplan');
+      checkVersion(plan, expectedVersion, 'Dieser Bühnenplan');
+      const fields = planFields({ ...plan, ...input });
+      if (fields.venueId) {
+        const venue = find(data.venues, fields.venueId, 'Ort');
+        Object.assign(fields, boardSize(venue));
+        plan.base = null;
+      }
+      Object.assign(plan, fields);
+      touch(plan, user);
+      this.#stageLog(data, user, event, `Bühnenplan „${plan.name}“ geändert`);
+      return event;
+    });
+  }
+
+  async deleteStagePlan(eventId, planId) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const stage = this.#stageOf(event);
+      const plan = find(stage.plans, planId, 'Bühnenplan');
+      stage.plans = stage.plans.filter((p) => p.id !== planId);
+      this.#stageLog(data, user, event, `Bühnenplan „${plan.name}“ gelöscht`);
+      return event;
+    });
+  }
+
+  /**
+   * Wo liegen die Elemente? `where` = { venueId } (Ort) oder
+   * { eventId, planId } (Bühnenplan einer Veranstaltung).
+   * Liefert { board, result } – result ist das, was zurückgegeben wird.
+   */
+  #board(data, where = {}) {
+    if (where.venueId) {
+      const venue = find(data.venues, where.venueId, 'Ort');
+      return { board: venue, result: venue };
+    }
+    const event = find(data.events, where.eventId, 'Veranstaltung');
+    return { board: find(this.#stageOf(event).plans, where.planId, 'Bühnenplan'), result: event };
+  }
+
+  #checkElementLinks(data, fields) {
+    if (fields.itemId && !data.items.some((i) => i.id === fields.itemId)) throw new NotFoundError('Eintrag im Inventar nicht gefunden.');
+  }
+
+  /**
+   * Element hinzufügen. `input.typeId` übernimmt Form, Farbe und Größe des
+   * Bausteins; alles andere aus `input` (x, y, label …) gewinnt.
+   */
+  async addStageElement(where, input = {}) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const { board, result } = this.#board(data, where);
+      if (board.elements.length >= MAX_ELEMENTS) throw new ValidationError(`Höchstens ${MAX_ELEMENTS} Elemente pro Plan.`);
+      const type = input.typeId ? stageTypes(data).find((t) => t.id === input.typeId) ?? null : null;
+      const fields = newElementFields(input, type);
+      this.#checkElementLinks(data, fields);
+      board.elements.push(this.#newElement(fields, user));
+      return result;
+    });
+  }
+
+  /** Mehrere Elemente auf einmal (z. B. Auswahl duplizieren, Vorlage einfügen). */
+  async addStageElements(where, list = []) {
+    const user = await this.#requireUser();
+    if (!Array.isArray(list) || !list.length) throw new ValidationError('Keine Elemente angegeben.');
+    const all = list.map((input) => newElementFields(input));
+    return this.store.transaction((data) => {
+      const { board, result } = this.#board(data, where);
+      if (board.elements.length + all.length > MAX_ELEMENTS) throw new ValidationError(`Höchstens ${MAX_ELEMENTS} Elemente pro Plan.`);
+      const ts = now();
+      for (const fields of all) { this.#checkElementLinks(data, fields); board.elements.push(this.#newElement(fields, user, ts)); }
+      return result;
+    });
+  }
+
+  /** Nur die mitgeschickten Felder ändern (Position, Drehung, Beschriftung …). */
+  async updateStageElement(where, elementId, input = {}) {
+    const user = await this.#requireUser();
+    const fields = elementPatch(input);
+    return this.store.transaction((data) => {
+      const { board, result } = this.#board(data, where);
+      const el = find(board.elements, elementId, 'Element');
+      this.#checkElementLinks(data, fields);
+      Object.assign(el, fields, { updatedAt: now(), updatedBy: userRef(user) });
+      return result;
+    });
+  }
+
+  /** Mehrere Elemente auf einmal verschieben: [{ id, x, y, … }]. */
+  async updateStageElements(where, changes = []) {
+    const user = await this.#requireUser();
+    if (!Array.isArray(changes)) throw new ValidationError('Bitte eine Liste von Änderungen angeben.');
+    const clean = changes.map((c) => ({ id: String(c?.id ?? ''), fields: elementPatch(c ?? {}) }));
+    return this.store.transaction((data) => {
+      const { board, result } = this.#board(data, where);
+      const ts = now();
+      for (const { id, fields } of clean) {
+        const el = board.elements.find((e) => e.id === id);
+        if (!el) continue; // inzwischen von jemand anderem gelöscht
+        this.#checkElementLinks(data, fields);
+        Object.assign(el, fields, { updatedAt: ts, updatedBy: userRef(user) });
+      }
+      return result;
+    });
+  }
+
+  async deleteStageElements(where, elementIds = []) {
+    await this.#requireUser();
+    const ids = new Set((Array.isArray(elementIds) ? elementIds : [elementIds]).map(String));
+    return this.store.transaction((data) => {
+      const { board, result } = this.#board(data, where);
+      board.elements = board.elements.filter((e) => !ids.has(e.id));
+      return result;
+    });
+  }
+
+  /** Nach vorne (`front`) oder nach hinten (`back`) – wer wen überdeckt. */
+  async arrangeStageElement(where, elementId, to) {
+    await this.#requireUser();
+    if (!['front', 'back'].includes(to)) throw new ValidationError('Erlaubt: front, back.');
+    return this.store.transaction((data) => {
+      const { board, result } = this.#board(data, where);
+      const el = find(board.elements, elementId, 'Element');
+      board.elements = board.elements.filter((e) => e !== el);
+      if (to === 'front') board.elements.push(el); else board.elements.unshift(el);
+      return result;
+    });
+  }
+
   // ======================= Wissen =======================
 
   /** Alle Anleitungen, nach Bereich und Titel sortiert. Lesen darf jeder. */
@@ -1713,8 +2000,8 @@ export class InventoryService {
     const clean = migrate(imported);
     return this.store.transaction((data) => {
       data.schemaVersion = clean.schemaVersion;
-      for (const key of ['items', 'locations', 'events', 'articles', 'users', 'history']) data[key] = clean[key];
-      if (clean.patchDefaults) data.patchDefaults = clean.patchDefaults; else delete data.patchDefaults;
+      for (const key of ['items', 'locations', 'events', 'articles', 'users', 'history', 'venues']) data[key] = clean[key];
+      for (const key of ['patchDefaults', 'stageTypes']) if (clean[key]) data[key] = clean[key]; else delete data[key];
       const ids = new Set(data.users.map((u) => u.id));
       data.sessions = data.sessions.filter((s) => ids.has(s.userId));
       this.#log(data, actor, { type: 'backup', entityId: null, entityName: 'Sicherung', action: 'import', text: `Sicherung eingelesen (${data.items.length} Geräte, ${data.events.length} Veranstaltungen)` });

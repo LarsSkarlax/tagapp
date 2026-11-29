@@ -332,3 +332,30 @@ test('Liefert die Web-App aus', async () => {
   const shared = await fetch(`${base}/shared/inventory.js`);
   assert.equal(shared.status, 200);
 });
+
+test('API: Orte und Bühnenpläne', async () => {
+  const venue = (await api('POST', '/api/venues', { name: 'Aula', width: 18, depth: 14, preset: 'buehne' })).body;
+  assert.equal(venue.elements.length, 3);
+  assert.equal((await api('POST', `/api/venues/${venue.id}/elements`, { typeId: 'outlet', x: 1, y: 1 })).status, 201);
+  const ev = (await api('POST', '/api/events', { title: 'Bühnentest' })).body;
+  let event = (await api('POST', `/api/events/${ev.id}/stage`, { venueId: venue.id })).body;
+  const plan = event.stage.plans[0];
+  const P = `/api/events/${ev.id}/stage/${plan.id}/elements`;
+  event = (await api('POST', P, { elements: [{ kind: 'Tänzer:in', shape: 'person', x: 1, y: 1 }, { kind: 'Tänzer:in', shape: 'person', x: 2, y: 1 }] })).body;
+  const [a, b] = event.stage.plans[0].elements;
+  event = (await api('PATCH', `${P}/${a.id}`, { label: 'Anna', rot: 90 })).body;
+  assert.equal(event.stage.plans[0].elements[0].label, 'Anna');
+  event = (await api('PATCH', P, { changes: [{ id: a.id, x: 3 }, { id: b.id, x: 4 }] })).body;
+  assert.deepEqual(event.stage.plans[0].elements.map((e) => e.x), [3, 4]);
+  event = (await api('POST', `${P}/${a.id}/arrange`, { to: 'front' })).body;
+  assert.equal(event.stage.plans[0].elements[1].id, a.id);
+  event = (await api('POST', `${P}/delete`, { ids: [b.id] })).body;
+  assert.equal(event.stage.plans[0].elements.length, 1);
+  assert.equal((await api('PATCH', `${P}/${a.id}`, { color: 'rot' })).status, 400);
+  assert.equal((await api('PUT', `/api/events/${ev.id}/stage/${plan.id}`, { name: 'Tanz', version: plan.version })).body.stage.plans[0].name, 'Tanz');
+  const types = (await api('PUT', '/api/stage-types', { types: [{ name: 'Nebel', shape: 'rect', w: 0.6, h: 0.4, color: '#999999' }] })).body;
+  assert.equal(types.length, 1);
+  assert.equal((await api('PUT', '/api/stage-types', { types: null })).body.length > 10, true);
+  assert.equal((await api('DELETE', `/api/venues/${venue.id}`)).status, 200);
+  assert.equal((await api('GET', `/api/events/${ev.id}`)).body.stage.plans[0].base.length, 4);
+});

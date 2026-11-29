@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 5;
+export const GUIDE_REVISION = 6;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -68,6 +68,7 @@ Unter [Veranstaltungen](#/veranstaltungen) (auf dem Handy „Events“) hat jede
 - **Geräte:** was mitkommt und in welcher Anzahl. Ein Set nimmt man mit einem Haken samt Inhalt mit.
 - **Live-Script:** der Ablauf der Veranstaltung – siehe nächster Abschnitt.
 - **Kanäle:** die Kanalbelegung von Mischpult und Stagebox – siehe unten.
+- **Bühne:** Bühnenpläne – wo steht was? Siehe „Bühnenplan“.
 - **Rückkontrolle:** nach der Veranstaltung jedes Gerät abhaken – ✓ vorhanden, ✗ fehlt, ! beschädigt, dazu Anzahl zurück und eine Notiz. Bei jedem Gerät steht, wer es wann markiert hat. Mehrere Leute können gleichzeitig abhaken.
 - **Sets** erscheinen als Block mit „✓ Komplett da“, um den ganzen Inhalt auf einmal abzuhaken.
 - **Verbrauchsmaterial:** Man trägt ein, wie viel zurückkommt. Der Rest gilt als verbraucht und wird beim **Abschließen** der Rückkontrolle vom Bestand abgebucht.
@@ -132,6 +133,22 @@ Im Reiter **Kanäle** einer Veranstaltung steht, welcher Ein- und Ausgang am **M
 
 - Mit **„Bearbeiten“** beim Gerät ändert man Name und Anzahl der Ein- und Ausgänge, mit **„+ Gerät“** kommt z. B. eine zweite Stagebox dazu.
 - Welche Geräte jede neue Kanalbelegung bekommt, legen Admins unter [Einstellungen](#/einstellungen) › Kanalbelegung fest.
+
+# Bühnenplan
+
+Im Reiter **Bühne** einer Veranstaltung zeichnet man auf, wo was steht: Mikrofone, Monitore, Boxen, Scheinwerfer, Instrumente, Podeste, Positionen von Schauspieler:innen oder Tänzer:innen, Requisiten, Kabelwege.
+
+1. **Orte** einmal anlegen: [Veranstaltungen › Orte](#/orte), z. B. Aula, Forum, Schulhof. Größe in Metern, dazu eine Vorlage (Bühne mit Publikum, Spielfläche in der Mitte …). Auf dem Ort platziert man, was dort **immer** so ist: Bühnenfläche, Wände, Steckdosen, Stagebox-Anschluss, Traversen, Notausgänge.
+2. In der Veranstaltung „Plan anlegen“ und den Ort wählen (oder eine freie Fläche). Der Ort liegt als feste Ebene darunter – ändert man den Ort, sehen das alle Pläne.
+3. **Bausteine** rechts (auf Handy und iPad unter dem Plan) antippen: Sie landen in der Mitte der Ansicht. Dann **ziehen** zum Verschieben, runder Griff zum **Drehen**, eckiger Griff für die **Größe**. Umschalt + Klick wählt mehrere aus, z. B. eine ganze Formation.
+4. Beim gewählten Element: **Beschriftung** (z. B. „Gesang Lead“, „Anna“), genaue Position und Größe, **Gerät aus dem Inventar**, **Kanal** aus der Kanalbelegung (z. B. Stagebox 3) und eine Notiz. Unter „Aussehen“ lassen sich Form, Farbe, Kürzel und Ebene ändern – und mit „Als Baustein speichern“ wird daraus ein eigener Baustein.
+5. Ansicht: leere Fläche ziehen verschiebt, Mausrad bzw. zwei Finger zoomen, „Ganz“ zeigt alles. **Ebenen** blenden Bereiche aus (z. B. nur Licht).
+6. **Drucken** gibt den Plan mit Legende aus – nur mit den eingeblendeten Ebenen.
+
+- **Mehrere Pläne** pro Veranstaltung: „+ Plan“, z. B. „Band“ und „Theater Akt 2“ oder je Lied eine Tanz-Formation. Ein neuer Plan kann eine Kopie eines anderen sein – auch aus einer früheren Veranstaltung.
+- **Tastatur:** Pfeiltasten verschieben (mit Umschalt 50 cm), R dreht um 15°, Entf löscht, Strg/⌘ + D dupliziert, Esc hebt die Auswahl auf.
+- Eigene Bausteine (Nebelmaschine, In-Ear-Sender, Beamer …) gibt es unter [Einstellungen](#/einstellungen) › Bühnenplan.
+- Gespeichert wird beim Loslassen. Mehrere Leute können gleichzeitig am selben Plan arbeiten.
 
 # Wissen
 

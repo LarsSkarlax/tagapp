@@ -186,6 +186,27 @@ export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'da
   app.put('/api/events/:id/patch/devices/:deviceId', route((s, req) => s.updatePatchDevice(req.params.id, req.params.deviceId, req.body, ver(req))));
   app.delete('/api/events/:id/patch/devices/:deviceId', route((s, req) => s.deletePatchDevice(req.params.id, req.params.deviceId)));
   app.patch('/api/events/:id/patch/devices/:deviceId/:dir/:n', route((s, req) => s.setPatchChannel(req.params.id, req.params.deviceId, req.params.dir, req.params.n, req.body)));
+
+  // Orte und Bühnenpläne
+  app.get('/api/venues', route((s) => s.listVenues()));
+  app.post('/api/venues', route((s, req) => s.createVenue(req.body), 201));
+  app.get('/api/venues/:id', route((s, req) => s.getVenue(req.params.id)));
+  app.put('/api/venues/:id', route((s, req) => s.updateVenue(req.params.id, req.body, ver(req))));
+  app.delete('/api/venues/:id', route((s, req) => s.deleteVenue(req.params.id)));
+  app.get('/api/stage-types', route((s) => s.getStageTypes()));
+  app.put('/api/stage-types', route((s, req) => s.setStageTypes(req.body?.types ?? null)));
+  app.post('/api/events/:id/stage', route((s, req) => s.createStagePlan(req.params.id, req.body), 201));
+  app.put('/api/events/:id/stage/:planId', route((s, req) => s.updateStagePlan(req.params.id, req.params.planId, req.body, ver(req))));
+  app.delete('/api/events/:id/stage/:planId', route((s, req) => s.deleteStagePlan(req.params.id, req.params.planId)));
+  // Elemente: gleiche Wege für einen Ort (/venues/:venueId) und einen Plan (/events/:eventId/stage/:planId).
+  const board = (req) => (req.params.venueId ? { venueId: req.params.venueId } : { eventId: req.params.eventId, planId: req.params.planId });
+  for (const base of ['/api/venues/:venueId/elements', '/api/events/:eventId/stage/:planId/elements']) {
+    app.post(base, route((s, req) => (Array.isArray(req.body?.elements) ? s.addStageElements(board(req), req.body.elements) : s.addStageElement(board(req), req.body)), 201));
+    app.patch(base, route((s, req) => s.updateStageElements(board(req), req.body?.changes)));
+    app.post(`${base}/delete`, route((s, req) => s.deleteStageElements(board(req), req.body?.ids)));
+    app.patch(`${base}/:elementId`, route((s, req) => s.updateStageElement(board(req), req.params.elementId, req.body)));
+    app.post(`${base}/:elementId/arrange`, route((s, req) => s.arrangeStageElement(board(req), req.params.elementId, req.body?.to)));
+  }
   // Push-Benachrichtigungen (Web Push). Abos gehören zu angemeldeten Benutzern.
   app.get('/api/push/key', route(async (s, req) => ({
     publicKey: await pushService.publicKey(),
