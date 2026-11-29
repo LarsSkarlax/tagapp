@@ -21,7 +21,9 @@
 //   - Lager (locations):         Lagerorte als Baum, z. B. Kabelwagen 1 › Box 3
 //   - Veranstaltungen (events):  Details, mitgenommene Geräte, Rückkontrolle
 //                                und das Live-Script (cues + live, siehe
-//                                shared/script.js). Weitere Bausteine (Packliste,
+//                                shared/script.js) sowie die Kanalbelegung von
+//                                Mischpult und Stagebox (patch, siehe
+//                                shared/patch.js). Weitere Bausteine (Packliste,
 //                                Team …) kommen später als zusätzliche Felder dazu.
 //   - Wissen (articles):         Anleitungen, optional mit Geräten verknüpft und
 //                                mit Datei-Anhängen (PDF, Bilder …). Die erste
@@ -39,6 +41,10 @@
 import { hashPassword, verifyPassword, randomHex, sha256 } from './auth.js';
 import { GUIDE_ID, GUIDE_REVISION, guideArticle } from './guide.js';
 import { sanitizeCue, emptyLive, applyLiveAction, MAX_CUES, liveState } from './script.js';
+import {
+  deviceFields, sanitizePatchDefaults, patchDefaults, checkDirection, checkChannelNumber, channelPatch, channelUsed,
+  channelContent, emptyChannel, MAX_PATCH_DEVICES,
+} from './patch.js';
 
 export const SCHEMA_VERSION = 6;
 
@@ -1326,6 +1332,143 @@ export class InventoryService {
     });
   }
 
+  // ======================= Kanalbelegung =======================
+  //
+  // Pro Veranstaltung eine Tabelle je Gerät (Mischpult, Stagebox …): welcher
+  // Ein- und Ausgang wofür benutzt wird. Siehe shared/patch.js.
+  // Einzelne Kanäle werden ohne Versionsprüfung gespeichert (nur die
+  // geänderte Spalte), damit mehrere Leute gleichzeitig eintragen können.
+  // Name und Anzahl der Anschlüsse eines Geräts haben eine eigene `version`.
+
+  /** Welche Geräte eine neue Kanalbelegung bekommt. Lesen darf jeder. */
+  async getPatchDefaults() {
+    return patchDefaults(await this.store.read());
+  }
+
+  /** Standard-Geräte ändern (z. B. „Stagebox: 16 Eingänge, 8 Ausgänge“). Nur Admins. */
+  async setPatchDefaults(devices) {
+    const user = await this.#requireAdmin();
+    const list = sanitizePatchDefaults(devices);
+    return this.store.transaction((data) => {
+      data.patchDefaults = list;
+      this.#log(data, user, {
+        type: 'settings', entityId: null, entityName: 'Kanalbelegung', action: 'update',
+        text: `Standard-Geräte: ${list.map((d) => `${d.name} (${d.inputs} ein / ${d.outputs} aus)`).join(', ') || 'keine'}`,
+      });
+      return list;
+    });
+  }
+
+  #patchOf(event) {
+    event.patch ??= { devices: [] };
+    event.patch.devices ??= [];
+    return event.patch;
+  }
+
+  #newDevice(fields, user, ts, channels = []) {
+    return { id: newId(), ...fields, channels, version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user) };
+  }
+
+  #patchLog(data, user, event, text) {
+    this.#log(data, user, { type: 'event', entityId: event.id, entityName: event.title, action: 'patch', text });
+  }
+
+  /**
+   * Legt die Kanalbelegung an: mit den Standard-Geräten, oder als Kopie einer
+   * anderen Veranstaltung (`fromEventId`, mit allen Einträgen). Liefert die Veranstaltung.
+   */
+  async createPatch(eventId, { fromEventId } = {}) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const patch = this.#patchOf(event);
+      if (patch.devices.length) throw new ValidationError('Diese Veranstaltung hat schon eine Kanalbelegung.');
+      const ts = now();
+      if (fromEventId) {
+        const source = find(data.events, fromEventId, 'Veranstaltung');
+        if (source.id === event.id) throw new ValidationError('Bitte eine andere Veranstaltung wählen.');
+        const devices = source.patch?.devices ?? [];
+        if (!devices.length) throw new ValidationError(`„${source.title}“ hat noch keine Kanalbelegung.`);
+        patch.devices = devices.map((d) => this.#newDevice(deviceFields(d), user, ts,
+          d.channels.filter(channelUsed).map((c) => ({ ...channelContent(c), updatedAt: ts, updatedBy: userRef(user) }))));
+        this.#patchLog(data, user, event, `Kanalbelegung aus „${source.title}“ übernommen`);
+      } else {
+        const defaults = patchDefaults(data);
+        if (!defaults.length) throw new ValidationError('In den Einstellungen sind keine Geräte für die Kanalbelegung eingetragen.');
+        patch.devices = defaults.map((d) => this.#newDevice(deviceFields(d), user, ts));
+        this.#patchLog(data, user, event, 'Kanalbelegung angelegt');
+      }
+      return event;
+    });
+  }
+
+  /** Weiteres Gerät, z. B. eine zweite Stagebox oder ein In-Ear-Rack. */
+  async addPatchDevice(eventId, input = {}) {
+    const user = await this.#requireUser();
+    const fields = deviceFields(input);
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const patch = this.#patchOf(event);
+      if (patch.devices.length >= MAX_PATCH_DEVICES) throw new ValidationError(`Höchstens ${MAX_PATCH_DEVICES} Geräte pro Kanalbelegung.`);
+      patch.devices.push(this.#newDevice(fields, user, now()));
+      this.#patchLog(data, user, event, `Kanalbelegung: Gerät „${fields.name}“ hinzugefügt`);
+      return event;
+    });
+  }
+
+  /** Name oder Anzahl der Ein-/Ausgänge ändern. */
+  async updatePatchDevice(eventId, deviceId, input = {}, expectedVersion) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const device = find(this.#patchOf(event).devices, deviceId, 'Gerät');
+      checkVersion(device, expectedVersion, 'Dieses Gerät');
+      const before = `${device.inputs}/${device.outputs}`;
+      Object.assign(device, deviceFields({ ...device, ...input }));
+      touch(device, user);
+      const counts = before !== `${device.inputs}/${device.outputs}` ? ` (${device.inputs} ein / ${device.outputs} aus)` : '';
+      this.#patchLog(data, user, event, `Kanalbelegung: Gerät „${device.name}“ geändert${counts}`);
+      return event;
+    });
+  }
+
+  async deletePatchDevice(eventId, deviceId) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const patch = this.#patchOf(event);
+      const device = find(patch.devices, deviceId, 'Gerät');
+      patch.devices = patch.devices.filter((d) => d.id !== deviceId);
+      this.#patchLog(data, user, event, `Kanalbelegung: Gerät „${device.name}“ entfernt`);
+      return event;
+    });
+  }
+
+  /**
+   * Trägt bei einem Kanal etwas ein: dir = 'in' | 'out', n = 1 …
+   * `input` enthält nur die geänderten Felder (label, device, itemId, phantom, note).
+   * Ein ganz leerer Kanal wird entfernt. Liefert die Veranstaltung.
+   */
+  async setPatchChannel(eventId, deviceId, dir, n, input = {}) {
+    const user = await this.#requireUser();
+    checkDirection(dir);
+    const number = checkChannelNumber(n);
+    const fields = channelPatch(input);
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const device = find(this.#patchOf(event).devices, deviceId, 'Gerät');
+      if (fields.itemId && !data.items.some((i) => i.id === fields.itemId)) throw new NotFoundError('Eintrag im Inventar nicht gefunden.');
+      const index = device.channels.findIndex((c) => c.dir === dir && c.n === number);
+      const channel = { ...emptyChannel(dir, number), ...device.channels[index], ...fields, updatedAt: now(), updatedBy: userRef(user) };
+      if (index >= 0) device.channels.splice(index, 1);
+      if (channelUsed(channel)) {
+        device.channels.push(channel);
+        device.channels.sort((a, b) => a.dir.localeCompare(b.dir) || a.n - b.n);
+      }
+      return event;
+    });
+  }
+
   // ======================= Wissen =======================
 
   /** Alle Anleitungen, nach Bereich und Titel sortiert. Lesen darf jeder. */
@@ -1477,6 +1620,7 @@ export class InventoryService {
     return this.store.transaction((data) => {
       data.schemaVersion = clean.schemaVersion;
       for (const key of ['items', 'locations', 'events', 'articles', 'users', 'history']) data[key] = clean[key];
+      if (clean.patchDefaults) data.patchDefaults = clean.patchDefaults; else delete data.patchDefaults;
       const ids = new Set(data.users.map((u) => u.id));
       data.sessions = data.sessions.filter((s) => ids.has(s.userId));
       this.#log(data, actor, { type: 'backup', entityId: null, entityName: 'Sicherung', action: 'import', text: `Sicherung eingelesen (${data.items.length} Geräte, ${data.events.length} Veranstaltungen)` });

@@ -31,8 +31,9 @@ Sortiert grob danach, was als Nächstes am meisten bringt. Nichts davon ist fest
 
 ## Veranstaltungen
 
-- **Weitere Reiter pro Veranstaltung:** Team (wer macht Licht/Ton), Bühnenplan/Patchliste, Ansprechpersonen, Dateien (z. B. Rider).
+- **Weitere Reiter pro Veranstaltung:** Team (wer macht Licht/Ton), Bühnenplan, Ansprechpersonen, Dateien (z. B. Rider).
 - **Live-Script erweitern:** Bausteine per Ziehen sortieren; Standby-Hinweis („gleich GO für LX 12“) und Countdown zum nächsten Einsatz; Ablauf als PDF/Excel drucken; Regie nur für bestimmte Personen bzw. das Team „Regie“ freigeben; Vorlagen für wiederkehrende Abläufe; Notizen der Teams während der Show („Mic 3 knackt“), die nach der Veranstaltung in die Rückkontrolle wandern; Zeitprotokoll (wann lief welcher Cue wirklich) für die Nachbesprechung.
+- **Kanalbelegung erweitern:** Mischpult-Eingang direkt mit einem Stagebox-Eingang verbinden (Name wird übernommen), Kanalbelegung als Excel, Vorlagen („Band-Setup“, „Theater mit 8 Funkstrecken“), Hinweis bei doppelt belegtem Mikrofon.
 - **Packliste vor der Veranstaltung abhaken** („ist alles eingepackt?“) und danach mit der Rückgabe vergleichen.
 - **Vorlagen:** „Standard-Setup Aula“, „Schulhof-Konzert“ – einmal anlegen, immer wiederverwenden.
 - **Verfügbarkeit:** Warnung, wenn ein Gerät an zwei Terminen gleichzeitig verplant ist.
