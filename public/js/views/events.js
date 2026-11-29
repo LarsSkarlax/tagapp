@@ -17,21 +17,29 @@ import { sectionTeam, shiftPills, shiftEditor, readShiftEditor, notifyEvent } fr
 import { shiftSummary } from '../../shared/shifts.js';
 import { sectionPatch } from './patch.js';
 import { patchUsedCount } from '../../shared/patch.js';
+import { totalMinutes } from '../../shared/script.js';
 import { sectionStage, stageBadge } from './stage.js';
+import { stagePlans, stageElementCount } from '../../shared/stage.js';
 
 let ctx; // { backend, render, handleError, canEdit }
 const state = { onlyOpen: false };
 
+// icon: Symbol aus index.html. summary(event): Kachel auf der Übersicht
+// ({ value, sub, tone: 'ok' | 'warn' | 'live' | '' }) – ohne summary gibt es
+// eine einfache Kachel „öffnen“.
 const SECTIONS = [
-  { id: 'uebersicht', label: 'Übersicht', render: sectionOverview },
-  { id: 'team', label: 'Team', render: sectionTeam },
-  { id: 'geraete', label: 'Geräte', render: sectionItems },
-  { id: 'ablauf', label: 'Live-Script', render: sectionScript },
-  { id: 'kanaele', label: 'Kanäle', render: sectionPatch },
-  { id: 'buehne', label: 'Bühne', render: sectionStage },
-  { id: 'rueckkontrolle', label: 'Rückkontrolle', render: sectionReturnCheck },
-  { id: 'verlauf', label: 'Verlauf', render: sectionHistory },
+  { id: 'uebersicht', label: 'Übersicht', icon: 'info', render: sectionOverview },
+  { id: 'team', label: 'Team', icon: 'users', render: sectionTeam, summary: teamSummary },
+  { id: 'geraete', label: 'Geräte', icon: 'box', render: sectionItems, summary: itemsSummary },
+  { id: 'ablauf', label: 'Live-Script', icon: 'list', render: sectionScript, summary: scriptSummary },
+  { id: 'kanaele', label: 'Kanäle', icon: 'plug', render: sectionPatch, summary: patchSummary },
+  { id: 'buehne', label: 'Bühne', icon: 'stage', render: sectionStage, summary: stageSummary },
+  { id: 'rueckkontrolle', label: 'Rückkontrolle', icon: 'check-square', render: sectionReturnCheck, summary: returnSummary },
+  { id: 'verlauf', label: 'Verlauf', icon: 'clock', render: sectionHistory },
 ];
+
+/** Reiter einer Veranstaltung (für die Schnellsuche und die Startseite). */
+export const eventSections = () => SECTIONS.map(({ id, label, icon: ico }) => ({ id, label, icon: ico ?? 'chevron' }));
 
 export function initEvents(context) {
   ctx = context;
@@ -131,6 +139,8 @@ export async function viewEvents() {
   const events = await svc().listEvents();
   const t = today();
   const { upcoming, past } = splitEvents(events, t);
+  const todays = upcoming.filter((e) => e.date === t);
+  const later = upcoming.filter((e) => e.date !== t);
   return `
     <div class="toolbar">
       <h1>Veranstaltungen</h1>
@@ -141,7 +151,8 @@ export async function viewEvents() {
     </div>
     ${ctx.canEdit() ? '' : loginHint('Um Veranstaltungen anzulegen oder Geräte abzuhaken,')}
     ${!events.length ? '<p class="empty">Noch keine Veranstaltungen. Leg eine an, plane die Geräte ein und hake sie danach bei der Rückkontrolle ab.</p>' : ''}
-    ${upcoming.length ? `<h3>Anstehend</h3><ul class="list">${upcoming.map((e) => eventRow(e, t)).join('')}</ul>` : ''}
+    ${todays.length ? `<h3>Heute</h3><ul class="list">${todays.map((e) => eventRow(e, t)).join('')}</ul>` : ''}
+    ${later.length ? `<h3>Anstehend</h3><ul class="list">${later.map((e) => eventRow(e, t)).join('')}</ul>` : ''}
     ${past.length ? `<h3>Vergangen</h3><ul class="list">${past.map((e) => eventRow(e, t)).join('')}</ul>` : ''}`;
 }
 
@@ -149,7 +160,7 @@ export async function viewEvents() {
 
 export async function viewEvent(id, sectionId) {
   const event = await svc().getEvent(id);
-  const section = SECTIONS.find((s) => s.id === sectionId) ?? SECTIONS[0];
+  const section = SECTIONS.find((x) => x.id === sectionId) ?? SECTIONS[0];
   const s = summarizeReturnCheck(event);
   const team = shiftSummary(event);
   const tabBadge = {
@@ -160,49 +171,130 @@ export async function viewEvent(id, sectionId) {
     buehne: stageBadge(event),
     rueckkontrolle: event.returnCheck.completedAt ? '<span class="count">✓</span>' : s.total && s.offen < s.total ? `<span class="count">${s.total - s.offen}/${s.total}</span>` : '',
   };
+  const t = today();
+  const when = [event.date ? `${relativeDay(event.date, t)}, ${fmtDate(event.date)}` : 'ohne Datum', event.time ? `${event.time} Uhr` : '', event.location].filter(Boolean).join(' · ');
   return `
-    <p><a href="#/veranstaltungen">← Alle Veranstaltungen</a></p>
-    <h1>${esc(event.title)}</h1>
-    <p class="muted small">${esc([event.date ? fmtDate(event.date) : 'ohne Datum', event.time ? `${event.time} Uhr` : '', event.location].filter(Boolean).join(' · '))}</p>
-    <nav class="subnav" aria-label="Abschnitte der Veranstaltung">
-      ${SECTIONS.map((x) => `<a href="#/veranstaltungen/${esc(event.id)}/${x.id}" class="${x === section ? 'active' : ''}">${x.label}${tabBadge[x.id] ?? ''}</a>`).join('')}
+    <p class="crumbs"><a href="#/veranstaltungen">${icon('arrow-left')} Veranstaltungen</a></p>
+    <div class="page-head">
+      ${dateBadge(event.date, t)}
+      <div class="page-head-main">
+        <h1>${esc(event.title)}</h1>
+        <p class="muted small">${esc(when)}</p>
+      </div>
+      <div class="page-head-actions">
+        ${eventCta(event, t, { section: section.id })}
+        ${ctx.canEdit() ? `<button class="icon-only btn" data-action="edit-event" title="Veranstaltung bearbeiten" aria-label="Veranstaltung bearbeiten">${icon('pencil')}</button>` : ''}
+      </div>
+    </div>
+    <nav class="subnav subnav-sticky" aria-label="Abschnitte der Veranstaltung">
+      ${SECTIONS.map((x) => `<a href="#/veranstaltungen/${esc(event.id)}/${x.id}" class="${x === section ? 'active' : ''}" ${x === section ? 'aria-current="page"' : ''}>${x.icon ? icon(x.icon) : ''}<span>${x.label}</span>${tabBadge[x.id] ?? ''}</a>`).join('')}
     </nav>
     <div id="event-view" data-event="${esc(event.id)}" data-version="${event.version}">
       ${await section.render(event)}
     </div>`;
 }
 
+/**
+ * Der eine Knopf, den man gerade am ehesten braucht:
+ * läuft live → Live/Regie, heute mit Ablauf → Live-Ansicht, vorbei → Rückkontrolle.
+ */
+function eventCta(event, t = today(), { section = '' } = {}) {
+  const base = `#/veranstaltungen/${esc(event.id)}`;
+  const canRegie = ctx.canEdit();
+  if (section === 'ablauf') return ''; // dort stehen Live-Ansicht und Regie schon
+  if (event.live?.status === 'running') {
+    return `<a class="btn live-btn" href="#/live/${esc(event.id)}"><span class="live-dot"></span>Live</a>
+      ${canRegie ? `<a class="btn" href="#/live/${esc(event.id)}/regie">🎬 Regie</a>` : ''}`;
+  }
+  if (event.cues?.length && event.date === t) {
+    return `<a class="btn primary" href="#/live/${esc(event.id)}">${icon('play')} Live-Ansicht</a>
+      ${canRegie ? `<a class="btn" href="#/live/${esc(event.id)}/regie">🎬 Regie</a>` : ''}`;
+  }
+  const s = summarizeReturnCheck(event);
+  if (section !== 'rueckkontrolle' && event.date && event.date < t && s.total && !event.returnCheck.completedAt) {
+    return `<a class="btn primary" href="${base}/rueckkontrolle">${icon('check-square')} Rückkontrolle</a>`;
+  }
+  return '';
+}
+
 // --- Abschnitt: Übersicht ---
 
-function sectionOverview(event) {
+function teamSummary(event) {
+  const t = shiftSummary(event);
+  if (!t.needed) return { value: '–', sub: ctx.canEdit() ? 'Rollen festlegen' : 'Keine Rollen' };
+  return t.open
+    ? { value: `${t.filled}/${t.needed}`, sub: t.roles.filter((r) => r.open).map((r) => `${r.open}× ${r.role}`).join(', ') + ' frei', tone: 'warn' }
+    : { value: `${t.filled}/${t.needed}`, sub: 'Alle Plätze besetzt', tone: 'ok' };
+}
+
+function itemsSummary(event) {
   const s = summarizeReturnCheck(event);
+  if (!s.total) return { value: '–', sub: ctx.canEdit() ? 'Geräte einplanen' : 'Nichts eingeplant' };
   // Verbrauchsmaterial zählt nicht als „Teile“ (sonst wären 40 Batterien 40 Teile).
   const pieces = event.items.reduce((sum, e) => sum + (e.kind === 'verbrauch' ? 0 : e.quantity), 0);
-  const check = !s.total ? 'Noch keine Geräte eingeplant.'
-    : event.returnCheck.completedAt ? `Abgeschlossen am ${fmtDate(event.returnCheck.completedAt)}${event.returnCheck.completedBy ? ` von ${event.returnCheck.completedBy.name}` : ''}: ${s.vorhanden} vorhanden, ${s.fehlt} fehlt, ${s.beschaedigt} beschädigt.`
-      : `${s.total - s.offen} von ${s.total} Geräten geprüft.`;
+  return { value: s.total, sub: `${s.total === 1 ? 'Eintrag' : 'Einträge'} · ${plural(pieces, 'Teil', 'Teile')}` };
+}
+
+function scriptSummary(event) {
+  if (event.live?.status === 'running') return { value: 'Live', sub: 'Läuft gerade', tone: 'live' };
+  const n = event.cues?.length ?? 0;
+  if (!n) return { value: '–', sub: 'Noch kein Ablauf' };
+  const min = totalMinutes(event.cues);
+  return { value: n, sub: `${n === 1 ? 'Baustein' : 'Bausteine'}${min ? ` · ca. ${min} min` : ''}` };
+}
+
+function patchSummary(event) {
+  const n = patchUsedCount(event);
+  return n ? { value: n, sub: n === 1 ? 'Kanal belegt' : 'Kanäle belegt' } : { value: '–', sub: 'Noch nichts belegt' };
+}
+
+function stageSummary(event) {
+  const plans = stagePlans(event).length;
+  if (!plans) return { value: '–', sub: ctx.canEdit() ? 'Plan anlegen' : 'Noch kein Plan' };
+  const n = stageElementCount(event);
+  return { value: plans, sub: `${plans === 1 ? 'Plan' : 'Pläne'} · ${plural(n, 'Element', 'Elemente')}` };
+}
+
+function returnSummary(event) {
+  const s = summarizeReturnCheck(event);
+  if (!s.total) return { value: '–', sub: 'Keine Geräte' };
+  if (event.returnCheck.completedAt) {
+    return s.fehlt || s.beschaedigt
+      ? { value: '✓', sub: [s.fehlt ? `${s.fehlt} fehlt` : '', s.beschaedigt ? `${s.beschaedigt} beschädigt` : ''].filter(Boolean).join(', '), tone: 'warn' }
+      : { value: '✓', sub: 'Alles zurück', tone: 'ok' };
+  }
+  return { value: `${s.total - s.offen}/${s.total}`, sub: 'geprüft', progress: Math.round(((s.total - s.offen) / s.total) * 100) };
+}
+
+/** Kacheln für alle Reiter: Stand auf einen Blick, ein Tipp führt hin. */
+function overviewTiles(event) {
+  return SECTIONS.filter((x) => x.id !== 'uebersicht' && x.id !== 'verlauf').map((x) => {
+    const sum = x.summary ? x.summary(event) : { value: '', sub: 'Öffnen' };
+    return `
+      <a class="card ov-tile ${sum.tone ? `tone-${sum.tone}` : ''}" href="#/veranstaltungen/${esc(event.id)}/${x.id}">
+        <span class="ov-head"><span class="ov-ico">${icon(x.icon ?? 'chevron')}</span>${esc(x.label)}</span>
+        ${sum.value !== '' ? `<span class="ov-value">${esc(sum.value)}</span>` : ''}
+        <span class="ov-sub">${esc(sum.sub)}</span>
+        ${sum.progress !== undefined ? `<div class="progress"><div style="width:${sum.progress}%"></div></div>` : ''}
+      </a>`;
+  }).join('');
+}
+
+function sectionOverview(event) {
+  const used = consumptionText(event);
   return `
+    <div class="ov-grid">${overviewTiles(event)}</div>
     <section class="card pad">
       <dl class="details">
         <dt>Datum</dt><dd>${event.date ? esc(fmtDate(event.date)) : '–'}${event.time ? ` · ${esc(event.time)} Uhr` : ''}</dd>
         <dt>Ort</dt><dd>${esc(event.location) || '–'}</dd>
-        <dt>Team</dt><dd>${teamText(event)}</dd>
-        <dt>Geräte</dt><dd>${s.total ? `${s.total} Einträge, ${pieces} Teile <a href="#/veranstaltungen/${esc(event.id)}/geraete">ansehen</a>` : `– <a href="#/veranstaltungen/${esc(event.id)}/geraete">Geräte einplanen</a>`}</dd>
-        <dt>Rückkontrolle</dt><dd>${esc(check)}</dd>
-        ${consumptionText(event) ? `<dt>Verbraucht</dt><dd>${esc(consumptionText(event))}</dd>` : ''}
+        ${used ? `<dt>Verbraucht</dt><dd>${esc(used)}</dd>` : ''}
         <dt>Notizen</dt><dd class="pre">${esc(event.notes) || '–'}</dd>
       </dl>
       <p class="muted small">${changedBy(event)}</p>
-      ${ctx.canEdit() ? `<button class="btn" data-action="edit-event">Bearbeiten</button>
+      ${ctx.canEdit() ? `<button class="btn" data-action="edit-event">${icon('pencil')} Bearbeiten</button>
       <button class="btn danger" data-action="delete-event">Löschen</button>` : ''}
     </section>`;
-}
-
-function teamText(event) {
-  const t = shiftSummary(event);
-  const link = (label) => `<a href="#/veranstaltungen/${esc(event.id)}/team">${label}</a>`;
-  if (!t.needed) return `– ${ctx.canEdit() ? link('Rollen festlegen') : ''}`;
-  return `${t.filled} von ${t.needed} Plätzen besetzt${t.open ? ` (${esc(t.roles.filter((r) => r.open).map((r) => `${r.open}× ${r.role}`).join(', '))} frei)` : ' ✓'} ${link('ansehen')}`;
 }
 
 // --- Abschnitt: Geräte (was kommt mit?) ---

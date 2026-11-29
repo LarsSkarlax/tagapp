@@ -1,15 +1,18 @@
 // Startseite: Was steht an, was ist offen, was fehlt? Dazu die Suche über alles.
 //
 // Bausteine (jeweils nur sichtbar, wenn es etwas zu zeigen gibt):
-//   Nächste Veranstaltungen · Leute gesucht · Rückkontrolle offen · Nachkaufen · Nicht einsatzbereit
+//   Jetzt dran (läuft live / heute / morgen – mit großen Knöpfen zu den Reitern)
+//   · Nächste Veranstaltungen · Leute gesucht · Rückkontrolle offen · Nachkaufen · Nicht einsatzbereit
 //   · Zuletzt geändert (nur angemeldet) · Bestand in Zahlen · Lager · Sets / Cases
 // Sobald man etwas ins Suchfeld tippt, stehen statt der Übersicht die Treffer da.
 
 import { placeIndex, needsRestock, summarizeReturnCheck, CONDITION_LABEL } from '../../shared/inventory.js';
 import { esc, icon, plural, today, historyHtml, amount, stockPill } from '../ui.js';
 import { searchState, searchField, searchResults } from './search.js';
-import { eventRow, splitEvents, dateBadge, relativeDay } from './events.js';
+import { eventRow, splitEvents, dateBadge, relativeDay, daysUntil, eventSections } from './events.js';
 import { liveState } from '../../shared/script.js';
+import { patchUsedCount } from '../../shared/patch.js';
+import { stagePlans } from '../../shared/stage.js';
 import { shiftSummary, rolesOf } from '../../shared/shifts.js';
 import { matchesTeams, pushHint } from './team.js';
 
@@ -158,18 +161,18 @@ async function dashboard({ items, locations, articles, events, place }) {
   const sets = place.sets();
 
   return `
-    ${livePanel(events)}
+    ${focusPanels(events, t)}
+    <div class="dash ${side ? '' : 'single'}">
+      <div class="dash-col">${eventsPanel}${wantedPanel}${checksPanel}</div>
+      ${side ? `<div class="dash-col">${side}</div>` : ''}
+    </div>
+
     <div class="stats">${stats.map((s) => {
       const inner = `<span class="stat-ico">${icon(s.ico)}</span><span class="stat-num">${s.n}</span><span class="stat-label">${s.label}</span>`;
       return s.href
         ? `<a class="card stat" style="--h:${s.h}" href="${s.href}">${inner}</a>`
         : `<button class="card stat" style="--h:${s.h}" data-action="show-restock" data-kind="${s.kind}">${inner}</button>`;
     }).join('')}</div>
-
-    <div class="dash ${side ? '' : 'single'}">
-      <div class="dash-col">${eventsPanel}${wantedPanel}${checksPanel}</div>
-      ${side ? `<div class="dash-col">${side}</div>` : ''}
-    </div>
 
     ${top.length ? `
       <div class="section-head"><h2>Lager</h2>${moreLink('#/lager')}</div>
@@ -189,23 +192,58 @@ async function dashboard({ items, locations, articles, events, place }) {
         </a>`).join('')}</div>` : ''}`;
 }
 
-/** Läuft gerade ein Live-Script? Dann ganz oben mit Link zur Live-Ansicht. */
-function livePanel(events) {
-  return events.filter((e) => e.live?.status === 'running').map((e) => {
-    const st = liveState(e);
-    return `
-      <section class="panel live-panel">
-        <div class="live-panel-main">
-          <span class="live-status running"><span class="live-dot"></span>Live</span>
+/**
+ * „Jetzt dran“: was gerade live läuft, sonst die Veranstaltung von heute
+ * (oder morgen). Große Knöpfe führen mit einem Tipp in den passenden Reiter –
+ * gedacht für den Aufbau, wenn es schnell gehen muss.
+ */
+function focusPanels(events, t) {
+  const running = events.filter((e) => e.live?.status === 'running');
+  const soon = splitEvents(events, t).upcoming
+    .filter((e) => e.date && daysUntil(e.date, t) <= 1 && e.live?.status !== 'running')
+    .slice(0, running.length ? 1 : 2);
+  return [...running, ...soon].map((e) => focusPanel(e, t)).join('');
+}
+
+function focusPanel(e, t) {
+  const live = e.live?.status === 'running';
+  const base = `#/veranstaltungen/${esc(e.id)}`;
+  const team = shiftSummary(e);
+  const check = summarizeReturnCheck(e);
+  const patch = patchUsedCount(e);
+  const st = live ? liveState(e) : null;
+  const label = live ? '<span class="live-status running"><span class="live-dot"></span>Live</span>'
+    : `<span class="focus-when">${esc(relativeDay(e.date, t))}${e.time ? ` · ${esc(e.time)} Uhr` : ''}</span>`;
+  const btn = (href, ico, title, sub = '', cls = '') => `
+    <a class="focus-btn ${cls}" href="${href}">
+      <span class="focus-btn-ico">${ico}</span>
+      <span class="focus-btn-text"><strong>${title}</strong>${sub ? `<span>${sub}</span>` : ''}</span>
+    </a>`;
+  const sectionIcon = Object.fromEntries(eventSections().map((x) => [x.id, icon(x.icon)]));
+  const buttons = [
+    e.cues?.length ? btn(`#/live/${esc(e.id)}`, icon('play'), 'Live-Ansicht', live ? 'Was ist gerade dran?' : plural(e.cues.length, 'Baustein', 'Bausteine'), live ? 'is-live' : 'is-primary') : '',
+    e.cues?.length && ctx.canEdit() ? btn(`#/live/${esc(e.id)}/regie`, '🎬', 'Regie', live ? 'Weiterschalten' : 'GO-Knopf') : '',
+    btn(`${base}/team`, sectionIcon.team, 'Team', team.needed ? `${team.filled}/${team.needed} besetzt` : 'Wer ist dabei?', team.open ? 'is-warn' : ''),
+    btn(`${base}/geraete`, sectionIcon.geraete, 'Geräte', check.total ? plural(check.total, 'Eintrag', 'Einträge') : 'Noch nichts eingeplant'),
+    e.cues?.length ? '' : btn(`${base}/ablauf`, sectionIcon.ablauf, 'Live-Script', 'Ablauf planen'),
+    btn(`${base}/kanaele`, sectionIcon.kanaele, 'Kanäle', patch ? `${patch} belegt` : 'Belegung'),
+    stagePlans(e).length ? btn(`${base}/buehne`, sectionIcon.buehne, 'Bühne', stagePlans(e).length === 1 ? 'Plan' : `${stagePlans(e).length} Pläne`) : '',
+  ].filter(Boolean).join('');
+  return `
+    <section class="panel focus-panel ${live ? 'is-live' : ''}">
+      <a class="focus-head" href="${base}">
+        ${dateBadge(e.date, t)}
+        <span class="focus-title">
+          ${label}
           <strong>${esc(e.title)}</strong>
-          <span class="muted small">Jetzt: ${st.number}. ${esc(st.current?.title ?? '')}${st.line ? ` (Zeile ${st.lineIndex + 1})` : ''}${st.next ? ` · Als Nächstes: ${esc(st.next.title)}` : ''}</span>
-        </div>
-        <div class="live-panel-actions">
-          <a class="btn primary" href="#/live/${esc(e.id)}">📺 Live-Ansicht</a>
-          ${ctx.canEdit() ? `<a class="btn" href="#/live/${esc(e.id)}/regie">🎬 Regie</a>` : ''}
-        </div>
-      </section>`;
-  }).join('');
+          <span class="muted small">${live
+            ? `Jetzt: ${st.number}. ${esc(st.current?.title ?? '')}${st.line ? ` (Zeile ${st.lineIndex + 1})` : ''}${st.next ? ` · Als Nächstes: ${esc(st.next.title)}` : ''}`
+            : esc([e.location, e.date ? new Date(`${e.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) : ''].filter(Boolean).join(' · '))}</span>
+        </span>
+        ${icon('chevron', 'focus-chevron')}
+      </a>
+      <div class="focus-actions">${buttons}</div>
+    </section>`;
 }
 
 /** Noch leer: so fängt man an. */
