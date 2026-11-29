@@ -7,6 +7,7 @@ import { ROLES, ROLE_LABEL, SUGGESTED_TEAMS } from '../../shared/inventory.js';
 import { getStorageMode, setStorageMode } from '../backend.js';
 import { getTheme, setTheme } from '../theme.js';
 import { patchDefaultsCard } from './patch.js';
+import { stageTypesCard } from './stage.js';
 import { LinkedFile, canLinkFile, downloadJson, pickJsonFile } from '../storage/file-sync.js';
 import {
   $, actions, esc, today, toast, confirmDialog, registerActions, registerChanges, historyHtml, loginHint, fmtDateTime, labelPills,
@@ -79,6 +80,7 @@ async function sectionGeneral() {
       <label class="radio"><input type="radio" name="mode" value="local" data-change="storage-mode" ${mode === 'local' ? 'checked' : ''}> Immer nur auf diesem Gerät</label>
     </section>
     ${await patchDefaultsCard()}
+    ${await stageTypesCard()}
     ${fileBlock}
     <section class="card pad">
       <h2>Sicherung</h2>

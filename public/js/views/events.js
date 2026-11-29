@@ -1,22 +1,23 @@
 // Bereich „Veranstaltungen“.
 //
 // Eine Veranstaltung hat mehrere Abschnitte (Reiter). Neue Funktionen – z. B.
-// Packliste, Bühnenplan – werden einfach als weiterer Eintrag in
+// Packliste – werden einfach als weiterer Eintrag in
 // SECTIONS ergänzt: { id, label, render(event) }.
-// Der Reiter „Team“ (wer ist dabei?) steht in views/team.js.
+// Der Reiter „Team“ (wer ist dabei?) steht in views/team.js, „Bühne“ in views/stage.js.
 
 import {
   CONDITION_LABEL, RETURN_STATUS_LABEL, summarizeReturnCheck, eventConsumption, placeIndex, amountText,
 } from '../../shared/inventory.js';
 import {
   $, $$, esc, fmtDate, fmtDateTime, today, groupBy, toast, confirmDialog, textDialog, registerActions, registerChanges,
-  changedBy, loginHint, historyHtml, amount, plural,
+  changedBy, loginHint, historyHtml, amount, plural, icon,
 } from '../ui.js';
 import { sectionScript } from './script.js';
 import { sectionTeam, shiftPills, shiftEditor, readShiftEditor, notifyEvent } from './team.js';
 import { shiftSummary } from '../../shared/shifts.js';
 import { sectionPatch } from './patch.js';
 import { patchUsedCount } from '../../shared/patch.js';
+import { sectionStage, stageBadge } from './stage.js';
 
 let ctx; // { backend, render, handleError, canEdit }
 const state = { onlyOpen: false };
@@ -27,6 +28,7 @@ const SECTIONS = [
   { id: 'geraete', label: 'Geräte', render: sectionItems },
   { id: 'ablauf', label: 'Live-Script', render: sectionScript },
   { id: 'kanaele', label: 'Kanäle', render: sectionPatch },
+  { id: 'buehne', label: 'Bühne', render: sectionStage },
   { id: 'rueckkontrolle', label: 'Rückkontrolle', render: sectionReturnCheck },
   { id: 'verlauf', label: 'Verlauf', render: sectionHistory },
 ];
@@ -132,7 +134,10 @@ export async function viewEvents() {
   return `
     <div class="toolbar">
       <h1>Veranstaltungen</h1>
-      ${ctx.canEdit() ? '<button class="btn primary" data-action="new-event">+ Veranstaltung</button>' : ''}
+      <div class="patch-buttons">
+        <a class="btn" href="#/orte" title="Aula, Forum, Schulhof … für Bühnenpläne">${icon('pin')}Orte</a>
+        ${ctx.canEdit() ? '<button class="btn primary" data-action="new-event">+ Veranstaltung</button>' : ''}
+      </div>
     </div>
     ${ctx.canEdit() ? '' : loginHint('Um Veranstaltungen anzulegen oder Geräte abzuhaken,')}
     ${!events.length ? '<p class="empty">Noch keine Veranstaltungen. Leg eine an, plane die Geräte ein und hake sie danach bei der Rückkontrolle ab.</p>' : ''}
@@ -152,6 +157,7 @@ export async function viewEvent(id, sectionId) {
     geraete: s.total ? `<span class="count">${s.total}</span>` : '',
     ablauf: event.live?.status === 'running' ? '<span class="count live">Live</span>' : event.cues?.length ? `<span class="count">${event.cues.length}</span>` : '',
     kanaele: patchUsedCount(event) ? `<span class="count">${patchUsedCount(event)}</span>` : '',
+    buehne: stageBadge(event),
     rueckkontrolle: event.returnCheck.completedAt ? '<span class="count">✓</span>' : s.total && s.offen < s.total ? `<span class="count">${s.total - s.offen}/${s.total}</span>` : '',
   };
   return `

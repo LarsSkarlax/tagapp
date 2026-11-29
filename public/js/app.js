@@ -7,7 +7,10 @@
 //   Veranstaltungen   -> views/events.js      (mit eigenen Unter-Reitern,
 //                                               Team: views/team.js,
 //                                               Live-Script: views/script.js,
-//                                               Kanäle: views/patch.js)
+//                                               Kanäle: views/patch.js,
+//                                               Bühne: views/stage.js)
+//   Orte              -> views/stage.js       (#/orte/<id> = Ort mit Plan, verlinkt
+//                                               bei Veranstaltungen und Einstellungen)
 //   Live / Regie      -> views/live.js        (#/live/<id>, #/live/<id>/regie)
 //   Wissen            -> views/knowledge.js   (#/wissen/<id> = Anleitung)
 //   Einstellungen     -> views/settings.js    (Allgemein, Benutzer, Verlauf)
@@ -17,7 +20,7 @@ import { createBackend } from './backend.js';
 import { applyTheme, toggleTheme } from './theme.js';
 import { hydrateImages } from './images.js';
 import { hydrateAttachments } from './views/knowledge.js';
-import { $, $$, actions, changes, esc, toast, registerActions, initials, keepFocus } from './ui.js';
+import { $, $$, actions, changes, esc, toast, registerActions, initials, keepFocus, renderGate } from './ui.js';
 import { initSearch } from './views/search.js';
 import { initHome, viewHome } from './views/home.js';
 import { initInventory, viewInventory } from './views/inventory.js';
@@ -27,6 +30,7 @@ import { initTeam } from './views/team.js';
 import { initKnowledge, viewKnowledge } from './views/knowledge.js';
 import { initScript } from './views/script.js';
 import { initPatch } from './views/patch.js';
+import { initStage, viewVenues } from './views/stage.js';
 import { initLive, viewLive } from './views/live.js';
 import { initSettings, viewSettings, linkedFile, syncFile } from './views/settings.js';
 
@@ -38,6 +42,7 @@ const PAGES = {
   wissen: (id) => viewKnowledge(id),
   live: (id, mode) => viewLive(id, mode),
   einstellungen: (section) => viewSettings(section),
+  orte: (id) => viewVenues(id),
 };
 const DEFAULT_PAGE = 'start';
 const ALIASES = { suche: 'start' }; // alte Lesezeichen
@@ -55,7 +60,7 @@ async function render() {
   const [, rawPage, id, section] = (location.hash || `#/${DEFAULT_PAGE}`).split('/');
   const wanted = ALIASES[rawPage] ?? rawPage;
   const page = PAGES[wanted] ? wanted : DEFAULT_PAGE;
-  const navPage = page === 'live' ? 'veranstaltungen' : page;
+  const navPage = ['live', 'orte'].includes(page) ? 'veranstaltungen' : page;
   for (const a of $$('header [data-page]')) a.classList.toggle('active', a.dataset.page === navPage);
   document.body.dataset.page = page;
   const main = $('main');
@@ -191,6 +196,7 @@ async function onDataChanged(source) {
   if (source === 'self') syncFile();
   if (source === 'other') await backend.refreshSession();
   if ($('dialog[open]')) { pendingRender = true; return; }
+  if (renderGate.held) { renderGate.pending = true; return; }
   render();
 }
 
@@ -202,7 +208,7 @@ async function start() {
     user: () => backend.session.user,
     canEdit: () => Boolean(backend.session.user),
   };
-  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initLive, initKnowledge, initSettings]) init(context);
+  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initStage, initLive, initKnowledge, initSettings]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.
@@ -218,6 +224,7 @@ async function start() {
   backend.onLive(() => {
     if (!['live', 'start', 'veranstaltungen'].includes(document.body.dataset.page)) return;
     if ($('dialog[open]')) { pendingRender = true; return; }
+    if (renderGate.held) { renderGate.pending = true; return; }
     render();
   });
   wireEvents();
