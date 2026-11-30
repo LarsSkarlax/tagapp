@@ -1,22 +1,24 @@
 // Einstieg der Web-App: Navigation, Speicher auswählen, Anmeldung, Ereignisse verteilen.
 //
-// Bereiche (Reiter oben, auf dem Handy unten) – Veranstaltungen gleich nach Start,
+// Vier Hauptbereiche (Reiter oben, auf dem Handy unten), jeder mit eigenen
+// Unter-Reitern (AREA_TABS in ui.js). Veranstaltungen stehen gleich nach Start,
 // weil man sie unter Zeitdruck am häufigsten braucht:
 //   Start             -> views/home.js        (Übersicht + Suche, nutzt views/search.js)
-//   Inventar          -> views/inventory.js   (#/inventar/<id> = Detailseite)
-//   Lager             -> views/storage.js     (#/lager/<id> = Wagen/Box)
-//   Veranstaltungen   -> views/events.js      (mit eigenen Unter-Reitern,
-//                                               Team: views/team.js,
-//                                               Live-Script: views/script.js,
-//                                               Kanäle: views/patch.js,
-//                                               Bühne: views/stage.js)
-//   Orte              -> views/stage.js       (#/orte/<id> = Ort mit Plan, verlinkt
-//                                               bei Veranstaltungen und Einstellungen)
-//   Live / Regie      -> views/live.js        (#/live/<id>, #/live/<id>/regie)
-//   Schnellsuche      -> views/palette.js     (Lupe oben, Strg+K oder „/“ – überall)
+//   Veranstaltungen
+//     Termine         -> views/events.js      (#/veranstaltungen/<id>/<reiter>: Übersicht ·
+//                                               Vorbereiten: Team (team.js), Geräte, Bühne (stage.js),
+//                                               Kanäle (patch.js), Ablauf (script.js) · Danach: Rückkontrolle)
+//     Orte            -> views/stage.js       (#/orte, #/orte/<id> = Ort mit Grundriss)
+//     Vorlagen        -> views/templates.js   (#/vorlagen: Kanalbelegung, Bühnen-Bausteine)
+//     Live / Regie    -> views/live.js        (#/live/<id>, #/live/<id>/regie)
+//   Inventar
+//     Geräte & Material -> views/inventory.js (#/inventar/<id> = Detailseite)
+//     Lagerorte       -> views/storage.js     (#/lager/<id> = Wagen/Box)
 //   Wissen            -> views/knowledge.js   (#/wissen/<id> = Anleitung)
-//   Einstellungen     -> views/settings.js    (Allgemein, Benutzer, Verlauf)
+//   Einstellungen (⚙︎) -> views/settings.js    (Dieses Gerät, Daten & Sicherung, Benutzer, Verlauf)
+//   Schnellsuche      -> views/palette.js     (Lupe oben, Strg+K oder „/“ – überall)
 // Ein neuer Bereich = neue Datei in views/ + Eintrag in PAGES + Link in index.html (nav.tabs).
+// Eine neue Unterseite eines Bereichs = Eintrag in PAGES + AREA_PARENT + AREA_TABS (ui.js).
 
 import { createBackend } from './backend.js';
 import { canEditData, canRunRegie, ROLE_LABEL } from '../shared/inventory.js';
@@ -35,6 +37,7 @@ import { initScript } from './views/script.js';
 import { initPatch } from './views/patch.js';
 import { initStage, viewVenues } from './views/stage.js';
 import { initLive, viewLive } from './views/live.js';
+import { viewTemplates } from './views/templates.js';
 import { initPalette, rememberVisit } from './views/palette.js';
 import { initSettings, viewSettings, linkedFile, syncFile } from './views/settings.js';
 
@@ -47,7 +50,10 @@ const PAGES = {
   live: (id, mode) => viewLive(id, mode),
   einstellungen: (section) => viewSettings(section),
   orte: (id) => viewVenues(id),
+  vorlagen: () => viewTemplates(),
 };
+/** Unterseiten: welcher Hauptreiter dabei hervorgehoben wird. */
+const AREA_PARENT = { live: 'veranstaltungen', orte: 'veranstaltungen', vorlagen: 'veranstaltungen', lager: 'inventar' };
 const DEFAULT_PAGE = 'start';
 const ALIASES = { suche: 'start' }; // alte Lesezeichen
 
@@ -89,7 +95,7 @@ async function render() {
   const [, rawPage, id, section] = (location.hash || `#/${DEFAULT_PAGE}`).split('/');
   const wanted = ALIASES[rawPage] ?? rawPage;
   const page = PAGES[wanted] ? wanted : DEFAULT_PAGE;
-  const navPage = ['live', 'orte'].includes(page) ? 'veranstaltungen' : page;
+  const navPage = AREA_PARENT[page] ?? page;
   for (const a of $$('header [data-page]')) a.classList.toggle('active', a.dataset.page === navPage);
   document.body.dataset.page = page;
   const main = $('main');

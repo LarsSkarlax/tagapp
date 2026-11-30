@@ -75,7 +75,7 @@ async function patchEmpty(event) {
       ${defaults.length ? `<p>Neu mit: ${defaults.map((d) => `<strong>${esc(d.name)}</strong> <span class="muted">(${d.inputs} Eingänge, ${d.outputs} Ausgänge)</span>`).join(' · ')}</p>
         <button class="btn primary" data-action="create-patch">Kanalbelegung anlegen</button>`
       : '<p class="warn">In den Einstellungen sind keine Standard-Geräte eingetragen.</p><button class="btn" data-action="add-patch-device">+ Gerät hinzufügen</button>'}
-      <p class="muted small">Anzahl der Ein- und Ausgänge ändern: <a href="#/einstellungen">Einstellungen › Kanalbelegung</a> (für neue Veranstaltungen) oder hier pro Gerät mit „Bearbeiten“.</p>
+      <p class="muted small">Anzahl der Ein- und Ausgänge ändern: <a href="#/vorlagen">Veranstaltungen › Vorlagen</a> (für neue Veranstaltungen) oder hier pro Gerät mit „Bearbeiten“.</p>
       ${others.length ? `
         <hr>
         <h3>Oder von einer anderen Veranstaltung übernehmen</h3>
@@ -224,7 +224,7 @@ async function saveDevice(e) {
 
 // ---------- Einstellungen: Standard-Geräte ----------
 
-/** Karte für Einstellungen › Allgemein. */
+/** Karte für Veranstaltungen › Vorlagen. */
 export async function patchDefaultsCard() {
   const defaults = await svc().getPatchDefaults();
   const isAdmin = ctx.user()?.role === 'admin';
@@ -238,7 +238,7 @@ export async function patchDefaultsCard() {
   return `
     <section class="card pad" id="patch-defaults">
       <h2>Kanalbelegung</h2>
-      <p class="muted small">Diese Geräte bekommt jede neue Kanalbelegung einer Veranstaltung. Bei einer einzelnen Veranstaltung lässt sich die Anzahl trotzdem noch ändern oder ein Gerät ergänzen.</p>
+      <p class="muted small">Diese Geräte bekommt jede neue Kanalbelegung einer Veranstaltung (Reiter „Kanäle“). Bei einer einzelnen Veranstaltung lässt sich die Anzahl trotzdem noch ändern oder ein Gerät ergänzen.</p>
       <form id="patch-defaults-form">
         <div id="patch-default-rows">${defaults.map(row).join('')}</div>
         ${isAdmin ? `<div class="dialog-actions">

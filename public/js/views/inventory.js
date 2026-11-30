@@ -1,4 +1,5 @@
-// Bereich „Inventar“: alle Einträge der AG, mit Detailseite pro Eintrag.
+// Inventar › Geräte & Material: alle Einträge der AG, mit Detailseite pro Eintrag.
+// (Der zweite Reiter „Lagerorte“ steht in views/storage.js.)
 // Ein Eintrag ist ein Gerät, Verbrauchsmaterial (mit Bestand) oder ein Set/Case
 // (mit festem Inhalt).
 
@@ -11,7 +12,7 @@ import { inventoryToXlsx } from '../../shared/excel-export.js';
 import { saveFile } from '../storage/file-sync.js';
 import {
   $, $$, esc, fmtDate, today, toast, confirmDialog, registerActions, registerChanges, groupBy,
-  changedBy, locationOptions, placeLinks, placeOptions, historyHtml, loginHint, amount, stockPill, plural,
+  changedBy, locationOptions, placeLinks, placeOptions, historyHtml, loginHint, amount, stockPill, plural, icon, areaHead, AREA_TABS,
 } from '../ui.js';
 
 const state = { search: '', category: '', locationId: '', kind: '' };
@@ -95,13 +96,9 @@ export async function viewInventory(id) {
     </a></li>`).join('');
 
   return `
-    <div class="toolbar">
-      <h1>Inventar</h1>
-      <div class="toolbar-actions">
-        <button class="btn" data-action="export-excel" ${items.length ? '' : 'disabled'} title="Inventar als Excel-Datei speichern">Excel-Export</button>
-        ${ctx.canEdit() ? '<button class="btn primary" data-action="new-item">+ Neu</button>' : ''}
-      </div>
-    </div>
+    ${areaHead('Inventar', AREA_TABS.inventar, 'liste', `
+      <button class="btn" data-action="export-excel" ${items.length ? '' : 'disabled'} title="Inventar als Excel-Datei speichern">Excel-Export</button>
+      ${ctx.canEdit() ? '<button class="btn primary" data-action="new-item">+ Neu</button>' : ''}`)}
     ${ctx.canEdit() ? '' : loginHint('Um Geräte anzulegen oder zu ändern,')}
     ${state.kind === 'nachkaufen' ? '' : restockNotice(items)}
     <div class="filters">
@@ -180,7 +177,7 @@ async function viewItem(id) {
   // Leere Angaben weglassen, damit die Seite auf dem Handy kurz bleibt.
   const field = (label, value, cls = '') => (value ? `<dt>${label}</dt><dd class="${cls}">${value}</dd>` : '');
   return `
-    <p><a href="#/inventar">← Inventar</a></p>
+    <p class="crumbs"><a href="#/inventar">${icon('arrow-left')} Inventar</a></p>
     <div class="toolbar">
       <div>
         <h1>${item.kind === 'set' ? '🧳 ' : ''}${esc(item.name)}</h1>

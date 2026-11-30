@@ -4,6 +4,19 @@ App der Veranstaltungstechnik-AG am AEG Sankt Augustin: Inventar, Lager, Veranst
 
 ## Bereiche
 
+Die App hat vier Hauptbereiche, jeder mit eigenen Reitern:
+
+| Bereich | Reiter |
+|---|---|
+| **Start** | Übersicht und Suche |
+| **Veranstaltungen** | Termine · Orte · Vorlagen (Kanalbelegung, Bühnen-Bausteine) |
+| **Inventar** | Geräte & Material · Lagerorte |
+| **Wissen** | Anleitungen |
+
+Dazu oben rechts **Einstellungen (⚙︎)**: Dieses Gerät · Daten & Sicherung · Benutzer · Verlauf.
+
+Eine Veranstaltung hat ihre Reiter in Arbeitsreihenfolge: **Übersicht** · *Vorbereiten:* Team, Geräte, Bühne, Kanäle, Ablauf · *Danach:* Rückkontrolle. Der Verlauf steht unten auf der Übersicht.
+
 - **Start:** Die Übersicht beim Öffnen der App.
   - **Nächste Veranstaltungen** mit Kalenderblatt („Heute“, „in 6 Tagen“) und wie viele Geräte eingeplant sind.
   - **Rückkontrolle offen:** vergangene Veranstaltungen, bei denen noch nicht alles abgehakt ist, mit Fortschritt.
@@ -17,27 +30,26 @@ App der Veranstaltungstechnik-AG am AEG Sankt Augustin: Inventar, Lager, Veranst
   - *Set / Case* – ein fest bestücktes Flight Case. Auf seiner Seite sieht man den **Inhalt**, legt neue Teile an oder legt vorhandene Geräte hinein. Teile eines Sets gehören dorthin, wo das Set steht. Bei Veranstaltungen nimmt man das Set mit einem Haken samt Inhalt mit und hakt es bei der Rückkontrolle mit „✓ Komplett da“ auf einmal ab.
 
   Für alle: **Lagerort** (Wagen/Box oder Set) und Platz, **Notizen**, **Fotos** (Kamera oder Galerie, bis zu 12, werden automatisch verkleinert), verknüpfte **Anleitungen**, Verlauf und die Veranstaltungen, bei denen es dabei war. Filter nach Art, Kategorie und Lagerort. **Excel-Export** (.xlsx) mit den Blättern „Inventar“, „Nach Lagerort“ (Packliste je Wagen/Box), „Nach Kategorie“, „Sets“ (Packliste je Case) und „Nachkaufen“ (Einkaufsliste).
-- **Lager:** Lagerorte als Baum, z. B. *Kabelwagen 1* mit *Box 1 – XLR*, *Box 2 – Strom*. Auf der Seite eines Wagens sieht man jede Box mit allem, was hineingehört, und kann direkt Geräte hinzufügen.
+- **Inventar › Lagerorte:** Lagerorte als Baum, z. B. *Kabelwagen 1* mit *Box 1 – XLR*, *Box 2 – Strom*. Auf der Seite eines Wagens sieht man jede Box mit allem, was hineingehört, und kann direkt Geräte hinzufügen.
 - **Veranstaltungen:** eigener Bereich mit Unter-Reitern
   - *Übersicht* (Datum, Beginn, Ort, Notizen)
   - *Team* (wer ist dabei?): Beim Anlegen legt man fest, wie viele Leute je Rolle gebraucht werden (z. B. 1× Licht, 1× Ton, 3× Auf-/Abbau). Alle bekommen eine **Push-Benachrichtigung** und tragen sich mit „Ich bin dabei“ für eine Rolle ein. Man sieht, welche Plätze besetzt und welche frei sind; „📣 Erinnern“ schickt eine neue Nachricht mit den freien Rollen. Admins können andere ein- und austragen. Offene Plätze stehen auch auf der Startseite unter **„Leute gesucht“** (für alle ohne Benachrichtigungen). Siehe [Push-Benachrichtigungen](#push-benachrichtigungen).
   - *Geräte* (was kommt mit, in welcher Anzahl)
-  - *Live-Script* (Ablauf im Baukasten: Bausteine wie Einlass, Moderation, Musik, Umbau, Pause mit Uhrzeit, Dauer, Hinweis für alle und **Anweisungen je Team** – z. B. Licht „LX 12 – Bühne warm“, Ton „Funk 1 auf“). Während der Veranstaltung schaltet die **Regie** weiter (großer GO-Knopf, Tastatur oder Presenter-Fernbedienung), und alle Geräte zeigen in der **Live-Ansicht** sofort, was jetzt dran ist und was als Nächstes kommt – gefiltert nach den Team-Labels der Person, mit „Dein nächster Einsatz“. Ablauf aus einer anderen Veranstaltung übernehmen geht mit einem Klick. Für **Theater** gibt es Akte/Abschnitte (zuklappbar, mit Suche und Kompakt-Ansicht) und je Szene ein **Textbuch** mit dem Text der Rollen (`NAME: Text`, `(Regieanweisung)`, `@Licht (LX 14): Mondlicht`). Die Regie geht darin Zeile für Zeile weiter, alle Geräte scrollen mit; Schauspieler wählen ihre Rolle und sehen „Dein nächster Text“, die Technik „Gleich für dich“.
-  - *Kanäle* (Kanalbelegung von **Mischpult und Stagebox**: pro Veranstaltung eine Tabelle je Gerät, welcher Ein- und Ausgang wofür benutzt wird – Verwendung, Gerät/Quelle mit Vorschlägen aus dem Inventar, 48 V, Notiz. Anzahl der Ein-/Ausgänge in den Einstellungen bzw. pro Veranstaltung einstellbar, weitere Geräte wie eine zweite Stagebox ergänzbar, von einer anderen Veranstaltung übernehmen, drucken.)
+  - *Ablauf* (das Live-Script im Baukasten: Bausteine wie Einlass, Moderation, Musik, Umbau, Pause mit Uhrzeit, Dauer, Hinweis für alle und **Anweisungen je Team** – z. B. Licht „LX 12 – Bühne warm“, Ton „Funk 1 auf“). Während der Veranstaltung schaltet die **Regie** weiter (großer GO-Knopf, Tastatur oder Presenter-Fernbedienung), und alle Geräte zeigen in der **Live-Ansicht** sofort, was jetzt dran ist und was als Nächstes kommt – gefiltert nach den Team-Labels der Person, mit „Dein nächster Einsatz“. Ablauf aus einer anderen Veranstaltung übernehmen geht mit einem Klick. Für **Theater** gibt es Akte/Abschnitte (zuklappbar, mit Suche und Kompakt-Ansicht) und je Szene ein **Textbuch** mit dem Text der Rollen (`NAME: Text`, `(Regieanweisung)`, `@Licht (LX 14): Mondlicht`). Die Regie geht darin Zeile für Zeile weiter, alle Geräte scrollen mit; Schauspieler wählen ihre Rolle und sehen „Dein nächster Text“, die Technik „Gleich für dich“.
+  - *Kanäle* (Kanalbelegung von **Mischpult und Stagebox**: pro Veranstaltung eine Tabelle je Gerät, welcher Ein- und Ausgang wofür benutzt wird – Verwendung, Gerät/Quelle mit Vorschlägen aus dem Inventar, 48 V, Notiz. Anzahl der Ein-/Ausgänge unter Veranstaltungen › Vorlagen bzw. pro Veranstaltung einstellbar, weitere Geräte wie eine zweite Stagebox ergänzbar, von einer anderen Veranstaltung übernehmen, drucken.)
   - *Rückkontrolle* (nach der Veranstaltung abhaken: ✓ vorhanden, ✗ fehlt, ! beschädigt, Anzahl zurück, Notiz; bei jedem Gerät steht, wer es wann markiert hat). Sets als Block mit „✓ Komplett da“. Bei Verbrauchsmaterial trägt man ein, wie viel zurückkommt – der Rest gilt als verbraucht und wird beim Abschließen vom Bestand abgebucht.
-  - *Verlauf*
-  - *Bühne* (Bühnenpläne): Orte wie Aula oder Forum werden einmal mit Größe und festen Dingen (Bühne, Publikum, Wände, Steckdosen, Anschlüsse, Traversen) angelegt. Pro Veranstaltung gibt es einen oder mehrere Pläne (z. B. Band, Theater Akt 2, Tanz-Formationen), auf denen man Bausteine frei verschiebt, dreht, in der Größe ändert und beschriftet – verknüpfbar mit Inventar und Kanalbelegung, mit Ebenen zum Ausblenden und Druck mit Legende. Die Bausteine selbst (Mikrofon, Monitor, Scheinwerfer, Person …) sind in den Einstellungen frei erweiterbar.
+  - *Bühne* (Bühnenpläne): Orte wie Aula oder Forum werden einmal mit Größe und festen Dingen (Bühne, Publikum, Wände, Steckdosen, Anschlüsse, Traversen) angelegt. Pro Veranstaltung gibt es einen oder mehrere Pläne (z. B. Band, Theater Akt 2, Tanz-Formationen), auf denen man Bausteine frei verschiebt, dreht, in der Größe ändert und beschriftet – verknüpfbar mit Inventar und Kanalbelegung, mit Ebenen zum Ausblenden und Druck mit Legende. Orte stehen unter Veranstaltungen › Orte, die Bausteine selbst (Mikrofon, Monitor, Scheinwerfer, Person …) sind unter Veranstaltungen › Vorlagen frei erweiterbar.
   Weitere Bausteine (z. B. Packliste) werden in `public/js/views/events.js` als neuer Eintrag in `SECTIONS` ergänzt.
 - **Wissen:** Anleitungen und Tipps der AG („Mischpult einschalten“, „Funkstrecken koppeln“), sortiert nach Bereich (z. B. Licht, Ton, Stage). Einfache Formatierung: `# Überschrift`, `- Liste`, `1. Schritt`, `> Hinweis`, `**fett**`, Links. Anleitungen lassen sich mit Geräten und Sets verknüpfen und erscheinen dann auch auf deren Seite.
   - **Dateien anhängen:** PDF-Handbücher, Fotos, Text, Audio/Video oder beliebige andere Dateien (z. B. Szenen-Dateien vom Pult), bis zu 20 pro Anleitung mit je 25 MB. Hochladen mit „+ Datei“, schon beim Schreiben im Dialog oder am Computer per Ziehen auf die Seite. PDFs, Bilder, Text, Audio und Video lassen sich mit „Ansehen“ direkt in der App öffnen (auf Android-Handys ohne eingebauten PDF-Betrachter öffnet „Öffnen“ die Datei), alles andere wird heruntergeladen. Die Dateinamen werden bei der Suche mit durchsucht.
   - **Mitgeliefert:** Die erste Anleitung „So funktioniert die App“ erklärt alle Funktionen. Sie ist bei jedem neuen Datenbestand dabei und wird bei bestehenden einmalig ergänzt. Sie lässt sich bearbeiten oder löschen (und im Wissen wieder hinzufügen). Der Text steht in `public/shared/guide.js`; wer ihn dort ändert und `GUIDE_REVISION` erhöht, aktualisiert ihn überall, wo niemand ihn selbst bearbeitet hat.
-- **Einstellungen (⚙︎):** Darstellung, Speicherort, Datei, Sicherung · **Benutzer** mit **Team-Labels** (z. B. Licht, Ton, Stage – mit Übersicht „wer macht was“) · **Verlauf** aller Änderungen.
+- **Einstellungen (⚙︎):** **Dieses Gerät** (Benachrichtigungen, Darstellung, Installieren) · **Daten & Sicherung** (Speicherort, Datei, Sicherung) · **Benutzer** mit **Team-Labels** (z. B. Licht, Ton, Stage – mit Übersicht „wer macht was“) · **Verlauf** aller Änderungen.
 - **Dark Mode:** Mond-/Sonnen-Knopf oben oder unter Einstellungen (Automatisch/Dunkel/Hell). Das dunkle Design ist extra gedimmt für die Arbeit hinter der Bühne.
 - **Bedienung je Gerät:** Am Computer stehen die Bereiche oben in der Kopfzeile, auf dem Handy als Leiste unten (mit dem Daumen erreichbar). Dialoge kommen auf dem Handy von unten. Geräte ohne Foto bekommen in Listen ein farbiges Kürzel (Farbe je Kategorie).
 
 ## Push-Benachrichtigungen
 
-Push gibt es nur mit dem **gemeinsamen Server** (er verschickt die Nachrichten) und nur, wenn die App über **https://** läuft (Ausnahme: `localhost` am Server-Rechner). Jede Person schaltet sie pro Gerät unter *Einstellungen → Allgemein → Benachrichtigungen* ein.
+Push gibt es nur mit dem **gemeinsamen Server** (er verschickt die Nachrichten) und nur, wenn die App über **https://** läuft (Ausnahme: `localhost` am Server-Rechner). Jede Person schaltet sie pro Gerät unter *Einstellungen → Dieses Gerät → Benachrichtigungen* ein.
 
 | Gerät | Was nötig ist |
 |---|---|
@@ -64,7 +76,7 @@ Der Server liefert Anhänge mit festem Dateityp aus (`nosniff`); HTML, SVG und u
 | Rolle | darf |
 |---|---|
 | **Gast** (z. B. Lehrkräfte) | alles ansehen, nichts ändern; eigenes Passwort ändern |
-| **Mitglied** | Inventar, Lager, Veranstaltungen, Team, Live-Script-Ablauf, Kanäle, Bühnenpläne (auch Orte und Bausteine) und Wissen bearbeiten |
+| **Mitglied** | Inventar, Lagerorte, Veranstaltungen, Team, Live-Script-Ablauf, Kanäle, Bühnenpläne (auch Orte und Bausteine) und Wissen bearbeiten |
 | **Admin** | zusätzlich Benutzer und Rechte verwalten, Sicherungen, Voreinstellungen, immer Regie |
 | **+ Regie-Recht** (Häkchen bei einem Mitglied) | im Live-Script weiterschalten (GO, Zurück, Textbuch-Zeilen) |
 

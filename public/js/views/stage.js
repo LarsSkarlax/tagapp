@@ -24,7 +24,7 @@ import {
 } from '../../shared/stage.js';
 import { patchDevices, channelRows } from '../../shared/patch.js';
 import {
-  $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, icon, renderGate,
+  $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, icon, renderGate, areaHead, AREA_TABS,
 } from '../ui.js';
 
 let ctx;
@@ -376,7 +376,7 @@ async function sideHtml(board) {
   const groups = typesByCategory(types);
   return `
     <h3>Bausteine</h3>
-    <p class="muted small">Antippen legt den Baustein in die Mitte der Ansicht. Eigene Bausteine: <a href="#/einstellungen/allgemein#stage-types">Einstellungen › Bühnenplan</a>.</p>
+    <p class="muted small">Antippen legt den Baustein in die Mitte der Ansicht. Eigene Bausteine: <a href="#/vorlagen">Veranstaltungen › Vorlagen</a>.</p>
     <input type="search" class="stage-type-filter" data-input="stage-type-filter" data-focus-key="st:type-filter" value="${esc(state.typeFilter)}" placeholder="Baustein suchen …" aria-label="Baustein suchen">
     <div class="stage-palette">
       ${[...groups].map(([cat, list]) => `
@@ -613,11 +613,7 @@ export async function viewVenues(id) {
   const [venues, events] = await Promise.all([svc().listVenues(), svc().listEvents()]);
   const edit = ctx.canEdit();
   return `
-    <p><a href="#/veranstaltungen">← Veranstaltungen</a></p>
-    <div class="toolbar">
-      <h1>Orte</h1>
-      ${edit ? '<button class="btn primary" data-action="stage-new-venue">+ Ort</button>' : ''}
-    </div>
+    ${areaHead('Veranstaltungen', AREA_TABS.veranstaltungen, 'orte', edit ? '<button class="btn primary" data-action="stage-new-venue">+ Ort</button>' : '')}
     <p class="muted">Orte sind die Grundlage für Bühnenpläne: Größe des Raums, Bühne, Publikum, Wände, Steckdosen, Stagebox-Anschlüsse, Traversen, Notausgänge. Jede Veranstaltung legt ihre Pläne darauf – ändert ihr hier etwas (z. B. eine neue Steckdose), sehen es alle Pläne.</p>
     ${edit ? '' : loginHint('Zum Anlegen')}
     ${venues.length ? `<div class="stage-venues">${venues.map((v) => {
@@ -653,7 +649,7 @@ async function viewVenue(id) {
     width: venue.width, depth: venue.depth, base: [], elements: venue.elements, edit, devices: [], items: null, venue,
   };
   return `
-    <p><a href="#/orte">← Alle Orte</a></p>
+    <p class="crumbs"><a href="#/orte">${icon('arrow-left')} Orte</a></p>
     <div class="toolbar">
       <div>
         <h1>${esc(venue.name)}</h1>
@@ -697,8 +693,8 @@ export async function stageTypesCard() {
     </tr>`;
   return `
     <section class="card pad" id="stage-types">
-      <h2>Bühnenplan</h2>
-      <p class="muted small">Die Bausteine in der Seitenleiste des Bühnenplans. Ergänzt, was ihr braucht (z. B. Nebelmaschine, In-Ear-Sender, Beamer), und gruppiert sie mit „Bereich“ – der Bereich ist gleichzeitig die Ebene, die man im Plan ein- und ausblenden kann. Größen in Metern. Bestehende Pläne ändern sich dadurch nicht. Orte verwaltet ihr unter <a href="#/orte">Orte</a>.</p>
+      <h2>Bühnenplan-Bausteine</h2>
+      <p class="muted small">Die Bausteine in der Seitenleiste des Bühnenplans. Ergänzt, was ihr braucht (z. B. Nebelmaschine, In-Ear-Sender, Beamer), und gruppiert sie mit „Bereich“ – der Bereich ist gleichzeitig die Ebene, die man im Plan ein- und ausblenden kann. Größen in Metern. Bestehende Pläne ändern sich dadurch nicht. Räume mit Grundriss stehen unter <a href="#/orte">Orte</a>.</p>
       <details>
         <summary>${plural(types.length, 'Baustein', 'Bausteine')} bearbeiten</summary>
         <form id="stage-types-form">

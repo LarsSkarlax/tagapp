@@ -1,4 +1,4 @@
-// Veranstaltung › Reiter „Live-Script“: den Ablauf im Baukasten planen.
+// Veranstaltung › Reiter „Ablauf“ (Live-Script): den Ablauf im Baukasten planen.
 //
 // Jeder Baustein (Cue) ist ein Punkt im Ablauf, z. B. „Begrüßung“ oder
 // „Szene 3 – Der Balkon“. Darin stehen ein Hinweis für alle, Anweisungen je
@@ -97,7 +97,7 @@ export function cueTimeText(cue, planned) {
   ].filter(Boolean).join(' · ');
 }
 
-// ---------- Reiter „Live-Script“ ----------
+// ---------- Reiter „Ablauf“ ----------
 
 let searchIndex = new Map(); // cue id -> Suchtext (für die Suche ohne neu zu zeichnen)
 

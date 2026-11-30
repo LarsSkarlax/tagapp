@@ -84,7 +84,7 @@ export async function viewLive(id, mode) {
 
   const head = `
     <div class="live-top">
-      <a class="muted small" href="#/veranstaltungen/${esc(event.id)}/ablauf">← Live-Script bearbeiten</a>
+      <a class="muted small" href="#/veranstaltungen/${esc(event.id)}/ablauf">← Ablauf bearbeiten</a>
       <div class="live-title">
         <h1>${esc(event.title)}</h1>
         <span class="live-status ${st.status}">${st.status === 'running' ? '<span class="live-dot"></span>' : ''}${LIVE_STATUS_LABEL[st.status]}</span>

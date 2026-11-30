@@ -89,7 +89,8 @@ function recent() {
 const KIND = {
   veranstaltungen: { icon: 'calendar', label: 'Veranstaltung' },
   inventar: { icon: 'box', label: 'Inventar' },
-  lager: { icon: 'shelf', label: 'Lager' },
+  lager: { icon: 'shelf', label: 'Lagerort' },
+  orte: { icon: 'pin', label: 'Ort' },
   wissen: { icon: 'book', label: 'Anleitung' },
 };
 
@@ -106,19 +107,22 @@ const act = (name, dataset = {}) => () => {
   return actions[name]?.(el);
 };
 
-const SECTION_WORDS = { ablauf: 'live-script ablauf script cue', rueckkontrolle: 'rückkontrolle check zurück', kanaele: 'kanäle kanalbelegung patch mischpult stagebox', geraete: 'geräte packliste', team: 'team leute besetzung', buehne: 'bühne bühnenplan plan aufbau' };
+const SECTION_WORDS = { ablauf: 'live-script ablauf script cue textbuch regie', rueckkontrolle: 'rückkontrolle check zurück', kanaele: 'kanäle kanalbelegung patch mischpult stagebox', geraete: 'geräte packliste', team: 'team leute besetzung', buehne: 'bühne bühnenplan plan aufbau' };
 
 function pages() {
   const edit = ctx.canEdit();
   return [
     { group: 'Seiten', icon: 'home', title: 'Start', run: go('#/start'), keys: 'start übersicht home' },
     { group: 'Seiten', icon: 'calendar', title: 'Veranstaltungen', run: go('#/veranstaltungen'), keys: 'veranstaltungen events termine' },
-    { group: 'Seiten', icon: 'box', title: 'Inventar', run: go('#/inventar'), keys: 'inventar geräte liste' },
-    { group: 'Seiten', icon: 'shelf', title: 'Lager', run: go('#/lager'), keys: 'lager wagen boxen' },
-    { group: 'Seiten', icon: 'stage', title: 'Orte', sub: 'Räume mit Grundriss als Vorlage für Bühnenpläne', run: go('#/orte'), keys: 'orte raum aula bühne grundriss' },
+    { group: 'Seiten', icon: 'stage', title: 'Orte', sub: 'Veranstaltungen › Räume mit Grundriss für Bühnenpläne', run: go('#/orte'), keys: 'orte raum aula bühne grundriss' },
+    { group: 'Seiten', icon: 'sliders', title: 'Vorlagen', sub: 'Veranstaltungen › Kanalbelegung und Bühnen-Bausteine', run: go('#/vorlagen'), keys: 'vorlagen kanalbelegung standard bausteine bühnenplan mischpult stagebox' },
+    { group: 'Seiten', icon: 'box', title: 'Inventar', sub: 'Geräte & Material', run: go('#/inventar'), keys: 'inventar geräte liste material' },
+    { group: 'Seiten', icon: 'shelf', title: 'Lagerorte', sub: 'Inventar › Wagen, Schränke und Boxen', run: go('#/lager'), keys: 'lager lagerorte wagen boxen' },
     { group: 'Seiten', icon: 'book', title: 'Wissen', run: go('#/wissen'), keys: 'wissen anleitungen hilfe' },
     { group: 'Seiten', icon: 'alert', title: 'Nachkaufen', sub: 'Verbrauchsmaterial, das knapp ist', run: act('show-restock'), keys: 'nachkaufen einkaufen leer material' },
-    { group: 'Seiten', icon: 'sliders', title: 'Einstellungen', run: go('#/einstellungen'), keys: 'einstellungen benachrichtigungen push speicher' },
+    { group: 'Seiten', icon: 'sliders', title: 'Einstellungen', sub: 'Dieses Gerät: Benachrichtigungen, Darstellung', run: go('#/einstellungen/geraet'), keys: 'einstellungen benachrichtigungen push darstellung dunkel installieren' },
+    { group: 'Seiten', icon: 'sliders', title: 'Daten & Sicherung', sub: 'Einstellungen › Speicherort, Datei, Sicherung', run: go('#/einstellungen/daten'), keys: 'daten sicherung backup speicher datei server' },
+    { group: 'Seiten', icon: 'users', title: 'Benutzer', sub: 'Einstellungen › Benutzer und Team-Labels', run: go('#/einstellungen/benutzer'), keys: 'benutzer konto passwort team labels' },
     ...(edit ? [{ group: 'Seiten', icon: 'clock', title: 'Verlauf', sub: 'Wer hat was geändert?', run: go('#/einstellungen/verlauf'), keys: 'verlauf historie änderungen' }] : []),
   ];
 }
