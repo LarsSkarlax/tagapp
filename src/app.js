@@ -231,7 +231,9 @@ export function createApp(store, {
     // Nur echte Konten der AG: aktiv, kein Gast, nicht man selbst.
     const users = (await s.listUsers()).filter((u) => u.active && u.role !== 'gast' && u.id !== req.user.id);
     const active = new Set(users.map((u) => u.id));
-    const dateText = event.date ? new Date(`${event.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' }) : '';
+    const day = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+    // Mehrtägig: „Mo., 2.3. – So., 8.3.“
+    const dateText = !event.date ? '' : event.endDate && event.endDate !== event.date ? `${day(event.date)} – ${day(event.endDate)}` : day(event.date);
     const result = await pushService.notify(shiftNotification(event, { reminder: Boolean(req.body?.reminder), dateText }), { activeUserIds: active });
     const subscribed = await pushService.subscribedUserIds();
     const withoutPush = users.filter((u) => !subscribed.has(u.id)).length;

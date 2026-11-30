@@ -13,8 +13,12 @@ import {
   changedBy, loginHint, historyHtml, amount, plural, icon,
 } from '../ui.js';
 import { sectionScript } from './script.js';
-import { sectionTeam, shiftPills, shiftEditor, readShiftEditor, notifyEvent } from './team.js';
-import { shiftSummary } from '../../shared/shifts.js';
+import { sectionTeam, shiftPills, shiftEditor, readShiftEditor, setShiftSessions, notifyEvent } from './team.js';
+import { shiftSummary, roleText } from '../../shared/shifts.js';
+import { sessionEditor, readSessionEditor, sessionPlan } from './sessions.js';
+import {
+  hasSessions, lastDate, nextSession, isNow, sessionTitle, sessionsSummary, dateRangeText, timeRange,
+} from '../../shared/sessions.js';
 import { sectionPatch } from './patch.js';
 import { patchUsedCount } from '../../shared/patch.js';
 import { totalMinutes } from '../../shared/script.js';
@@ -43,6 +47,8 @@ export const eventSections = () => SECTIONS.map(({ id, label, icon: ico }) => ({
 
 export function initEvents(context) {
   ctx = context;
+  // Termine im Dialog geändert → Termin-Auswahl bei den Rollen anpassen.
+  $('#event-sessions').addEventListener('sessions-change', (e) => setShiftSessions($('#event-shifts'), e.detail.sessions));
   $('#event-form').addEventListener('submit', saveEvent);
   $('#event-items-form').addEventListener('submit', saveEventItems);
   $('#complete-form').addEventListener('submit', submitComplete);
@@ -86,6 +92,36 @@ export function returnCheckBadge(event) {
 
 // ---------- Liste ----------
 
+const nowClock = () => new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+
+/** Findet an diesem Tag etwas statt (Datum oder einer der Termine)? */
+export const onDay = (e, t = today()) => e.date === t || (e.sessions ?? []).some((s) => s.date === t);
+
+/** Das Datum, um das es gerade geht: mehrtägig der nächste Termin, sonst das Datum. */
+export const focusDate = (e, t = today(), clock = nowClock()) => (hasSessions(e) ? nextSession(e, t, clock)?.date ?? e.date : e.date);
+
+/**
+ * Mehrtägig: „Jetzt: Generalprobe“, „Heute: Probe 3 · 16:00 Uhr“,
+ * „Show 1 in 5 Tagen“. Liefert '' bei einfachen Veranstaltungen.
+ */
+export function nextSessionText(e, t = today(), clock = nowClock()) {
+  if (!hasSessions(e)) return '';
+  const s = nextSession(e, t, clock);
+  if (!s) return `bis ${relativeDay(lastDate(e), t)}`;
+  const title = sessionTitle(e, s);
+  if (isNow(s, t, clock)) return `Jetzt: ${title}`;
+  const time = timeRange(s);
+  if (s.date === t) return `Heute: ${title}${time ? ` · ${time}` : ''}`;
+  if (daysUntil(s.date, t) === 1) return `Morgen: ${title}${time ? ` · ${time}` : ''}`;
+  return `${title} ${relativeDay(s.date, t)}`;
+}
+
+/** „Tag 3 von 7“ während einer mehrtägigen Veranstaltung. */
+export function dayOfText(e, t = today()) {
+  if (!e.endDate || e.endDate === e.date || t < e.date || t > e.endDate) return '';
+  return `Tag ${daysUntil(t, e.date) + 1} von ${daysUntil(e.endDate, e.date) + 1}`;
+}
+
 const DAY = 86400000;
 const asDate = (iso) => new Date(`${iso}T12:00:00`);
 
@@ -116,22 +152,28 @@ export function dateBadge(iso, t = today()) {
 /** Eine Zeile für eine Veranstaltung (Liste und Startseite). */
 export function eventRow(e, t = today()) {
   // Das Datum steht schon auf dem Kalenderblatt; hier nur „in 6 Tagen“ o. Ä.
-  const when = e.date ? relativeDay(e.date, t) : 'ohne Datum';
+  // Mehrtägig: der nächste Termin, Zeitraum und was alles dazugehört.
+  const multi = hasSessions(e);
+  const when = multi ? nextSessionText(e, t) : e.date ? relativeDay(e.date, t) : 'ohne Datum';
+  const upcoming = (lastDate(e) || '9999') >= t;
   return `
     <li><a class="card item event-row" href="#/veranstaltungen/${esc(e.id)}">
-      ${dateBadge(e.date, t)}
+      ${dateBadge(upcoming ? focusDate(e, t) : e.date, t)}
       <div class="item-main">
         <strong>${esc(e.title)}</strong>
         <span class="muted small">${esc([when, e.location].filter(Boolean).join(' · '))}</span>
+        ${multi ? `<span class="muted small event-span">${icon('calendar')} ${esc([dateRangeText(e), sessionsSummary(e)].filter(Boolean).join(' · '))}</span>` : ''}
       </div>
-      <div class="item-side">${e.live?.status === 'running' ? '<span class="pill pill-live">Live</span>' : ''}${(e.date || '9999') >= t ? shiftPills(e, ctx.user()) : ''}${returnCheckBadge(e)}</div>
+      <div class="item-side">${e.live?.status === 'running' ? '<span class="pill pill-live">Live</span>' : ''}${upcoming ? shiftPills(e, ctx.user()) : ''}${returnCheckBadge(e)}</div>
     </a></li>`;
 }
 
 /** Anstehend (nächste zuerst, ohne Datum am Ende) und vergangen (letzte zuerst). */
 export function splitEvents(events, t = today()) {
-  const upcoming = events.filter((e) => (e.date || '9999') >= t).reverse();
-  const past = events.filter((e) => (e.date || '9999') < t);
+  // Mehrtägige Veranstaltungen bleiben „anstehend“ bis zum letzten Tag.
+  const upcoming = events.filter((e) => (lastDate(e) || '9999') >= t).reverse()
+    .sort((a, b) => (focusDate(a, t) || '9999').localeCompare(focusDate(b, t) || '9999'));
+  const past = events.filter((e) => (lastDate(e) || '9999') < t);
   return { upcoming, past };
 }
 
@@ -139,8 +181,8 @@ export async function viewEvents() {
   const events = await svc().listEvents();
   const t = today();
   const { upcoming, past } = splitEvents(events, t);
-  const todays = upcoming.filter((e) => e.date === t);
-  const later = upcoming.filter((e) => e.date !== t);
+  const todays = upcoming.filter((e) => onDay(e, t));
+  const later = upcoming.filter((e) => !onDay(e, t));
   return `
     <div class="toolbar">
       <h1>Veranstaltungen</h1>
@@ -172,11 +214,13 @@ export async function viewEvent(id, sectionId) {
     rueckkontrolle: event.returnCheck.completedAt ? '<span class="count">✓</span>' : s.total && s.offen < s.total ? `<span class="count">${s.total - s.offen}/${s.total}</span>` : '',
   };
   const t = today();
-  const when = [event.date ? `${relativeDay(event.date, t)}, ${fmtDate(event.date)}` : 'ohne Datum', event.time ? `${event.time} Uhr` : '', event.location].filter(Boolean).join(' · ');
+  const when = hasSessions(event)
+    ? [dayOfText(event, t) || nextSessionText(event, t), dateRangeText(event) || fmtDate(event.date), sessionsSummary(event), event.location].filter(Boolean).join(' · ')
+    : [event.date ? `${relativeDay(event.date, t)}, ${fmtDate(event.date)}` : 'ohne Datum', event.time ? `${event.time} Uhr` : '', event.location].filter(Boolean).join(' · ');
   return `
     <p class="crumbs"><a href="#/veranstaltungen">${icon('arrow-left')} Veranstaltungen</a></p>
     <div class="page-head">
-      ${dateBadge(event.date, t)}
+      ${dateBadge(focusDate(event, t), t)}
       <div class="page-head-main">
         <h1>${esc(event.title)}</h1>
         <p class="muted small">${esc(when)}</p>
@@ -206,12 +250,12 @@ function eventCta(event, t = today(), { section = '' } = {}) {
     return `<a class="btn live-btn" href="#/live/${esc(event.id)}"><span class="live-dot"></span>Live</a>
       ${canRegie ? `<a class="btn" href="#/live/${esc(event.id)}/regie">🎬 Regie</a>` : ''}`;
   }
-  if (event.cues?.length && event.date === t) {
+  if (event.cues?.length && onDay(event, t)) {
     return `<a class="btn primary" href="#/live/${esc(event.id)}">${icon('play')} Live-Ansicht</a>
       ${canRegie ? `<a class="btn" href="#/live/${esc(event.id)}/regie">🎬 Regie</a>` : ''}`;
   }
   const s = summarizeReturnCheck(event);
-  if (section !== 'rueckkontrolle' && event.date && event.date < t && s.total && !event.returnCheck.completedAt) {
+  if (section !== 'rueckkontrolle' && event.date && lastDate(event) < t && s.total && !event.returnCheck.completedAt) {
     return `<a class="btn primary" href="${base}/rueckkontrolle">${icon('check-square')} Rückkontrolle</a>`;
   }
   return '';
@@ -223,7 +267,7 @@ function teamSummary(event) {
   const t = shiftSummary(event);
   if (!t.needed) return { value: '–', sub: ctx.canEdit() ? 'Rollen festlegen' : 'Keine Rollen' };
   return t.open
-    ? { value: `${t.filled}/${t.needed}`, sub: t.roles.filter((r) => r.open).map((r) => `${r.open}× ${r.role}`).join(', ') + ' frei', tone: 'warn' }
+    ? { value: `${t.filled}/${t.needed}`, sub: t.roles.filter((r) => r.open).map((r) => roleText(r)).join(', ') + ' frei', tone: 'warn' }
     : { value: `${t.filled}/${t.needed}`, sub: 'Alle Plätze besetzt', tone: 'ok' };
 }
 
@@ -282,11 +326,20 @@ function overviewTiles(event) {
 
 function sectionOverview(event) {
   const used = consumptionText(event);
+  const multi = hasSessions(event);
   return `
     <div class="ov-grid">${overviewTiles(event)}</div>
+    ${multi ? `
+    <section class="card pad sessions-card">
+      <div class="panel-head"><h2>${icon('calendar')} Termine <span class="count">${event.sessions.length}</span></h2>
+        ${ctx.canEdit() ? `<button class="btn small" data-action="edit-event">${icon('pencil')} Termine ändern</button>` : ''}</div>
+      ${sessionPlan(event)}
+    </section>` : ''}
     <section class="card pad">
       <dl class="details">
-        <dt>Datum</dt><dd>${event.date ? esc(fmtDate(event.date)) : '–'}${event.time ? ` · ${esc(event.time)} Uhr` : ''}</dd>
+        ${multi
+          ? `<dt>Zeitraum</dt><dd>${esc(fmtDate(event.date))}${event.endDate !== event.date ? ` – ${esc(fmtDate(event.endDate))}` : ''} · ${esc(sessionsSummary(event))}</dd>`
+          : `<dt>Datum</dt><dd>${event.date ? esc(fmtDate(event.date)) : '–'}${event.time ? ` · ${esc(event.time)} Uhr` : ''}</dd>`}
         <dt>Ort</dt><dd>${esc(event.location) || '–'}</dd>
         ${used ? `<dt>Verbraucht</dt><dd>${esc(used)}</dd>` : ''}
         <dt>Notizen</dt><dd class="pre">${esc(event.notes) || '–'}</dd>
@@ -499,7 +552,9 @@ async function openEventDialog(id) {
   form.reset();
   $('h2', dlg).textContent = id ? 'Veranstaltung bearbeiten' : 'Neue Veranstaltung';
   for (const f of ['title', 'date', 'time', 'location', 'notes']) form.elements[f].value = event[f] ?? '';
-  shiftEditor($('#event-shifts', dlg), event.shifts ?? []);
+  const sessions = event.sessions ?? [];
+  shiftEditor($('#event-shifts', dlg), event.shifts ?? [], sessions);
+  sessionEditor($('#event-sessions', dlg), sessions);
   // Benachrichtigen gibt es beim Anlegen (mit Server). Danach im Reiter „Team“.
   const canPush = ctx.backend.kind === 'server' && !id;
   $('#event-notify-row', dlg).hidden = !canPush;
@@ -515,7 +570,8 @@ async function saveEvent(e) {
   const dlg = $('#event-dialog');
   const form = e.target;
   const { title, date, time, location: place, notes } = form.elements;
-  const input = { title: title.value, date: date.value, time: time.value, location: place.value, notes: notes.value, shifts: readShiftEditor($('#event-shifts', dlg)) };
+  const sessions = readSessionEditor($('#event-sessions', dlg)).filter((x) => x.date);
+  const input = { title: title.value, date: date.value, time: time.value, location: place.value, notes: notes.value, sessions, shifts: readShiftEditor($('#event-shifts', dlg)) };
   try {
     if (dlg.dataset.id) {
       // Fällt eine Rolle weg, in die sich schon jemand eingetragen hat? Lieber nachfragen.

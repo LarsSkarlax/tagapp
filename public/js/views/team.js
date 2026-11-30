@@ -8,7 +8,8 @@
 //
 // Fachlogik: shared/shifts.js · Push auf dem Gerät: js/push.js
 
-import { shiftSummary, rolesOf, SUGGESTED_SHIFT_ROLES, MAX_PER_ROLE } from '../../shared/shifts.js';
+import { shiftSummary, rolesOf, roleText, SUGGESTED_SHIFT_ROLES, MAX_PER_ROLE } from '../../shared/shifts.js';
+import { sessionText, sessionType } from '../../shared/sessions.js';
 import { $, $$, esc, initials, hue, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, fmtDateTime } from '../ui.js';
 
 let ctx;
@@ -95,7 +96,25 @@ export async function sectionTeam(event) {
     ${user ? '' : loginHint('Um dich einzutragen,')}
     <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div>
     ${pushHint(pushState)}
-    <div class="shift-grid">${t.roles.map(roleCard).join('')}</div>`;
+    ${shiftGroups(event, t.roles, roleCard)}`;
+}
+
+/**
+ * Mehrtägig: Rollen nach Termin gruppiert („Ganze Veranstaltung“, dann je
+ * Termin in zeitlicher Reihenfolge). Sonst einfach alle Rollen.
+ */
+function shiftGroups(event, roles, roleCard) {
+  if (!roles.some((r) => r.sessionId)) return `<div class="shift-grid">${roles.map(roleCard).join('')}</div>`;
+  const groups = [{ title: 'Für alle Termine', roles: roles.filter((r) => !r.sessionId) }];
+  for (const s of event.sessions ?? []) {
+    groups.push({ title: `${sessionType(s).icon} ${sessionText(event, s)}`, roles: roles.filter((r) => r.sessionId === s.id) });
+  }
+  return groups.filter((g) => g.roles.length).map((g) => {
+    const open = g.roles.reduce((n, r) => n + r.open, 0);
+    return `
+      <h3 class="shift-group">${esc(g.title)} <span class="pill ${open ? 'pill-beschaedigt' : 'pill-ok'}">${open ? `${open} frei` : '✓'}</span></h3>
+      <div class="shift-grid">${g.roles.map(roleCard).join('')}</div>`;
+  }).join('');
 }
 
 /** Kurzer Hinweis, wenn dieses Gerät (noch) keine Benachrichtigungen bekommt. */
@@ -116,11 +135,20 @@ export function pushHint(state, { compact = false } = {}) {
 
 // ---------- Rollen im Dialog „Veranstaltung“ ----------
 
+/** Auswahl „Für welchen Termin?“ (nur bei mehrtägigen Veranstaltungen sichtbar). */
+const sessionOptions = (sessions, selected) => {
+  const ev = { sessions };
+  return `<option value="">Alle Termine</option>${sessions.map((x) => `<option value="${esc(x.id)}" ${x.id === selected ? 'selected' : ''}>${esc(sessionText(ev, x))}</option>`).join('')}`;
+};
+
+let formSessions = [];
+
 const roleRow = (s = {}) => `
   <div class="shift-row" data-id="${esc(s.id ?? '')}">
     <input class="shift-needed" type="number" min="1" max="${MAX_PER_ROLE}" inputmode="numeric" value="${s.needed ?? 1}" aria-label="Anzahl">
     <span class="muted" aria-hidden="true">×</span>
     <input class="shift-role" list="shift-role-list" maxlength="40" value="${esc(s.role ?? '')}" placeholder="Rolle, z. B. Licht" aria-label="Rolle">
+    <select class="shift-session" aria-label="Für welchen Termin?" ${formSessions.length ? '' : 'hidden'}>${sessionOptions(formSessions, s.sessionId)}</select>
     ${s.people?.length ? `<span class="pill pill-label" title="schon eingetragen">${s.people.length} dabei</span>` : ''}
     <button type="button" class="seg ghost" data-action="remove-shift-row" title="Rolle entfernen" aria-label="Rolle entfernen">✕</button>
   </div>`;
@@ -131,8 +159,26 @@ function renderSuggestions(box) {
     .map((r) => `<button type="button" class="chip" data-action="add-shift-row" data-role="${esc(r)}">+ ${esc(r)}</button>`).join('');
 }
 
+/**
+ * Termine im Dialog haben sich geändert: Auswahl in den Rollen anpassen.
+ * Rollen eines entfernten Termins fallen weg (beim Speichern wird nachgefragt,
+ * falls dort schon Leute eingetragen sind).
+ */
+export function setShiftSessions(box, sessions) {
+  formSessions = sessions.filter((x) => x.date);
+  const ids = new Set(formSessions.map((x) => x.id));
+  for (const row of $$('.shift-row', box)) {
+    const select = $('.shift-session', row);
+    if (select.value && !ids.has(select.value)) { row.remove(); continue; }
+    const value = select.value;
+    select.innerHTML = sessionOptions(formSessions, value);
+    select.hidden = !formSessions.length;
+  }
+}
+
 /** Füllt den Bereich „Wer wird gebraucht?“ im Dialog. */
-export function shiftEditor(box, shifts) {
+export function shiftEditor(box, shifts, sessions = []) {
+  formSessions = sessions;
   box.innerHTML = `
     <div class="shift-rows">${shifts.map(roleRow).join('')}</div>
     <div class="chips shift-suggest" aria-label="Rolle hinzufügen"></div>
@@ -146,6 +192,7 @@ export function readShiftEditor(box) {
     id: row.dataset.id || undefined,
     role: $('.shift-role', row).value.trim(),
     needed: Number($('.shift-needed', row).value || 1),
+    sessionId: $('.shift-session', row).value || null,
   })).filter((s) => s.role);
 }
 
@@ -157,7 +204,7 @@ export async function notifyEvent(id, { ask = true } = {}) {
   const t = shiftSummary(event);
   const reminder = t.filled > 0;
   if (ask && !(await confirmDialog(
-    reminder ? `Alle, die Benachrichtigungen eingeschaltet haben, an „${event.title}“ erinnern? ${t.open ? `Noch frei: ${t.roles.filter((r) => r.open).map((r) => `${r.open}× ${r.role}`).join(', ')}.` : ''}`
+    reminder ? `Alle, die Benachrichtigungen eingeschaltet haben, an „${event.title}“ erinnern? ${t.open ? `Noch frei: ${t.roles.filter((r) => r.open).map((r) => roleText(r)).join(', ')}.` : ''}`
       : `Alle, die Benachrichtigungen eingeschaltet haben, über „${event.title}“ informieren?`,
     'Senden',
   ))) return;
