@@ -198,7 +198,7 @@ export async function viewEvent(id, sectionId) {
  */
 function eventCta(event, t = today(), { section = '' } = {}) {
   const base = `#/veranstaltungen/${esc(event.id)}`;
-  const canRegie = ctx.canEdit();
+  const canRegie = ctx.canRegie();
   if (section === 'ablauf') return ''; // dort stehen Live-Ansicht und Regie schon
   if (event.live?.status === 'running') {
     return `<a class="btn live-btn" href="#/live/${esc(event.id)}"><span class="live-dot"></span>Live</a>

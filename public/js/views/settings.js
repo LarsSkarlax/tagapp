@@ -6,7 +6,7 @@
 // Vorlagen für Veranstaltungen (Kanalbelegung, Bühnen-Bausteine) stehen unter
 // Veranstaltungen › Vorlagen (views/templates.js).
 
-import { ROLES, ROLE_LABEL, SUGGESTED_TEAMS } from '../../shared/inventory.js';
+import { ROLES, ROLE_LABEL, ROLE_INFO, SUGGESTED_TEAMS } from '../../shared/inventory.js';
 import { getStorageMode, setStorageMode } from '../backend.js';
 import { getTheme, setTheme } from '../theme.js';
 import { LinkedFile, canLinkFile, downloadJson, pickJsonFile } from '../storage/file-sync.js';
@@ -30,6 +30,7 @@ const OLD_SECTIONS = { allgemein: 'geraet' }; // alte Lesezeichen
 export function initSettings(context) {
   ctx = context;
   $('#user-form').addEventListener('submit', saveUser);
+  $('#user-form').elements.role.addEventListener('change', (e) => updateRegieRow(e.target.form));
 }
 
 export async function viewSettings(sectionId) {
@@ -115,6 +116,7 @@ async function pushBlock() {
       <ol class="small"><li>In Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.</li><li>Die App über das neue Symbol auf dem Home-Bildschirm öffnen.</li><li>Hier unter Einstellungen „Einschalten“ tippen und erlauben.</li></ol>`,
     unsupported: '<p class="muted small">Dieser Browser kann keine Push-Benachrichtigungen. Offene Plätze stehen trotzdem auf der Startseite unter „Leute gesucht“.</p>',
     login: '<p class="muted small">Bitte zuerst <button class="link" data-action="login">anmelden</button>. Benachrichtigungen gehören immer zu deinem Konto.</p>',
+    guest: '<p class="muted small">Benachrichtigungen („Leute gesucht“) gibt es für Mitglieder der AG, nicht für Gast-Konten.</p>',
     denied: `<p class="warn small">Benachrichtigungen sind für diese App blockiert.</p><p class="muted small">${ios ? 'iPhone/iPad: Einstellungen → Mitteilungen → Technik AG.' : 'Im Browser auf das Schloss-Symbol links neben der Adresse tippen und Benachrichtigungen erlauben, dann neu laden.'}</p>`,
     off: '<p>Auf diesem Gerät sind Benachrichtigungen <strong>aus</strong>.</p><button class="btn primary" data-action="push-enable">Einschalten</button>',
     on: '<p>Auf diesem Gerät sind Benachrichtigungen <strong>an</strong>.</p><button class="btn" data-action="push-test">Test schicken</button> <button class="btn" data-action="push-disable">Ausschalten</button>',
@@ -139,12 +141,13 @@ async function sectionUsers() {
   const users = await svc().listUsers();
   return `
     <div class="toolbar">
-      <p class="muted small">Angemeldet als <strong>${esc(me.displayName)}</strong> (${esc(ROLE_LABEL[me.role])}). ${isAdmin ? 'Admins können Benutzer anlegen, Rollen ändern und Passwörter zurücksetzen.' : 'Neue Benutzer legt ein Admin an.'}</p>
+      <p class="muted small">Angemeldet als <strong>${esc(me.displayName)}</strong> (${esc(ROLE_LABEL[me.role])}${me.role === 'mitglied' && me.regie ? ', darf Regie führen' : ''}). ${isAdmin ? 'Admins können Benutzer anlegen, Rollen und Regie-Recht vergeben und Passwörter zurücksetzen.' : 'Neue Benutzer legt ein Admin an.'}</p>
       <div class="toolbar-actions">
         <button class="btn" data-action="edit-user" data-id="${esc(me.id)}">Mein Konto</button>
         ${isAdmin ? '<button class="btn primary" data-action="new-user">+ Benutzer</button>' : ''}
       </div>
     </div>
+    ${isAdmin ? rightsOverview() : ''}
     ${teamOverview(users)}
     <h3>Alle Benutzer</h3>
     <ul class="list">${users.map((u) => `
@@ -156,10 +159,24 @@ async function sectionUsers() {
         </div>
         <div class="item-side">
           ${u.active ? '' : '<span class="pill">deaktiviert</span>'}
-          <span class="pill ${u.role === 'admin' ? 'pill-admin' : ''}">${esc(ROLE_LABEL[u.role])}</span>
+          ${u.role === 'mitglied' && u.regie ? '<span class="pill pill-regie" title="Darf im Live-Script weiterschalten">🎬 Regie</span>' : ''}
+          <span class="pill ${u.role === 'admin' ? 'pill-admin' : u.role === 'gast' ? 'pill-guest' : ''}">${esc(ROLE_LABEL[u.role] ?? u.role)}</span>
           ${isAdmin || u.id === me.id ? `<button class="btn small" data-action="edit-user" data-id="${esc(u.id)}">Ändern</button>` : ''}
         </div>
       </li>`).join('')}</ul>`;
+}
+
+/** Was darf welche Rolle? Für Admins beim Vergeben der Rechte. */
+function rightsOverview() {
+  return `
+    <details class="card pad rights">
+      <summary><strong>Wer darf was?</strong></summary>
+      <ul class="rights-list">
+        ${ROLES.slice().reverse().map((r) => `<li><span class="pill ${r === 'admin' ? 'pill-admin' : r === 'gast' ? 'pill-guest' : ''}">${ROLE_LABEL[r]}</span> ${esc(ROLE_INFO[r])}</li>`).join('')}
+        <li><span class="pill pill-regie">🎬 Regie</span> Zusatzrecht für einzelne Mitglieder: im Live-Script weiterschalten (GO). Den Ablauf bearbeiten dürfen alle Mitglieder.</li>
+      </ul>
+      <p class="muted small">${ctx.backend.kind === 'server' && ctx.backend.session.loginRequired ? 'Ohne Anmeldung sieht man auf diesem Server nichts.' : 'Ohne Anmeldung kann man hier alles lesen, aber nichts ändern.'}</p>
+    </details>`;
 }
 
 /** Wer macht was? Licht: Anna, Ben · Ton: … */
@@ -205,6 +222,8 @@ async function openUserDialog(id) {
   form.elements.teams.disabled = !isAdmin && !self;
   form.elements.role.innerHTML = ROLES.map((r) => `<option value="${r}" ${r === user.role ? 'selected' : ''}>${ROLE_LABEL[r]}</option>`).join('');
   $('#user-role-row', dlg).hidden = !isAdmin;
+  form.elements.regie.checked = Boolean(user.regie);
+  updateRegieRow(form, isAdmin);
   $('#user-active-row', dlg).hidden = !isAdmin || !id || self;
   form.elements.active.checked = user.active;
   form.elements.password.required = !id;
@@ -216,6 +235,12 @@ async function openUserDialog(id) {
   (id ? form.elements.displayName : form.elements.displayName).focus();
 }
 
+/** Das Regie-Häkchen gibt es nur für Mitglieder (Admins dürfen immer, Gäste nie). */
+function updateRegieRow(form, isAdmin = ctx.user()?.role === 'admin') {
+  $('#user-regie-row').hidden = !isAdmin || form.elements.role.value !== 'mitglied';
+  $('#user-role-info').textContent = ROLE_INFO[form.elements.role.value] ?? '';
+}
+
 async function saveUser(e) {
   e.preventDefault();
   const dlg = $('#user-dialog');
@@ -225,12 +250,13 @@ async function saveUser(e) {
     if (dlg.dataset.id) {
       const input = { displayName: f.displayName.value, teams: parseTeams(f.teams.value) };
       if (!$('#user-role-row', dlg).hidden) input.role = f.role.value;
+      if (!$('#user-regie-row', dlg).hidden) input.regie = f.regie.checked;
       if (!$('#user-active-row', dlg).hidden) input.active = f.active.checked;
       if (f.password.value) { input.password = f.password.value; input.currentPassword = f.currentPassword.value; }
       await svc().updateUser(dlg.dataset.id, input, Number(dlg.dataset.version));
       if (dlg.dataset.id === ctx.user().id) await ctx.backend.refreshSession();
     } else {
-      await svc().createUser({ displayName: f.displayName.value, username: f.username.value, password: f.password.value, role: f.role.value || 'mitglied', teams: parseTeams(f.teams.value) });
+      await svc().createUser({ displayName: f.displayName.value, username: f.username.value, password: f.password.value, role: f.role.value || 'mitglied', regie: f.role.value === 'mitglied' && f.regie.checked, teams: parseTeams(f.teams.value) });
     }
     dlg.close();
     toast('Gespeichert.');

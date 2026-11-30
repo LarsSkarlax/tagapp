@@ -224,7 +224,7 @@ async function saveDevice(e) {
 
 // ---------- Einstellungen: Standard-Geräte ----------
 
-/** Karte für Einstellungen › Allgemein. */
+/** Karte für Veranstaltungen › Vorlagen. */
 export async function patchDefaultsCard() {
   const defaults = await svc().getPatchDefaults();
   const isAdmin = ctx.user()?.role === 'admin';

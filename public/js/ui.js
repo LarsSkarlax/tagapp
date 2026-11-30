@@ -143,8 +143,13 @@ export function historyHtml(entries, { withEntity = true } = {}) {
 }
 
 /** Hinweis für Leute, die nicht angemeldet sind. */
-export const loginHint = (what = 'Zum Bearbeiten') =>
-  `<p class="login-hint">${esc(what)} bitte <button class="link" data-action="login">anmelden</button>.</p>`;
+// Wer ist angemeldet? (setzt app.js) – Gäste sind angemeldet, dürfen aber nur lesen.
+let hintUser = () => null;
+export const setHintUser = (fn) => { hintUser = fn; };
+
+export const loginHint = (what = 'Zum Bearbeiten') => (hintUser()?.role === 'gast'
+  ? '<p class="login-hint">Mit deinem Gast-Konto kannst du alles ansehen, aber nichts ändern.</p>'
+  : `<p class="login-hint">${esc(what)} bitte <button class="link" data-action="login">anmelden</button>.</p>`);
 
 /** Symbol aus dem Satz in index.html, z. B. icon('calendar'). */
 export const icon = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;

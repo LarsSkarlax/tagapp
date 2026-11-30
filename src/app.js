@@ -1,13 +1,14 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { InventoryService, MAX_ATTACHMENT_BYTES, attachmentInfo } from '../public/shared/inventory.js';
+import { InventoryService, MAX_ATTACHMENT_BYTES, attachmentInfo, canEditData } from '../public/shared/inventory.js';
 import { inventoryToXlsx } from '../public/shared/excel-export.js';
 import { ImageStore, decodeJpegDataUrl } from './storage/ImageStore.js';
 import { AttachmentStore } from './storage/AttachmentStore.js';
 import { LiveHub } from './live-hub.js';
 import { PushService } from './push/PushService.js';
 import { shiftNotification } from '../public/shared/shifts.js';
+import { LoginGuard } from './login-guard.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -20,11 +21,27 @@ const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
  * zwischen "lokal" und "Server" umschalten kann, ohne dass sich die
  * Oberfläche ändert. Anmeldung: Header `Authorization: Bearer <token>`.
  *
+ * Zusätzlich setzt der Server beim Anmelden ein Cookie (HttpOnly). Das gilt
+ * nur für GET-Anfragen, damit Fotos (<img>), Datei-Anhänge und der
+ * Echtzeit-Kanal auch ohne Header funktionieren. Ändern geht nur mit Header,
+ * so können fremde Seiten nichts im Namen einer angemeldeten Person tun.
+ *
  * Echtzeit: Über GET /api/stream erfahren alle Geräte sofort von Änderungen
  * und vom Weiterschalten im Live-Script (siehe live-hub.js). Der Kanal liegt
  * unter `app.locals.liveHub`.
+ *
+ * Für den Betrieb im Internet (Optionen):
+ *   publicRead  false (Standard): Ohne Anmeldung sieht man nichts außer der
+ *               Anmeldeseite. true: Lesen ohne Anmeldung wie früher im Schul-WLAN.
+ *   setupCode   Den ersten Admin darf nur anlegen, wer diesen Code kennt
+ *               (steht beim Start im Server-Protokoll). null = ohne Code.
+ *   trustProxy  hinter einem Reverse-Proxy (Coolify/Traefik, nginx …), damit
+ *               IP-Adressen und https richtig erkannt werden.
  */
-export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'data/anhaenge', pushFile = 'data/push.json', push } = {}) {
+export function createApp(store, {
+  imageDir = 'data/bilder', attachmentDir = 'data/anhaenge', pushFile = 'data/push.json', push,
+  publicRead = false, setupCode = null, trustProxy = false, loginGuard = new LoginGuard(),
+} = {}) {
   const base = new InventoryService(store);
   const images = new ImageStore(imageDir);
   const files = new AttachmentStore(attachmentDir);
@@ -34,15 +51,38 @@ export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'da
   app.locals.liveHub = hub;
   app.locals.push = pushService;
   app.disable('x-powered-by');
+  if (trustProxy) app.set('trust proxy', trustProxy);
+
+  // Grundlegende Schutz-Header für alle Antworten.
+  app.use((req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Referrer-Policy', 'same-origin');
+    res.set('X-Frame-Options', 'SAMEORIGIN');
+    if (req.secure) res.set('Strict-Transport-Security', 'max-age=15552000');
+    next();
+  });
   app.use(express.json({ limit: '15mb' }));
 
   // Wer ist angemeldet? Für jede Anfrage ein eigener Service mit diesem Benutzer.
+  const COOKIE = 'tag_sitzung';
   const tokenOf = (req) => /^Bearer (\S+)$/.exec(req.get('authorization') ?? '')?.[1] ?? null;
+  const cookieOf = (req) => new RegExp(`(?:^|;\\s*)${COOKIE}=([0-9a-f]{64})(?:;|$)`).exec(req.get('cookie') ?? '')?.[1] ?? null;
+  const setCookie = (req, res, token) => res.cookie(COOKIE, token, {
+    httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/api', maxAge: 30 * 86400000,
+  });
+  const clearCookie = (req, res) => res.clearCookie(COOKIE, { httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/api' });
+  // Diese Adressen gehen auch ohne Anmeldung (sonst könnte man sich nie anmelden).
+  const OPEN = new Set(['/health', '/auth/status', '/auth/setup', '/auth/login', '/auth/logout', '/push/unsubscribe']);
   app.use('/api', async (req, res, next) => {
     try {
-      req.token = tokenOf(req);
+      const header = tokenOf(req);
+      const cookie = cookieOf(req);
+      req.token = header ?? (req.method === 'GET' || req.method === 'HEAD' ? cookie : null);
       req.user = await base.userForToken(req.token);
+      if (req.user && header && cookie !== header) setCookie(req, res, header); // ältere Anmeldungen bekommen das Cookie nachgereicht
+      else if (!req.user && cookie && req.token === cookie) clearCookie(req, res);
       req.service = new InventoryService(store, { actor: () => req.user });
+      if (!publicRead && !req.user && !OPEN.has(req.path)) throw Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 });
       next();
     } catch (err) { next(err); }
   });
@@ -70,10 +110,44 @@ export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'da
   });
 
   // Anmeldung & Benutzer
-  app.get('/api/auth/status', route(async (s, req) => ({ hasUsers: await s.hasUsers(), user: req.user })));
-  app.post('/api/auth/setup', route((s, req) => s.setupFirstAdmin(req.body)));
-  app.post('/api/auth/login', route((s, req) => s.login(req.body?.username, req.body?.password)));
-  app.post('/api/auth/logout', route((s, req) => s.logout(req.token)));
+  app.get('/api/auth/status', route(async (s, req) => {
+    const hasUsers = await s.hasUsers();
+    return { hasUsers, user: req.user, loginRequired: !publicRead, setupCode: !hasUsers && Boolean(setupCode) };
+  }));
+  const sameText = (a, b) => {
+    const x = String(a ?? '').trim().toUpperCase();
+    const y = String(b ?? '').toUpperCase();
+    let diff = x.length ^ y.length;
+    for (let i = 0; i < y.length; i++) diff |= (x.charCodeAt(i) || 0) ^ y.charCodeAt(i);
+    return diff === 0;
+  };
+  app.post('/api/auth/setup', route(async (s, req) => {
+    loginGuard.check(req.ip, '#setup');
+    if (setupCode && !(await s.hasUsers()) && !sameText(req.body?.setupCode, setupCode)) {
+      loginGuard.failed(req.ip, '#setup');
+      throw Object.assign(new Error('Der Einrichtungs-Code stimmt nicht. Er steht im Protokoll des Servers (z. B. in Coolify unter „Logs“).'), { status: 403 });
+    }
+    const result = await s.setupFirstAdmin(req.body);
+    setCookie(req, req.res, result.token);
+    return result;
+  }));
+  app.post('/api/auth/login', route(async (s, req) => {
+    const name = req.body?.username;
+    loginGuard.check(req.ip, name);
+    try {
+      const result = await s.login(name, req.body?.password);
+      loginGuard.succeeded(req.ip, name);
+      setCookie(req, req.res, result.token);
+      return result;
+    } catch (err) {
+      if (err.status === 401) loginGuard.failed(req.ip, name);
+      throw err;
+    }
+  }));
+  app.post('/api/auth/logout', route(async (s, req) => {
+    clearCookie(req, req.res);
+    return s.logout(tokenOf(req) ?? cookieOf(req));
+  }));
   app.get('/api/users', route((s) => s.listUsers()));
   app.post('/api/users', route((s, req) => s.createUser(req.body), 201));
   app.put('/api/users/:id', route((s, req) => s.updateUser(req.params.id, req.body, ver(req))));
@@ -123,8 +197,7 @@ export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'da
   app.get('/api/images/:imageId', (req, res) => {
     const file = images.file(req.params.imageId, req.query.v === 'thumb' ? 'thumb' : 'full');
     if (!file) return res.status(404).json({ error: 'Foto nicht gefunden.' });
-    res.set('Cache-Control', 'public, max-age=31536000, immutable');
-    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Cache-Control', `${publicRead ? 'public' : 'private'}, max-age=31536000, immutable`);
     res.type('image/jpeg');
     return res.sendFile(file, (err) => {
       if (err && !res.headersSent) res.status(404).json({ error: 'Foto nicht gefunden.' });
@@ -150,11 +223,13 @@ export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'da
   const lastNotice = new Map();
   app.post('/api/events/:id/notify', route(async (s, req) => {
     if (!req.user) throw Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 });
+    if (!canEditData(req.user)) throw Object.assign(new Error('Als Gast kannst du nur lesen, nichts ändern.'), { status: 403 });
     const event = await s.getEvent(req.params.id);
     const last = lastNotice.get(event.id) ?? 0;
     if (Date.now() - last < 60000) throw Object.assign(new Error('Für diese Veranstaltung wurde gerade erst eine Benachrichtigung geschickt. Bitte kurz warten.'), { status: 429 });
     lastNotice.set(event.id, Date.now());
-    const users = (await s.listUsers()).filter((u) => u.active && u.id !== req.user.id);
+    // Nur echte Konten der AG: aktiv, kein Gast, nicht man selbst.
+    const users = (await s.listUsers()).filter((u) => u.active && u.role !== 'gast' && u.id !== req.user.id);
     const active = new Set(users.map((u) => u.id));
     const dateText = event.date ? new Date(`${event.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' }) : '';
     const result = await pushService.notify(shiftNotification(event, { reminder: Boolean(req.body?.reminder), dateText }), { activeUserIds: active });
@@ -215,6 +290,7 @@ export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'da
   app.post('/api/push/status', route(async (s, req) => ({ subscribed: Boolean(req.user) && await pushService.hasEndpoint(String(req.body?.endpoint ?? ''), req.user.id) })));
   app.post('/api/push/subscribe', route(async (s, req) => {
     if (!req.user) throw Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 });
+    if (req.user.role === 'gast') throw Object.assign(new Error('Benachrichtigungen gibt es nur für Mitglieder der AG.'), { status: 403 });
     return pushService.subscribe(req.user, req.body?.subscription, req.get('user-agent'));
   }, 201));
   // Ohne Anmeldung möglich: Nach dem Abmelden muss das Gerät sein Abo noch löschen können.
@@ -244,6 +320,7 @@ export function createApp(store, { imageDir = 'data/bilder', attachmentDir = 'da
   app.post('/api/articles/:id/attachments', (req, res, next) => {
     // Erst die Anmeldung prüfen, dann die (große) Datei annehmen.
     if (!req.user) return next(Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 }));
+    if (!canEditData(req.user)) return next(Object.assign(new Error('Als Gast kannst du nur lesen, nichts ändern.'), { status: 403 }));
     return rawUpload(req, res, (err) => next(err?.type === 'entity.too.large'
       ? Object.assign(new Error(`Die Datei ist zu groß (höchstens ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB).`), { status: 413 })
       : err));

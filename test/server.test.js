@@ -28,6 +28,9 @@ const api = async (method, url, body, auth = token) => {
   return { status: res.status, revision: res.headers.get('X-Revision'), body: await res.json() };
 };
 
+// Fotos (<img>), Anhänge und der Echtzeit-Kanal laufen über das Cookie, nicht den Header.
+const withCookie = (url, opts = {}) => fetch(url, { ...opts, headers: { ...opts.headers, Cookie: `tag_sitzung=${token}` } });
+
 test('API: Anmeldung', async () => {
   assert.equal((await api('GET', '/api/auth/status')).body.hasUsers, false);
   assert.equal((await api('POST', '/api/items', { name: 'X' })).status, 401, 'Ohne Anmeldung kein Schreiben');
@@ -112,18 +115,18 @@ test('API: Fotos hochladen, anzeigen, löschen – nicht in der Sicherung', asyn
   const [img] = up.body.images;
   assert.equal(img.createdBy.name, 'Lars');
 
-  const res = await fetch(`${base}/api/images/${img.id}?v=thumb`);
+  const res = await withCookie(`${base}/api/images/${img.id}?v=thumb`);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('content-type'), 'image/jpeg');
   assert.deepEqual(Buffer.from(await res.arrayBuffer()), jpeg);
-  assert.equal((await fetch(`${base}/api/images/..%2F..%2Finventar.json`)).status, 404, 'Kein Zugriff auf andere Dateien');
+  assert.equal((await withCookie(`${base}/api/images/..%2F..%2Finventar.json`)).status, 404, 'Kein Zugriff auf andere Dateien');
 
   const backup = await api('GET', '/api/export');
   assert.ok(!JSON.stringify(backup.body).includes(jpeg.toString('base64')), 'Keine Bilddaten in der Sicherung');
 
   const del = await api('DELETE', `/api/items/${item.id}/images/${img.id}`);
   assert.equal(del.body.images.length, 0);
-  assert.equal((await fetch(`${base}/api/images/${img.id}`)).status, 404);
+  assert.equal((await withCookie(`${base}/api/images/${img.id}`)).status, 404);
 
   // Gerät löschen räumt seine Fotos weg
   const again = await api('POST', `/api/items/${item.id}/images`, { full: dataUrl, thumb: dataUrl });
@@ -140,7 +143,7 @@ test('API: Sicherung nur für Admins, ohne Sitzungen', async () => {
 });
 
 test('API: Excel-Export', async () => {
-  const res = await fetch(`${base}/api/export/inventar.xlsx`);
+  const res = await withCookie(`${base}/api/export/inventar.xlsx`);
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /spreadsheetml/);
   const bytes = new Uint8Array(await res.arrayBuffer());
@@ -181,7 +184,8 @@ test('API: Verbrauchsmaterial, Sets und Wissen', async () => {
 
   const art = await api('POST', '/api/articles', { title: 'Funk aufbauen', topic: 'Ton', body: '- Antennen', itemIds: [kiste.id] });
   assert.equal(art.status, 201);
-  assert.equal((await api('GET', '/api/articles', undefined, null)).body.length, 2, 'Lesen ohne Anmeldung (mit der Anleitung zur App)');
+  assert.equal((await api('GET', '/api/articles')).body.length, 2, 'mit der Anleitung zur App');
+  assert.equal((await api('GET', '/api/articles', undefined, null)).status, 401, 'Lesen nur mit Anmeldung');
   assert.equal((await api('PUT', `/api/articles/${art.body.id}`, { title: 'Funk', version: 1 })).body.version, 2);
   assert.equal((await api('PUT', `/api/articles/${art.body.id}`, { title: 'X', version: 1 })).status, 409);
   assert.equal((await api('POST', '/api/articles', { title: 'X' }, null)).status, 401);
@@ -215,23 +219,23 @@ test('API: Datei-Anhänge im Wissen hochladen, ansehen, löschen', async () => {
   assert.equal(att.size, pdf.length);
 
   // Ansehen geht ohne Anmeldung, wie alles andere zum Lesen.
-  const res = await fetch(`${base}/api/attachments/${att.id}/${encodeURIComponent(att.name)}`);
+  const res = await withCookie(`${base}/api/attachments/${att.id}/${encodeURIComponent(att.name)}`);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('content-type'), 'application/pdf');
   assert.match(res.headers.get('content-disposition'), /^inline; filename\*=UTF-8''Beamer%20Handbuch%20\(Epson\)\.pdf$/);
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   assert.deepEqual(Buffer.from(await res.arrayBuffer()), pdf);
-  assert.match((await fetch(`${base}/api/attachments/${att.id}?download`)).headers.get('content-disposition'), /^attachment;/);
+  assert.match((await withCookie(`${base}/api/attachments/${att.id}?download`)).headers.get('content-disposition'), /^attachment;/);
 
   // HTML wird nie als Seite ausgeliefert, sondern nur zum Herunterladen.
   const html = await (await upload(Buffer.from('<script>alert(1)</script>'), 'boese.html')).json();
-  const h = await fetch(`${base}/api/attachments/${html.attachments[1].id}`);
+  const h = await withCookie(`${base}/api/attachments/${html.attachments[1].id}`);
   assert.equal(h.headers.get('content-type'), 'application/octet-stream');
   assert.match(h.headers.get('content-disposition'), /^attachment;/);
   assert.match(h.headers.get('content-security-policy'), /sandbox/);
 
-  assert.equal((await fetch(`${base}/api/attachments/..%2F..%2Finventar.json`)).status, 404, 'Kein Zugriff auf andere Dateien');
-  assert.equal((await fetch(`${base}/api/attachments/${globalThis.crypto.randomUUID()}`)).status, 404);
+  assert.equal((await withCookie(`${base}/api/attachments/..%2F..%2Finventar.json`)).status, 404, 'Kein Zugriff auf andere Dateien');
+  assert.equal((await withCookie(`${base}/api/attachments/${globalThis.crypto.randomUUID()}`)).status, 404);
 
   const backup = await api('GET', '/api/export');
   assert.ok(!JSON.stringify(backup.body).includes('Handbuch\\n'), 'Keine Dateiinhalte in der Sicherung');
@@ -239,7 +243,7 @@ test('API: Datei-Anhänge im Wissen hochladen, ansehen, löschen', async () => {
 
   const del = await api('DELETE', `/api/articles/${art.id}/attachments/${att.id}`);
   assert.equal(del.body.attachments.length, 1);
-  assert.equal((await fetch(`${base}/api/attachments/${att.id}`)).status, 404);
+  assert.equal((await withCookie(`${base}/api/attachments/${att.id}`)).status, 404);
   const files = await readdir(path.join(dir, 'anhaenge'));
   assert.equal(files.length, 1);
 
@@ -251,7 +255,7 @@ test('API: Datei-Anhänge im Wissen hochladen, ansehen, löschen', async () => {
 test('API: Live-Script und Echtzeit-Kanal', async () => {
   // Ein „Gerät“ hört mit
   const ctrl = new AbortController();
-  const res = await fetch(`${base}/api/stream`, { signal: ctrl.signal });
+  const res = await withCookie(`${base}/api/stream`, { signal: ctrl.signal });
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /text\/event-stream/);
   const reader = res.body.getReader();
