@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 9;
+export const GUIDE_REVISION = 10;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -102,6 +102,17 @@ Jede Veranstaltung hat eigene Reiter, sortiert wie die Arbeit abläuft:
 - **Verbrauchsmaterial:** Man trägt ein, wie viel zurückkommt. Der Rest gilt als verbraucht und wird beim **Abschließen** der Rückkontrolle vom Bestand abgebucht.
 
 > Taucht ein fehlendes Kabel doch noch auf, lässt sich eine abgeschlossene Rückkontrolle wieder öffnen.
+
+## Mehrtägig: Proben, Aufbau und mehrere Shows
+
+Für kleine Veranstaltungen reichen Datum und Beginn. Größere Projekte – z. B. ein Musical mit **4 Tagen Proben** und danach **3 Shows an 2 Tagen** – bleiben **eine** Veranstaltung mit einer Geräteliste, einem Live-Script und einer Rückkontrolle, bekommen aber mehrere **Termine**:
+
+- Im Dialog „Veranstaltung“ unter **Termine** auf „+ 🔁 Probe“, „+ 🔧 Aufbau“, „+ ⭐ Show“ oder „+ 📦 Abbau“ tippen. Jeder weitere Termin landet automatisch auf dem **nächsten Tag** (viermal „+ Probe“ = vier Probentage hintereinander) und übernimmt die Uhrzeit des letzten Termins derselben Art.
+- **⧉** legt noch einen Termin am **selben Tag** an – z. B. die zweite Show am Sonntag. Eine Bezeichnung wie „Generalprobe“ ist optional.
+- Sobald es Termine gibt, ergeben sich Datum und Zeitraum daraus. Alle Termine entfernen macht wieder eine einfache Veranstaltung daraus.
+- Die **Übersicht** zeigt den Terminplan nach Tagen mit „Jetzt“ und „Als Nächstes“. In der Liste und auf der Startseite steht der nächste Termin („Heute: Probe 3 · 16:00 Uhr“, „Tag 3 von 7“). Die Veranstaltung bleibt bis zum letzten Tag unter „Anstehend“ und in **Jetzt dran**.
+- **Rollen je Termin:** Bei „Wer wird gebraucht?“ lässt sich jede Rolle einem Termin zuordnen, z. B. „4× Auf-/Abbau – Aufbau“ und „1× Licht – Show 2“. Im Reiter Team stehen die Rollen dann nach Termin gruppiert. „Alle Termine“ heißt: für das ganze Projekt.
+- **Live-Script je Show:** Es gibt ein gemeinsames Live-Script für alle Shows. Vor dem Start wählt die Regie, **für welche Show** es läuft (vorgeschlagen ist die nächste). Nach dem Ende bereitet „⭐ Show 2 vorbereiten“ das Live-Script für die nächste Show vor. Gespielte Shows sind im Terminplan mit „✓ gespielt“ markiert.
 
 # Team und Benachrichtigungen
 

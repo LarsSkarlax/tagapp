@@ -21,7 +21,8 @@ import {
   liveState, liveMarker, scriptTeams, scriptRoles, nextCueFor, nextLineFor, blocksFor, techLinesFor, cueHasTeam, cueHasRole,
   plannedTimes, cueNumbers, groupBySection, isSection, LIVE_STATUS_LABEL,
 } from '../../shared/script.js';
-import { $, $$, esc, toast, confirmDialog, registerActions, loginHint, plural } from '../ui.js';
+import { $, $$, esc, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, today } from '../ui.js';
+import { showFor, showAfter, sessionText, sessionTitle } from '../../shared/sessions.js';
 import { cueBlocksHtml, cueIcon, cueTimeText, teamStyle, teamPill, scriptLinesHtml, linesSummary } from './script.js';
 
 let ctx;
@@ -71,6 +72,16 @@ export async function viewLive(id, mode) {
   const availableRoles = scriptRoles(event);
   const offline = ctx.backend.kind === 'server' && !ctx.backend.isConnected();
 
+  // Mehrere Shows (mehrtägige Veranstaltung): ein Live-Script, je Show gespielt.
+  const shows = (event.sessions ?? []).filter((x) => x.type === 'show');
+  const clock = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const show = shows.find((x) => x.id === st.live.sessionId) ?? (st.status === 'off' ? showFor(event, today(), clock) : null);
+  const nextShow = st.status === 'ended' ? showAfter(event, show) : null;
+  const showLine = !shows.length ? '' : regie && st.status === 'off' && shows.length > 1 ? `
+      <label class="live-show-pick">⭐ Für welche Show?
+        <select data-change="live-session">${shows.map((x) => `<option value="${esc(x.id)}" ${x.id === show?.id ? 'selected' : ''}>${esc(sessionText(event, x))}${x.liveAt ? ' ✓' : ''}</option>`).join('')}</select>
+      </label>` : show ? `<p class="live-show">⭐ ${esc(sessionText(event, show))}${shows.length > 1 ? ` <span class="muted small">(${shows.indexOf(show) + 1} von ${shows.length})</span>` : ''}</p>` : '';
+
   const head = `
     <div class="live-top">
       <a class="muted small" href="#/veranstaltungen/${esc(event.id)}/ablauf">← Ablauf bearbeiten</a>
@@ -79,6 +90,7 @@ export async function viewLive(id, mode) {
         <span class="live-status ${st.status}">${st.status === 'running' ? '<span class="live-dot"></span>' : ''}${LIVE_STATUS_LABEL[st.status]}</span>
         <span class="live-clock mono" data-clock></span>
       </div>
+      ${showLine}
       <div class="live-switch">
         <a class="btn small ${regie ? '' : 'on'}" href="#/live/${esc(event.id)}">📺 Live-Ansicht</a>
         ${ctx.canRegie() ? `<a class="btn small ${regie ? 'on' : ''}" href="#/live/${esc(event.id)}/regie">🎬 Regie</a>` : ''}
@@ -144,8 +156,11 @@ export async function viewLive(id, mode) {
     <section class="card live-now ended">
       <div class="live-label"><span>Beendet</span>${since(st.live.endedAt)}</div>
       <h2>🏁 Alle ${st.total} Bausteine durch</h2>
+      ${nextShow ? `
+      <p class="muted">Danke an alle! Nächste Show: <strong>${esc(sessionText(event, nextShow))}</strong>.</p>
+      ${regie ? `<p><button class="btn primary" data-action="live-next-show" data-session="${esc(nextShow.id)}">⭐ ${esc(sessionTitle(event, nextShow))} vorbereiten</button></p>` : ''}` : `
       <p class="muted">Danke an alle! Jetzt geht es an den Abbau und die Rückkontrolle.</p>
-      <p><a class="btn" href="#/veranstaltungen/${esc(event.id)}/rueckkontrolle">Zur Rückkontrolle</a></p>
+      <p><a class="btn" href="#/veranstaltungen/${esc(event.id)}/rueckkontrolle">Zur Rückkontrolle</a></p>`}
     </section>` : `
     <section class="card live-now waiting">
       <div class="live-label"><span>Noch nicht gestartet</span></div>
@@ -369,8 +384,14 @@ registerActions({
     if (!(await confirmDialog('Live-Script beenden? Alle Geräte zeigen dann „Beendet“.', 'Beenden'))) return;
     await control('stop');
   },
+  // Nach einer Show: Live-Script zurück auf Anfang, für die nächste Show.
+  'live-next-show': (el) => control('reset', { sessionId: el.dataset.session }),
   'live-reset': async () => {
     if (!(await confirmDialog('Live-Script zurücksetzen? Danach steht es wieder auf „Noch nicht gestartet“.', 'Zurücksetzen', true))) return;
     await control('reset');
   },
+});
+
+registerChanges({
+  'live-session': (el) => control('session', { sessionId: el.value }),
 });

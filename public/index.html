@@ -262,12 +262,18 @@
       <h2>Veranstaltung</h2>
       <div class="row">
         <label>Name *<input name="title" required maxlength="120" placeholder="z. B. Theater-AG Aufführung"></label>
-        <label class="narrow">Datum<input name="date" type="date"></label>
+        <label class="narrow" data-single-when>Datum<input name="date" type="date"></label>
       </div>
       <div class="row">
         <label>Ort<input name="location" maxlength="120" placeholder="z. B. Aula"></label>
-        <label class="narrow">Beginn<input name="time" type="time"></label>
+        <label class="narrow" data-single-when>Beginn<input name="time" type="time"></label>
       </div>
+      <fieldset class="session-editor" id="event-sessions">
+        <legend>Termine</legend>
+        <p class="muted small" data-sessions-intro>Mehrere Tage? Proben, Aufbau und mehrere Shows bleiben eine Veranstaltung mit einer Geräteliste.</p>
+        <div class="session-rows"></div>
+        <div class="chips session-add" aria-label="Termin hinzufügen"></div>
+      </fieldset>
       <fieldset class="shift-editor">
         <legend>Wer wird gebraucht?</legend>
         <p class="muted small">Wie viele Leute braucht ihr je Rolle? Alle können sich danach im Reiter „Team“ eintragen.</p>

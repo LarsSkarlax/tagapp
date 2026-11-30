@@ -52,7 +52,7 @@ export const LINE_KINDS = ['dialog', 'direction', 'tech'];
 
 export const LIVE_STATUSES = ['off', 'running', 'ended'];
 export const LIVE_STATUS_LABEL = { off: 'Noch nicht gestartet', running: 'Live', ended: 'Beendet' };
-export const LIVE_ACTIONS = ['start', 'next', 'prev', 'goto', 'stop', 'reset', 'line', 'nextLine', 'prevLine'];
+export const LIVE_ACTIONS = ['start', 'next', 'prev', 'goto', 'stop', 'reset', 'line', 'nextLine', 'prevLine', 'session'];
 
 class ScriptValidationError extends Error {
   constructor(message) { super(message); this.name = 'ValidationError'; this.status = 400; }
@@ -206,7 +206,7 @@ export function sanitizeCue(input = {}, newId = () => globalThis.crypto.randomUU
 }
 
 export function emptyLive() {
-  return { status: 'off', cueId: null, lineId: null, startedAt: null, cueStartedAt: null, endedAt: null, by: null, seq: 0 };
+  return { status: 'off', cueId: null, lineId: null, startedAt: null, cueStartedAt: null, endedAt: null, by: null, seq: 0, sessionId: null };
 }
 
 // ---------- Filtern nach Team und Rolle ----------
@@ -460,6 +460,9 @@ export function applyLiveAction(event, { action, cueId, lineId, from, fromLine }
       break;
     case 'reset':
       Object.assign(live, emptyLive(), { seq: live.seq });
+      break;
+    case 'session':
+      // Nur die Show wählen (mehrtägige Veranstaltungen), siehe liveControl.
       break;
     default:
   }
