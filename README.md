@@ -61,8 +61,19 @@ Der Server liefert Anhänge mit festem Dateityp aus (`nosniff`); HTML, SVG und u
 
 ## Anmeldung und Rechte
 
-- **Ansehen** darf jeder, **ändern** nur, wer angemeldet ist.
-- Beim allerersten Start legt man sich als **Admin** an. Admins legen weitere Benutzer an, vergeben Rollen (Admin/Mitglied), setzen Passwörter zurück und deaktivieren Benutzer. Mitglieder können ihren Namen und ihr Passwort selbst ändern.
+| Rolle | darf |
+|---|---|
+| **Gast** (z. B. Lehrkräfte) | alles ansehen, nichts ändern; eigenes Passwort ändern |
+| **Mitglied** | Inventar, Lager, Veranstaltungen, Team, Live-Script-Ablauf, Kanäle, Bühnenpläne (auch Orte und Bausteine) und Wissen bearbeiten |
+| **Admin** | zusätzlich Benutzer und Rechte verwalten, Sicherungen, Voreinstellungen, immer Regie |
+| **+ Regie-Recht** (Häkchen bei einem Mitglied) | im Live-Script weiterschalten (GO, Zurück, Textbuch-Zeilen) |
+
+- **Auf dem Server** sieht man ohne Anmeldung nichts außer der Anmeldeseite (Standard). Mit `PUBLIC_READ=1` ist Lesen ohne Anmeldung erlaubt wie früher im Schul-WLAN. **Ohne Server** (nur dieses Gerät) darf man ohne Anmeldung lesen.
+- Beim allerersten Start legt man sich als **Admin** an. Auf dem Server braucht es dafür den **Einrichtungs-Code**: Er steht beim Start im Protokoll („Einrichtungs-Code für den ersten Admin: …“) oder wird mit `SETUP_CODE` fest vorgegeben. So kann niemand Fremdes einer frisch installierten App zuvorkommen.
+- Admins legen weitere Benutzer an, vergeben Rollen und das Regie-Recht, setzen Passwörter zurück (dann werden alle Geräte dieser Person abgemeldet) und deaktivieren Benutzer. Alle können ihren Namen und ihr Passwort selbst ändern.
+- **Schutz gegen Passwort-Raten:** Nach 5 Fehlversuchen für einen Namen (bzw. 30 von einem Gerät) wartet die Anmeldung 15 Minuten.
+- **Cookie:** Beim Anmelden setzt der Server zusätzlich ein Cookie (`HttpOnly`, `SameSite=Lax`, über https `Secure`). Es gilt nur für **GET** (Fotos, Anhänge, Echtzeit-Kanal). Ändern geht nur mit dem `Authorization`-Header, so kann keine fremde Seite etwas im Namen einer angemeldeten Person tun.
+- **Benachrichtigungen** hängen am Konto. Sie gehen nur an aktive Mitglieder und Admins (nicht an Gäste), nach dem Abmelden bekommt das Gerät keine mehr.
 - **Verlauf:** Jede Änderung wird mit Name und Zeit gespeichert (wer hat was angelegt, geändert, als vorhanden/fehlend markiert, wie viel Material entnommen). Datensätze zeigen „zuletzt geändert von …“.
 - **Team-Labels** (Licht, Ton, Stage …) beschreiben, wer was macht. Sie ändern keine Rechte. Admins vergeben sie, jedes Mitglied kann die eigenen anpassen.
 - Passwörter werden nur gehasht gespeichert (PBKDF2), Anmelde-Tokens ebenfalls nur als Hash.
@@ -95,7 +106,17 @@ $env:HOST="0.0.0.0"; npm start  # Windows PowerShell
 
 Dann auf dem iPad/Handy `http://<IP-des-Rechners>:3000` öffnen. Für den Dauerbetrieb im Schulnetz gehört der Server hinter HTTPS (z. B. Reverse-Proxy), sonst gehen Passwörter unverschlüsselt durchs WLAN.
 
-Weitere Einstellungen über Umgebungsvariablen: `PORT` (Standard 3000), `DATA_FILE` (Standard `data/inventar.json`), `IMAGE_DIR` (Fotos), `ATTACHMENT_DIR` (Datei-Anhänge, Standard `data/anhaenge` neben der Datendatei), `PUSH_FILE` (Push-Abos und -Schlüssel, Standard `data/push.json`) und `VAPID_SUBJECT` (Kontaktadresse für die Push-Dienste, siehe oben).
+### Im Internet betreiben (z. B. Hetzner + Coolify)
+
+Die App läuft als normaler Node-Dienst (`npm start`, Node 20+). Wichtig:
+
+- `HOST=0.0.0.0`, `PORT=3000` und `TRUST_PROXY=1` (Coolify/Traefik steht davor; nur so stimmen IP-Adressen für die Passwort-Bremse und das `Secure`-Cookie).
+- Den Ordner `data/` als **dauerhaftes Volume** einbinden (Daten, Fotos, Anhänge, Push-Schlüssel). Sonst ist nach jedem Neu-Deploy alles weg.
+- Nach dem ersten Start im Protokoll (Coolify → Logs) den **Einrichtungs-Code** ablesen, die Seite öffnen und den ersten Admin anlegen. Oder vorher `SETUP_CODE` setzen.
+- `VAPID_SUBJECT=mailto:…` für Push setzen (siehe oben). HTTPS übernimmt Coolify.
+- `PUBLIC_READ` **nicht** setzen – sonst kann jeder im Internet das Inventar lesen.
+
+Weitere Einstellungen über Umgebungsvariablen: `PORT` (Standard 3000), `DATA_FILE` (Standard `data/inventar.json`), `IMAGE_DIR` (Fotos), `ATTACHMENT_DIR` (Datei-Anhänge, Standard `data/anhaenge` neben der Datendatei), `PUSH_FILE` (Push-Abos und -Schlüssel, Standard `data/push.json`) `VAPID_SUBJECT` (Kontaktadresse für die Push-Dienste, siehe oben), `PUBLIC_READ` (Lesen ohne Anmeldung), `SETUP_CODE` (fester Einrichtungs-Code) und `TRUST_PROXY` (hinter einem Reverse-Proxy).
 
 **Ohne Server:** Der Ordner `public/` ist eine reine statische Web-App und kann z. B. über GitHub Pages veröffentlicht werden. Dann speichert jedes Gerät für sich. (Installierbar als App und offline-fähig ist sie nur über `https://` oder `localhost`.)
 
@@ -135,6 +156,7 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
 src/
   server.js, app.js             optionaler Server mit REST-API
   live-hub.js                   Echtzeit-Kanal zu allen Geräten (Server-Sent Events)
+  login-guard.js                Bremse gegen Passwort-Raten (Fehlversuche je Gerät/Name)
   push/web-push.js              Web Push ohne Bibliothek: Verschlüsselung (RFC 8291) und VAPID
   push/PushService.js           Push-Abos der Geräte, Schlüssel, Versand an alle
   storage/JsonFileStore.js      Speicher als JSON-Datei auf dem Server
@@ -155,14 +177,14 @@ docs/IDEEN.md                   Ideen für später
 
 ### REST-API (Server)
 
-Anmeldung über den Header `Authorization: Bearer <token>`. Lesen geht ohne Anmeldung, Schreiben nicht.
+Anmeldung über den Header `Authorization: Bearer <token>` (für GET auch über das Cookie `tag_sitzung`). Ohne Anmeldung gehen nur `/api/health` und `/api/auth/*` (mit `PUBLIC_READ=1` auch alles Lesen). Gäste bekommen beim Ändern 403, `POST /api/events/:id/live` braucht das Regie-Recht.
 
 | Methode | Pfad | Zweck |
 |---|---|---|
-| GET | `/api/auth/status` | gibt es schon Benutzer? wer bin ich? |
-| POST | `/api/auth/setup` | ersten Admin anlegen (nur solange es keine Benutzer gibt) |
+| GET | `/api/auth/status` | gibt es schon Benutzer? wer bin ich? muss man sich anmelden (`loginRequired`)? braucht es den Einrichtungs-Code (`setupCode`)? |
+| POST | `/api/auth/setup` | ersten Admin anlegen (nur solange es keine Benutzer gibt, mit `setupCode`) |
 | POST | `/api/auth/login`, `/api/auth/logout` | an-/abmelden |
-| GET/POST | `/api/users`, PUT `/api/users/:id` | Benutzer (Anlegen nur Admin) |
+| GET/POST | `/api/users`, PUT `/api/users/:id` | Benutzer (Anlegen, `role`, `regie`, `active` nur Admin) |
 | GET | `/api/history?entityId=…&limit=…` | Verlauf |
 | GET/POST | `/api/locations`, PUT/DELETE `/api/locations/:id` | Lagerorte |
 | GET/POST | `/api/items`, GET/PUT/DELETE `/api/items/:id` | Geräte, Material, Sets (`kind`; PUT/DELETE mit `version`) |

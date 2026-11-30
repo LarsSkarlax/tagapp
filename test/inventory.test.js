@@ -272,6 +272,49 @@ test('Benutzerverwaltung: Rollen und Rechte', async () => {
   await assert.rejects(boot.login('max', 'neuespasswort'), AuthError);
 });
 
+test('Gäste dürfen nur lesen, Regie-Recht vergeben nur Admins', async () => {
+  const store = new MemoryStore();
+  const boot = setup(null, store);
+  const { user: admin } = await boot.setupFirstAdmin({ displayName: 'Ada', username: 'ada', password: 'geheim123' });
+  const asAdmin = setup(admin, store);
+  const item = await asAdmin.createItem({ name: 'Mischpult' });
+  const event = await asAdmin.createEvent({ title: 'Abiball', date: '2027-06-20', shifts: [{ role: 'Licht', needed: 1 }] });
+
+  const gast = await asAdmin.createUser({ displayName: 'Frau K.', username: 'frau.k', password: 'passwort1', role: 'gast' });
+  assert.equal(gast.role, 'gast');
+  assert.equal(gast.regie, false);
+  const asGast = setup((await boot.login('frau.k', 'passwort1')).user, store);
+  // Lesen geht …
+  assert.equal((await asGast.listItems()).length, 1);
+  assert.ok((await asGast.listHistory()).length > 0);
+  assert.equal((await asGast.listUsers()).length, 2);
+  // … ändern nicht.
+  await assert.rejects(asGast.createItem({ name: 'X' }), ForbiddenError);
+  await assert.rejects(asGast.updateItem(item.id, { notes: 'x' }, item.version), ForbiddenError);
+  await assert.rejects(asGast.joinShift(event.id, event.shifts[0].id), ForbiddenError);
+  await assert.rejects(asGast.createVenue({ name: 'Aula' }), ForbiddenError);
+  // Das eigene Konto (Name, Passwort) schon.
+  await asGast.updateUser(gast.id, { displayName: 'Frau Kaiser' });
+  await assert.rejects(asGast.updateUser(gast.id, { regie: true }), ForbiddenError);
+
+  // Regie-Recht: nur Admins vergeben es, Mitglieder dürfen es sich nicht selbst geben.
+  const max = await asAdmin.createUser({ displayName: 'Max', username: 'max', password: 'passwort1' });
+  const asMax = setup(max, store);
+  await assert.rejects(asMax.updateUser(max.id, { regie: true }), ForbiddenError);
+  await assert.rejects(asMax.liveControl(event.id, { action: 'next', from: '' }), ForbiddenError);
+  const withRegie = await asAdmin.updateUser(max.id, { regie: true });
+  assert.equal(withRegie.regie, true);
+  const asMaxNow = setup(withRegie, store);
+  await asAdmin.addCue(event.id, { title: 'Einlass' });
+  assert.equal((await asMaxNow.liveControl(event.id, { action: 'next', from: '' })).live.status, 'running');
+  assert.ok((await asAdmin.listHistory()).some((h) => h.text === 'Regie-Recht erteilt'));
+
+  // Setzt ein Admin ein Passwort neu, sind alle Geräte dieser Person abgemeldet.
+  const { token } = await boot.login('max', 'passwort1');
+  await asAdmin.updateUser(max.id, { password: 'ganzneu123' });
+  assert.equal(await boot.userForToken(token), null);
+});
+
 test('Verlauf: wer hat was abgehakt', async () => {
   const store = new MemoryStore();
   const admin = setup(ADMIN, store);

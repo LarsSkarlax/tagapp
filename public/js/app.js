@@ -19,10 +19,11 @@
 // Ein neuer Bereich = neue Datei in views/ + Eintrag in PAGES + Link in index.html (nav.tabs).
 
 import { createBackend } from './backend.js';
+import { canEditData, canRunRegie, ROLE_LABEL } from '../shared/inventory.js';
 import { applyTheme, toggleTheme } from './theme.js';
 import { hydrateImages } from './images.js';
 import { hydrateAttachments } from './views/knowledge.js';
-import { $, $$, actions, changes, esc, toast, registerActions, initials, keepFocus, renderGate } from './ui.js';
+import { $, $$, actions, changes, esc, toast, registerActions, initials, keepFocus, renderGate, icon, setHintUser } from './ui.js';
 import { initSearch } from './views/search.js';
 import { initHome, viewHome } from './views/home.js';
 import { initInventory, viewInventory } from './views/inventory.js';
@@ -59,7 +60,32 @@ function handleError(err) {
   else if (err.status === 409) render();
 }
 
+/** Server im Internet und niemand angemeldet: nur die Anmeldeseite zeigen. */
+const locked = () => backend.session.loginRequired && !backend.session.user;
+
+function lockedPage() {
+  const s = backend.session;
+  return `<section class="card pad gate">
+    <img class="gate-logo" src="icons/icon.svg" alt="" width="72" height="72">
+    <h1>Technik AG</h1>
+    <p>Die App der Veranstaltungstechnik-AG am AEG Sankt Augustin: Inventar, Veranstaltungen, Live-Script und Wissen.</p>
+    ${s.hasUsers
+    ? `<button class="btn primary big" data-action="login">${icon('user')} Anmelden</button>
+       <p class="muted small">Noch kein Konto? Konten legt ein Admin der AG an. Lehrkräfte bekommen ein Gast-Konto zum Ansehen.</p>`
+    : `<button class="btn primary big" data-action="login">Ersten Admin anlegen</button>
+       <p class="muted small">Die App ist frisch eingerichtet.${s.setupCode ? ' Du brauchst den Einrichtungs-Code aus dem Protokoll des Servers.' : ''}</p>`}
+  </section>`;
+}
+
 async function render() {
+  document.body.classList.toggle('locked', locked());
+  if (locked()) {
+    document.body.dataset.page = 'anmelden';
+    $('main').innerHTML = lockedPage();
+    $('#live-link').hidden = true;
+    renderStatus();
+    return;
+  }
   const [, rawPage, id, section] = (location.hash || `#/${DEFAULT_PAGE}`).split('/');
   const wanted = ALIASES[rawPage] ?? rawPage;
   const page = PAGES[wanted] ? wanted : DEFAULT_PAGE;
@@ -138,10 +164,10 @@ function renderStatus() {
   btn.innerHTML = user
     ? `<span class="avatar">${esc(initials(user.displayName))}</span><span class="user-name">${esc(user.displayName)}</span>`
     : '<svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span class="user-name">Anmelden</span>';
-  btn.title = user ? `Angemeldet als ${user.displayName}` : 'Anmelden';
+  btn.title = user ? `Angemeldet als ${user.displayName} (${ROLE_LABEL[user.role] ?? user.role})` : 'Anmelden';
   btn.dataset.action = user ? 'user-menu' : 'login';
   btn.classList.toggle('logged-in', Boolean(user));
-  document.body.classList.toggle('readonly', !user);
+  document.body.classList.toggle('readonly', !canEditData(user));
 }
 
 // ---------- Anmeldung ----------
@@ -155,8 +181,9 @@ function openLogin() {
   $('h2', dlg).textContent = setup ? 'Ersten Admin anlegen' : 'Anmelden';
   $('#login-setup-info', dlg).hidden = !setup;
   for (const el of $$('.setup-only', dlg)) {
-    el.hidden = !setup;
-    for (const input of $$('input', el)) input.required = setup;
+    const show = setup && (!el.classList.contains('setup-code') || backend.session.setupCode);
+    el.hidden = !show;
+    for (const input of $$('input', el)) input.required = show;
   }
   $('button[type=submit]', form).textContent = setup ? 'Anlegen und anmelden' : 'Anmelden';
   if (!dlg.open) dlg.showModal();
@@ -169,7 +196,7 @@ async function submitLogin(e) {
   try {
     if (!backend.session.hasUsers) {
       if (f.password.value !== f.password2.value) throw new Error('Die Passwörter stimmen nicht überein.');
-      await backend.setupFirstAdmin({ displayName: f.displayName.value, username: f.username.value, password: f.password.value });
+      await backend.setupFirstAdmin({ displayName: f.displayName.value, username: f.username.value, password: f.password.value, setupCode: f.setupCode.value });
       toast('Willkommen! Du bist jetzt Admin.');
     } else {
       const user = await backend.login(f.username.value, f.password.value);
@@ -177,6 +204,7 @@ async function submitLogin(e) {
     }
     $('#login-dialog').close();
     render();
+    backend.push.refresh?.();
   } catch (err) {
     toast(err.message, 'error');
     if (err.status === 403) { await backend.refreshSession(); openLogin(); }
@@ -188,7 +216,9 @@ registerActions({
   login: () => openLogin(),
   'user-menu': () => {
     const dlg = $('#user-menu');
-    $('#user-menu-name', dlg).textContent = backend.session.user.displayName;
+    const me = backend.session.user;
+    $('#user-menu-name', dlg).textContent = me.displayName;
+    $('#user-menu-role', dlg).textContent = `${ROLE_LABEL[me.role] ?? me.role}${me.role === 'mitglied' && me.regie ? ' · darf Regie führen' : ''}${me.role === 'gast' ? ' · nur lesen' : ''}`;
     dlg.showModal();
   },
   logout: async () => {
@@ -243,8 +273,12 @@ async function start() {
   const context = {
     backend, render, renderStatus, handleError,
     user: () => backend.session.user,
-    canEdit: () => Boolean(backend.session.user),
+    // Gäste (z. B. Lehrkräfte) sind angemeldet, dürfen aber nur lesen.
+    canEdit: () => canEditData(backend.session.user),
+    // Weiterschalten im Live-Script: Admins und Mitglieder mit Regie-Recht.
+    canRegie: () => canRunRegie(backend.session.user),
   };
+  setHintUser(context.user);
   for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initStage, initLive, initKnowledge, initSettings, initPalette]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
@@ -267,7 +301,7 @@ async function start() {
   wireEvents();
   trackHeaderHeight();
   await render();
-  if (!backend.session.hasUsers) openLogin();
+  if (!backend.session.hasUsers || locked()) openLogin();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').then(() => backend.push.refresh()).catch(() => {});
     // Tippen auf eine Benachrichtigung, während die App schon offen ist.

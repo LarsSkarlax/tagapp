@@ -111,6 +111,7 @@ export class RemoteService {
       try {
         const before = this.revision;
         const res = await fetch(`${this.baseUrl}/api/revision`, { cache: 'no-store' });
+        if (!res.ok) return; // z. B. abgemeldet
         const { revision } = await res.json();
         this.revision = revision;
         if (before !== null && revision !== before) { this.#notify('other'); this.#notifyLive({ type: 'resync' }); }
@@ -119,7 +120,17 @@ export class RemoteService {
   }
   #stopPolling() { clearInterval(this.timer); this.timer = null; }
 
+  /** Nach dem An- oder Abmelden den Echtzeit-Kanal neu aufbauen (er hängt am Cookie). */
+  reconnect() {
+    this.stream?.close();
+    this.stream = null;
+    this.#stopPolling();
+    if (this.listeners.size || this.liveListeners.size) this.#connect();
+  }
+
   // Anmeldung & Benutzer
+  /** -> { hasUsers, user, loginRequired, setupCode } */
+  authStatus() { return this.#call('GET', '/auth/status'); }
   async hasUsers() { return (await this.#call('GET', '/auth/status')).hasUsers; }
   async userForToken() { return (await this.#call('GET', '/auth/status')).user; }
   setupFirstAdmin(input) { return this.#call('POST', '/auth/setup', input); }

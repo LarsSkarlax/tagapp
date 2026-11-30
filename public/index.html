@@ -386,6 +386,7 @@
       <label>Benutzername<input name="username" required maxlength="32" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
       <label>Passwort<input name="password" type="password" required autocomplete="current-password"></label>
       <label class="setup-only">Passwort wiederholen<input name="password2" type="password" autocomplete="new-password"></label>
+      <label class="setup-only setup-code">Einrichtungs-Code<input name="setupCode" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="steht im Protokoll des Servers"></label>
       <div class="dialog-actions">
         <span class="spacer"></span>
         <button type="button" class="btn" data-close>Abbrechen</button>
@@ -397,6 +398,7 @@
   <dialog id="user-menu">
     <form method="dialog">
       <h2 id="user-menu-name"></h2>
+      <p id="user-menu-role" class="muted small"></p>
       <div class="dialog-actions">
         <button type="button" class="btn" data-action="goto-account">Konto & Benutzer</button>
         <span class="spacer"></span>
@@ -415,7 +417,8 @@
       </div>
       <label>Labels / Bereiche<input name="teams" maxlength="200" placeholder="z. B. Licht, Ton" autocomplete="off" data-input="user-teams"></label>
       <div id="team-chips" class="chips" aria-label="Vorschläge"></div>
-      <label id="user-role-row">Rolle (Rechte in der App)<select name="role"></select></label>
+      <label id="user-role-row">Rolle (Rechte in der App)<select name="role"></select><span id="user-role-info" class="muted small"></span></label>
+      <label id="user-regie-row" class="toggle"><input type="checkbox" name="regie"> Darf Regie führen (im Live-Script weiterschalten)</label>
       <label id="user-active-row" class="toggle"><input type="checkbox" name="active"> Aktiv (darf sich anmelden)</label>
       <label id="user-current-row">Aktuelles Passwort<input name="currentPassword" type="password" autocomplete="current-password"></label>
       <div class="row">

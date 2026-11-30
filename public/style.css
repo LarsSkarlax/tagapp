@@ -1217,3 +1217,23 @@ dialog .cmdk-search { display: flex; font-size: 1rem; }
   .stage-legend-table tr.on td { background: none; }
 }
 #stage-plan-dialog [hidden], #stage-venue-dialog [hidden] { display: none !important; }
+
+/* ---------- Anmeldung & Rechte ---------- */
+.pill-guest { background: var(--warn-bg); color: var(--warn); }
+.pill-regie { background: var(--bad-bg); color: var(--bad); }
+.rights { margin: 0 0 16px; }
+#user-dialog [hidden], #login-dialog [hidden] { display: none !important; }
+.rights summary { cursor: pointer; }
+.rights-list { list-style: none; padding: 0; margin: 10px 0 6px; display: grid; gap: 8px; font-size: .92rem; }
+.rights-list .pill { margin-right: 6px; min-width: 74px; text-align: center; }
+#user-menu-role { margin: -6px 0 10px; }
+
+/* Server im Internet, niemand angemeldet: nur die Anmeldeseite */
+body.locked header nav.tabs,
+body.locked #search-button,
+body.locked #live-link,
+body.locked header [data-page="einstellungen"] { display: none !important; }
+.gate { max-width: 440px; margin: 8vh auto 0; text-align: center; display: grid; gap: 14px; justify-items: center; padding: 32px 24px; }
+.gate h1 { margin: 0; }
+.gate p { margin: 0; }
+.gate .btn.big { font-size: 1.05rem; padding: 12px 26px; }

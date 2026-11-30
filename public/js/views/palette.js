@@ -54,6 +54,7 @@ export function initPalette(context) {
 }
 
 export async function openPalette(query = '') {
+  if (document.body.classList.contains('locked')) return; // erst anmelden
   const dlg = $('#cmdk');
   const input = $('#cmdk-input');
   input.value = query;
@@ -140,7 +141,7 @@ function commands() {
 function liveEntries(events) {
   return events.filter((e) => e.live?.status === 'running').flatMap((e) => [
     { group: 'Jetzt live', icon: 'play', title: `${e.title} – Live-Ansicht`, sub: 'Was ist gerade dran?', run: go(`#/live/${e.id}`), live: true },
-    ...(ctx.canEdit() ? [{ group: 'Jetzt live', icon: 'play', title: `${e.title} – Regie`, sub: 'Weiterschalten', run: go(`#/live/${e.id}/regie`) }] : []),
+    ...(ctx.canRegie() ? [{ group: 'Jetzt live', icon: 'play', title: `${e.title} – Regie`, sub: 'Weiterschalten', run: go(`#/live/${e.id}/regie`) }] : []),
   ]);
 }
 
@@ -185,7 +186,7 @@ function searchEntries(q) {
         label: x.label, icon: x.icon, words: norm(`${x.label} ${SECTION_WORDS[x.id] ?? ''}`), hash: (e) => `#/veranstaltungen/${e.id}/${x.id}`,
       })),
       { label: 'Live-Ansicht', icon: 'play', words: 'live-ansicht jetzt', hash: (e) => `#/live/${e.id}`, cues: true },
-      ...(ctx.canEdit() ? [{ label: 'Regie', icon: 'play', words: 'regie go weiterschalten', hash: (e) => `#/live/${e.id}/regie`, cues: true }] : []),
+      ...(ctx.canRegie() ? [{ label: 'Regie', icon: 'play', words: 'regie go weiterschalten', hash: (e) => `#/live/${e.id}/regie`, cues: true }] : []),
     ];
     // Veranstaltungen – zuerst die nächsten, vergangene danach.
     const { upcoming, past } = splitEvents(d.events, t);
