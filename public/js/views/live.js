@@ -61,7 +61,7 @@ const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 export async function viewLive(id, mode) {
   const event = await svc().getEvent(id);
   const wantsRegie = mode === 'regie';
-  const regie = wantsRegie && ctx.canEdit();
+  const regie = wantsRegie && ctx.canRegie();
   const st = liveState(event);
   const teams = chosen('Teams');
   const roles = chosen('Roles');
@@ -93,10 +93,11 @@ export async function viewLive(id, mode) {
       ${showLine}
       <div class="live-switch">
         <a class="btn small ${regie ? '' : 'on'}" href="#/live/${esc(event.id)}">📺 Live-Ansicht</a>
-        ${ctx.canEdit() ? `<a class="btn small ${regie ? 'on' : ''}" href="#/live/${esc(event.id)}/regie">🎬 Regie</a>` : ''}
+        ${ctx.canRegie() ? `<a class="btn small ${regie ? 'on' : ''}" href="#/live/${esc(event.id)}/regie">🎬 Regie</a>` : ''}
         ${st.live.by && st.status !== 'off' ? `<span class="muted small">Regie: ${esc(st.live.by.name)}</span>` : ''}
       </div>
       ${ctx.backend.kind === 'local' ? '<p class="muted small">Ohne Server läuft das Live-Script nur auf diesem Gerät (auch in anderen Tabs). Damit alle mitlesen, die App über den gemeinsamen Server öffnen.</p>' : ''}
+      ${wantsRegie && !regie && ctx.user() ? '<p class="live-hint">Die Regie dürfen nur Admins und Mitglieder mit Regie-Recht führen. Ein Admin kann es dir unter Einstellungen › Benutzer geben. Hier siehst du die Live-Ansicht.</p>' : ''}
       ${offline ? '<p class="live-offline">Verbindung zum Server unterbrochen – wird neu verbunden …</p>' : ''}
     </div>`;
 
@@ -222,7 +223,7 @@ export async function viewLive(id, mode) {
       <button class="btn" data-action="live-next-line" ${st.lineIndex >= cur.lines.length - 1 ? 'disabled' : ''}>▼ Nächste Zeile</button>
     </div>` : ''}
     <p class="muted small regie-keys">Tastatur oder Presenter: Leertaste, → oder Bild↓ = nächster Baustein · ← oder Bild↑ = zurück · ↓/↑ = Zeile im Textbuch. Zeile oder Baustein antippen, um dorthin zu springen.</p>`
-    : wantsRegie ? loginHint('Für die Regie') : '';
+    : wantsRegie && !ctx.user() ? loginHint('Für die Regie') : '';
 
   // Ablauf: nach Akten gegliedert, Erledigtes eingeklappt (bei langen Stücken).
   const doneCount = st.status === 'ended' ? st.total : event.cues.slice(0, Math.max(0, st.index)).filter((c) => !isSection(c)).length;

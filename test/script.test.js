@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { InventoryService, ConflictError, ValidationError, AuthError, migrate } from '../public/shared/inventory.js';
+import { InventoryService, ConflictError, ValidationError, AuthError, ForbiddenError, migrate } from '../public/shared/inventory.js';
 import {
   sanitizeCue, liveState, liveMarker, blocksFor, nextCueFor, scriptTeams, plannedTimes, totalMinutes, teamHue,
   parseScript, formatScript, cueNumbers, scriptRoles, groupBySection, nextLineFor,
@@ -8,7 +8,7 @@ import {
 import { MemoryStore } from './memory-store.js';
 
 const LARS = { id: 'u1', username: 'lars', displayName: 'Lars', role: 'admin', active: true };
-const MIA = { id: 'u2', username: 'mia', displayName: 'Mia', role: 'mitglied', active: true };
+const MIA = { id: 'u2', username: 'mia', displayName: 'Mia', role: 'mitglied', active: true, regie: true };
 
 async function withScript() {
   const store = new MemoryStore();
@@ -59,6 +59,17 @@ test('Live-Script: Bausteine anlegen, prüfen, sortieren', async () => {
   const guest = new InventoryService(s.store);
   await assert.rejects(guest.addCue(event.id, { title: 'X' }), AuthError);
   await assert.rejects(guest.liveControl(event.id, { action: 'next' }), AuthError);
+});
+
+test('Live-Script: Regie nur für Admins und Mitglieder mit Regie-Recht', async () => {
+  const { store, event } = await withScript();
+  const ben = new InventoryService(store, { actor: () => ({ ...MIA, id: 'u3', displayName: 'Ben', regie: false }) });
+  const lehrer = new InventoryService(store, { actor: () => ({ ...MIA, id: 'u4', displayName: 'Frau K.', role: 'gast', regie: true }) });
+  await assert.rejects(ben.liveControl(event.id, { action: 'next', from: '' }), ForbiddenError);
+  await assert.rejects(lehrer.liveControl(event.id, { action: 'next', from: '' }), ForbiddenError, 'Gäste nie, auch nicht mit Häkchen');
+  // Den Ablauf bearbeiten darf Ben trotzdem, ein Gast nicht.
+  await ben.addCue(event.id, { title: 'Zugabe' });
+  await assert.rejects(lehrer.addCue(event.id, { title: 'X' }), ForbiddenError);
 });
 
 test('Live-Script: Regie schaltet weiter, doppelte Klicks schalten nicht doppelt', async () => {

@@ -26,7 +26,9 @@ export const setStorageMode = (mode) => storage.set(MODE_KEY, mode);
 
 export async function createBackend() {
   const mode = getStorageMode();
-  const session = { user: null, token: storage.get(TOKEN_KEY), hasUsers: false };
+  // loginRequired: Ohne Anmeldung ist nichts zu sehen (Server im Internet).
+  // setupCode: Für den ersten Admin braucht es den Code aus dem Server-Protokoll.
+  const session = { user: null, token: storage.get(TOKEN_KEY), hasUsers: false, loginRequired: false, setupCode: false };
   let backend;
 
   if (mode !== 'local' && (await RemoteService.isAvailable())) {
@@ -53,8 +55,13 @@ export async function createBackend() {
   backend.push = createPushApi(backend);
 
   backend.refreshSession = async () => {
-    session.hasUsers = await backend.service.hasUsers();
-    session.user = session.token ? await backend.service.userForToken(session.token).catch(() => null) : null;
+    if (backend.service.authStatus) {
+      const st = await backend.service.authStatus();
+      Object.assign(session, { hasUsers: st.hasUsers, user: session.token ? st.user : null, loginRequired: Boolean(st.loginRequired), setupCode: Boolean(st.setupCode) });
+    } else {
+      session.hasUsers = await backend.service.hasUsers();
+      session.user = session.token ? await backend.service.userForToken(session.token).catch(() => null) : null;
+    }
     if (!session.user && session.token) backend.setToken(null);
     return session;
   };
@@ -70,6 +77,7 @@ export async function createBackend() {
     backend.setToken(token);
     session.user = user;
     session.hasUsers = true;
+    backend.service.reconnect?.();
     return user;
   };
 
@@ -78,6 +86,8 @@ export async function createBackend() {
     backend.setToken(token);
     session.user = user;
     session.hasUsers = true;
+    session.setupCode = false;
+    backend.service.reconnect?.();
     return user;
   };
 
@@ -87,6 +97,7 @@ export async function createBackend() {
     await backend.service.logout(session.token).catch(() => {});
     backend.setToken(null);
     session.user = null;
+    backend.service.reconnect?.();
   };
 
   await backend.refreshSession();

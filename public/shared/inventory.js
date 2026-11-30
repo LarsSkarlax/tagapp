@@ -34,7 +34,9 @@
 //   - Benutzer (users, sessions) mit Team-Labels (Licht, Ton …) und Verlauf (history)
 //
 // Regeln:
-//   - Lesen darf jeder, Ändern nur, wer angemeldet ist.
+//   - Lesen darf jeder (auf dem Server nur Angemeldete, siehe src/app.js).
+//   - Ändern dürfen Mitglieder und Admins, Gäste (z. B. Lehrkräfte) nur lesen.
+//   - Die Regie im Live-Script führen Admins und Mitglieder mit Regie-Recht.
 //   - Benutzerverwaltung und Sicherungen nur Admins.
 //   - Jede Änderung landet im Verlauf (wer, wann, was).
 //   - Jeder Datensatz hat `id` (UUID) und `version`. Wer einen veralteten
@@ -66,8 +68,18 @@ export const CONDITION_LABEL = { ok: 'In Ordnung', defekt: 'Defekt', reparatur: 
 export const RETURN_STATUSES = ['offen', 'vorhanden', 'fehlt', 'beschaedigt'];
 export const RETURN_STATUS_LABEL = { offen: 'Offen', vorhanden: 'Vorhanden', fehlt: 'Fehlt', beschaedigt: 'Beschädigt' };
 
-export const ROLES = ['mitglied', 'admin'];
-export const ROLE_LABEL = { mitglied: 'Mitglied', admin: 'Admin' };
+export const ROLES = ['gast', 'mitglied', 'admin'];
+export const ROLE_LABEL = { gast: 'Gast', mitglied: 'Mitglied', admin: 'Admin' };
+export const ROLE_INFO = {
+  gast: 'darf alles ansehen, aber nichts ändern (z. B. Lehrkräfte)',
+  mitglied: 'darf Inventar, Veranstaltungen, Bühnenpläne und Wissen bearbeiten',
+  admin: 'darf zusätzlich Benutzer verwalten, Sicherungen machen und immer die Regie führen',
+};
+
+/** Darf diese Person Daten ändern? (Gäste nur lesen) */
+export const canEditData = (user) => Boolean(user && user.role !== 'gast');
+/** Darf diese Person im Live-Script weiterschalten? Admins immer, Mitglieder mit Regie-Recht. */
+export const canRunRegie = (user) => Boolean(user && (user.role === 'admin' || (user.role === 'mitglied' && user.regie)));
 
 export const ITEM_FIELD_LABEL = {
   name: 'Name', kind: 'Art', category: 'Kategorie', quantity: 'Anzahl', unit: 'Einheit', minStock: 'Mindestbestand',
@@ -331,7 +343,7 @@ function touch(record, user, ts = now()) {
 export function publicUser(u) {
   if (!u) return null;
   const { id, username, displayName, role, active, teams = [], createdAt, updatedAt, version } = u;
-  return { id, username, displayName, role, active, teams, createdAt, updatedAt, version };
+  return { id, username, displayName, role, active, regie: Boolean(u.regie), teams, createdAt, updatedAt, version };
 }
 
 // ---------- Lagerorte ----------
@@ -600,9 +612,25 @@ export class InventoryService {
 
   // ---------- Rechte ----------
 
-  async #requireUser() {
+  /** Angemeldet, egal mit welcher Rolle (auch Gast). */
+  async #requireLogin() {
     const user = await this.actor();
     if (!user) throw new AuthError();
+    return user;
+  }
+
+  /** Angemeldet und darf ändern (Mitglied oder Admin). */
+  async #requireUser() {
+    const user = await this.#requireLogin();
+    if (!canEditData(user)) throw new ForbiddenError('Als Gast kannst du nur lesen, nichts ändern.');
+    return user;
+  }
+
+  async #requireRegie() {
+    const user = await this.#requireLogin();
+    if (!canRunRegie(user)) {
+      throw new ForbiddenError('Die Regie dürfen nur Admins und Mitglieder mit Regie-Recht führen. Ein Admin kann das unter Einstellungen › Benutzer freigeben.');
+    }
     return user;
   }
 
@@ -677,12 +705,12 @@ export class InventoryService {
   }
 
   async listUsers() {
-    await this.#requireUser();
+    await this.#requireLogin();
     const { users } = await this.store.read();
     return users.map(publicUser).sort((a, b) => a.displayName.localeCompare(b.displayName, 'de'));
   }
 
-  async createUser({ username, displayName, password, role = 'mitglied', teams = [] } = {}) {
+  async createUser({ username, displayName, password, role = 'mitglied', teams = [], regie = false } = {}) {
     const admin = await this.#requireAdmin();
     if (!ROLES.includes(role)) throw new ValidationError(`Unbekannte Rolle: ${role}`);
     const fields = {
@@ -694,24 +722,26 @@ export class InventoryService {
     return this.store.transaction((data) => {
       if (data.users.some((u) => u.username === fields.username)) throw new ValidationError('Diesen Benutzernamen gibt es schon.');
       const ts = now();
-      const user = { id: newId(), ...fields, role, active: true, password: pw, version: 1, createdAt: ts, updatedAt: ts };
+      const user = { id: newId(), ...fields, role, regie: Boolean(regie), active: true, password: pw, version: 1, createdAt: ts, updatedAt: ts };
       data.users.push(user);
-      this.#log(data, admin, { type: 'user', entityId: user.id, entityName: user.displayName, action: 'create', text: `Benutzer angelegt (${ROLE_LABEL[role]})` });
+      this.#log(data, admin, { type: 'user', entityId: user.id, entityName: user.displayName, action: 'create', text: `Benutzer angelegt (${ROLE_LABEL[role]}${user.regie ? ', mit Regie-Recht' : ''})` });
       return publicUser(user);
     });
   }
 
   /**
-   * Admins dürfen Name, Labels, Rolle, aktiv und Passwort aller ändern.
-   * Alle anderen nur den eigenen Namen, die eigenen Labels und das eigene
-   * Passwort (dafür muss das aktuelle Passwort mitgeschickt werden).
+   * Admins dürfen Name, Labels, Rolle, Regie-Recht, aktiv und Passwort aller
+   * ändern. Alle anderen (auch Gäste) nur den eigenen Namen, die eigenen
+   * Labels und das eigene Passwort (dafür muss das aktuelle Passwort
+   * mitgeschickt werden). Setzt ein Admin ein Passwort neu, werden alle
+   * Geräte dieser Person abgemeldet.
    */
   async updateUser(id, input = {}, expectedVersion) {
-    const actor = await this.#requireUser();
+    const actor = await this.#requireLogin();
     const isAdmin = actor.role === 'admin';
     const self = actor.id === id;
     if (!isAdmin && !self) throw new ForbiddenError();
-    if (!isAdmin && (input.role !== undefined || input.active !== undefined)) throw new ForbiddenError();
+    if (!isAdmin && (input.role !== undefined || input.active !== undefined || input.regie !== undefined)) throw new ForbiddenError();
     if (input.role !== undefined && !ROLES.includes(input.role)) throw new ValidationError(`Unbekannte Rolle: ${input.role}`);
 
     let pw;
@@ -740,12 +770,20 @@ export class InventoryService {
         if (v.join('\n') !== old.join('\n')) { changes.push(`Labels: ${old.join(', ') || '–'} → ${v.join(', ') || '–'}`); user.teams = v; }
       }
       if (input.role !== undefined && input.role !== user.role) { changes.push(`Rolle: ${ROLE_LABEL[user.role]} → ${ROLE_LABEL[input.role]}`); user.role = input.role; }
+      if (input.regie !== undefined && Boolean(input.regie) !== Boolean(user.regie)) {
+        user.regie = Boolean(input.regie);
+        changes.push(user.regie ? 'Regie-Recht erteilt' : 'Regie-Recht entzogen');
+      }
       if (input.active !== undefined && Boolean(input.active) !== user.active) {
         user.active = Boolean(input.active);
         changes.push(user.active ? 'wieder aktiviert' : 'deaktiviert');
         if (!user.active) data.sessions = data.sessions.filter((s) => s.userId !== user.id);
       }
-      if (pw) { user.password = pw; changes.push('Passwort geändert'); }
+      if (pw) {
+        user.password = pw;
+        changes.push('Passwort geändert');
+        if (!self) data.sessions = data.sessions.filter((s) => s.userId !== user.id);
+      }
       if (!data.users.some((u) => u.active && u.role === 'admin')) {
         throw new ValidationError('Es muss mindestens einen aktiven Admin geben.');
       }
@@ -762,7 +800,7 @@ export class InventoryService {
 
   /** Neueste zuerst. `entityId`: nur Einträge zu diesem Gerät/Ort/dieser Veranstaltung. */
   async listHistory({ entityId, limit = 100, before } = {}) {
-    await this.#requireUser();
+    await this.#requireLogin();
     const { history } = await this.store.read();
     const out = [];
     for (let i = history.length - 1; i >= 0 && out.length < Number(limit); i--) {
@@ -1437,7 +1475,7 @@ export class InventoryService {
    * Verlauf – sonst stünde dort jeder einzelne Klick.
    */
   async liveControl(eventId, input = {}) {
-    const user = await this.#requireUser();
+    const user = await this.#requireRegie();
     return this.store.transaction((data) => {
       const event = find(data.events, eventId, 'Veranstaltung');
       const before = liveState(event).status;
