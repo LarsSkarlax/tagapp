@@ -258,7 +258,7 @@ export function createApp(store, {
   // Kanalbelegung (Mischpult, Stagebox …)
   app.get('/api/patch-defaults', route((s) => s.getPatchDefaults()));
   app.put('/api/patch-defaults', route((s, req) => s.setPatchDefaults(req.body?.devices)));
-  app.post('/api/events/:id/patch', route((s, req) => s.createPatch(req.params.id, { fromEventId: req.body?.fromEventId }), 201));
+  app.post('/api/events/:id/patch', route((s, req) => s.createPatch(req.params.id, { fromEventId: req.body?.fromEventId, devices: req.body?.devices }), 201));
   app.post('/api/events/:id/patch/devices', route((s, req) => s.addPatchDevice(req.params.id, req.body), 201));
   app.put('/api/events/:id/patch/devices/:deviceId', route((s, req) => s.updatePatchDevice(req.params.id, req.params.deviceId, req.body, ver(req))));
   app.delete('/api/events/:id/patch/devices/:deviceId', route((s, req) => s.deletePatchDevice(req.params.id, req.params.deviceId)));

@@ -1,6 +1,10 @@
-// Hell / Dunkel. Gespeichert pro Gerät. "auto" = so wie das Gerät eingestellt ist.
+// Hell / Dunkel und hoher Kontrast. Gespeichert pro Gerät.
+// Theme "auto" = so wie das Gerät eingestellt ist.
+// Kontrast "high" = <html data-contrast="high">: Schwarz/Weiß, kräftige Linien,
+// gut lesbar bei Sonne auf dem Schulhof oder auf einem dunklen Pult-Platz.
 
 const KEY = 'technik-inventar:theme';
+const CONTRAST_KEY = 'technik-inventar:contrast';
 const media = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
 
 export function getTheme() {
@@ -12,11 +16,19 @@ export const isDark = () => {
   return t === 'dark' || (t === 'auto' && Boolean(media?.matches));
 };
 
+export function getContrast() {
+  try { return localStorage.getItem(CONTRAST_KEY) === 'high' ? 'high' : 'normal'; } catch { return 'normal'; }
+}
+
+export const isHighContrast = () => getContrast() === 'high';
+
 export function applyTheme() {
   const t = getTheme();
-  if (t === 'auto') delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', isDark() ? '#000000' : '#14162e');
+  const root = document.documentElement;
+  if (t === 'auto') delete root.dataset.theme;
+  else root.dataset.theme = t;
+  if (isHighContrast()) root.dataset.contrast = 'high'; else delete root.dataset.contrast;
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', isDark() || isHighContrast() ? '#000000' : '#14162e');
   const btn = document.getElementById('theme-button');
   if (btn) {
     btn.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-${isDark() ? 'sun' : 'moon'}"/></svg>`;
@@ -31,6 +43,15 @@ export function setTheme(theme) {
   } catch { /* egal */ }
   applyTheme();
 }
+
+export function setContrast(contrast) {
+  try {
+    if (contrast === 'high') localStorage.setItem(CONTRAST_KEY, 'high'); else localStorage.removeItem(CONTRAST_KEY);
+  } catch { /* egal */ }
+  applyTheme();
+}
+
+export function toggleContrast() { setContrast(isHighContrast() ? 'normal' : 'high'); }
 
 export function toggleTheme() { setTheme(isDark() ? 'light' : 'dark'); }
 

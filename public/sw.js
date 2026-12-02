@@ -2,7 +2,7 @@
 // ohne Internet startet (z. B. in der Aula ohne WLAN), und zeigt
 // Push-Benachrichtigungen an (z. B. „Neue Veranstaltung – Licht gesucht“).
 // Bei jeder Änderung an den Dateien VERSION hochzählen.
-const VERSION = 'v16';
+const VERSION = 'v17';
 const CACHE = `technik-inventar-${VERSION}`;
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',

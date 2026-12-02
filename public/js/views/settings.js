@@ -8,7 +8,7 @@
 
 import { ROLES, ROLE_LABEL, ROLE_INFO, SUGGESTED_TEAMS } from '../../shared/inventory.js';
 import { getStorageMode, setStorageMode } from '../backend.js';
-import { getTheme, setTheme } from '../theme.js';
+import { getTheme, setTheme, getContrast, setContrast } from '../theme.js';
 import { LinkedFile, canLinkFile, downloadJson, pickJsonFile } from '../storage/file-sync.js';
 import {
   $, actions, esc, today, toast, confirmDialog, registerActions, registerChanges, historyHtml, loginHint, fmtDateTime, labelPills, areaHead,
@@ -54,6 +54,10 @@ async function sectionDevice() {
       <p class="muted small">„Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Umschalten geht auch jederzeit oben mit dem Mond-/Sonnen-Knopf.</p>
       ${[['auto', 'Automatisch (wie das Gerät)'], ['dark', 'Dunkel'], ['light', 'Hell']].map(([v, label]) =>
         `<label class="radio"><input type="radio" name="theme" value="${v}" data-change="theme" ${theme === v ? 'checked' : ''}> ${label}</label>`).join('')}
+      <h3>Kontrast</h3>
+      <p class="muted small">„Hoch“ zeigt alles in kräftigem Schwarz/Weiß mit deutlichen Linien – gut bei Sonne, auf kleinen Bildschirmen und für die Kanalbelegung am Pult. Klappt mit Hell und Dunkel.</p>
+      ${[['normal', 'Normal'], ['high', 'Hoch (High Contrast)']].map(([v, label]) =>
+        `<label class="radio"><input type="radio" name="contrast" value="${v}" data-change="contrast" ${getContrast() === v ? 'checked' : ''}> ${label}</label>`).join('')}
     </section>
     <section class="card pad">
       <h2>Als App installieren</h2>
@@ -345,5 +349,6 @@ registerActions({
 registerChanges({
   'user-teams': (el) => renderTeamChips(el.form, knownTeams),
   theme: (el) => setTheme(el.value),
+  contrast: (el) => setContrast(el.value),
   'storage-mode': (el) => { setStorageMode(el.value); location.reload(); },
 });

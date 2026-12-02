@@ -22,7 +22,7 @@
 
 import { createBackend } from './backend.js';
 import { canEditData, canRunRegie, ROLE_LABEL } from '../shared/inventory.js';
-import { applyTheme, toggleTheme } from './theme.js';
+import { applyTheme, toggleTheme, toggleContrast } from './theme.js';
 import { hydrateImages } from './images.js';
 import { hydrateAttachments } from './views/knowledge.js';
 import { $, $$, actions, changes, esc, toast, registerActions, initials, keepFocus, renderGate, icon, setHintUser } from './ui.js';
@@ -219,6 +219,7 @@ async function submitLogin(e) {
 
 registerActions({
   'toggle-theme': () => toggleTheme(),
+  'toggle-contrast': () => { toggleContrast(); render(); },
   login: () => openLogin(),
   'user-menu': () => {
     const dlg = $('#user-menu');

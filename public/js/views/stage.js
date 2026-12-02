@@ -400,7 +400,7 @@ function channelOptions(board, el) {
     if (!rows.length) return '';
     return `<optgroup label="${esc(`${d.name} – ${dir === 'in' ? 'Eingänge' : 'Ausgänge'}`)}">${rows.map((r) => {
       const v = `${d.id}|${dir}|${r.n}`;
-      return `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(`${dir === 'in' ? 'Ein' : 'Aus'} ${r.n}${r.label ? ` – ${r.label}` : ''}${r.device ? ` (${r.device})` : ''}`)}</option>`;
+      return `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(`${dir === 'in' ? 'Ein' : 'Aus'} ${r.port.name}${r.label ? ` – ${r.label}` : ''}${r.device ? ` (${r.device})` : ''}`)}</option>`;
     }).join('')}</optgroup>`;
   })).join('');
   return `<option value="">– kein Kanal –</option>${groups}`;

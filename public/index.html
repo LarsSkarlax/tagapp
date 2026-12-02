@@ -14,8 +14,11 @@
   <meta name="apple-mobile-web-app-title" content="Technik AG">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <script>
-    // Dunkel/Hell sofort setzen, damit nichts aufblitzt (Details: js/theme.js)
-    try { var t = localStorage.getItem('technik-inventar:theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) {}
+    // Dunkel/Hell und Kontrast sofort setzen, damit nichts aufblitzt (Details: js/theme.js)
+    try {
+      var t = localStorage.getItem('technik-inventar:theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+      if (localStorage.getItem('technik-inventar:contrast') === 'high') document.documentElement.dataset.contrast = 'high';
+    } catch (e) {}
   </script>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="js/app.js"></script>
