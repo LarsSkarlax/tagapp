@@ -36,6 +36,8 @@
 //     itemId = verknüpfter Inventar-Eintrag, channel = { deviceId, dir, n }
 //     verknüpfter Kanal aus der Kanalbelegung (shared/patch.js).
 
+import { portInfo } from './patch.js';
+
 export const SHAPES = ['rect', 'round', 'wedge', 'triangle', 'person', 'line', 'dashed', 'area', 'mark', 'text'];
 export const SHAPE_LABEL = {
   rect: 'Rechteck', round: 'Kreis / Oval', wedge: 'Monitor-Keil', triangle: 'Dreieck (Richtung)', person: 'Person (mit Blickrichtung)',
@@ -355,5 +357,5 @@ export function channelText(channel, devices = []) {
   if (!channel) return '';
   const device = devices.find((d) => d.id === channel.deviceId);
   if (!device) return '';
-  return `${device.name} ${channel.dir === 'out' ? 'Aus ' : ''}${channel.n}`;
+  return `${device.name} ${channel.dir === 'out' ? 'Aus ' : ''}${portInfo(device, channel.dir, channel.n).name}`;
 }

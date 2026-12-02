@@ -1554,11 +1554,17 @@ export class InventoryService {
   }
 
   /**
-   * Legt die Kanalbelegung an: mit den Standard-Geräten, oder als Kopie einer
-   * anderen Veranstaltung (`fromEventId`, mit allen Einträgen). Liefert die Veranstaltung.
+   * Legt die Kanalbelegung an: mit den ausgewählten Geräten (`devices`, z. B.
+   * [{ model: 'sq5' }, { name: 'Stagebox', kind: 'stagebox', inputs: 20, outputs: 20 }]),
+   * ohne Auswahl mit den Standard-Geräten, oder als Kopie einer anderen
+   * Veranstaltung (`fromEventId`, mit allen Einträgen). Liefert die Veranstaltung.
    */
-  async createPatch(eventId, { fromEventId } = {}) {
+  async createPatch(eventId, { fromEventId, devices: chosen } = {}) {
     const user = await this.#requireUser();
+    if (chosen != null && !Array.isArray(chosen)) throw new ValidationError('Bitte eine Liste von Geräten angeben.');
+    if (chosen && !chosen.length && !fromEventId) throw new ValidationError('Bitte mindestens ein Gerät auswählen.');
+    if (chosen && chosen.length > MAX_PATCH_DEVICES) throw new ValidationError(`Höchstens ${MAX_PATCH_DEVICES} Geräte pro Kanalbelegung.`);
+    const chosenFields = chosen?.length ? chosen.map((d) => deviceFields(d)) : null;
     return this.store.transaction((data) => {
       const event = find(data.events, eventId, 'Veranstaltung');
       const patch = this.#patchOf(event);
@@ -1572,6 +1578,9 @@ export class InventoryService {
         patch.devices = devices.map((d) => this.#newDevice(deviceFields(d), user, ts,
           d.channels.filter(channelUsed).map((c) => ({ ...channelContent(c), updatedAt: ts, updatedBy: userRef(user) }))));
         this.#patchLog(data, user, event, `Kanalbelegung aus „${source.title}“ übernommen`);
+      } else if (chosenFields) {
+        patch.devices = chosenFields.map((d) => this.#newDevice(d, user, ts));
+        this.#patchLog(data, user, event, `Kanalbelegung angelegt (${chosenFields.map((d) => d.name).join(', ')})`);
       } else {
         const defaults = patchDefaults(data);
         if (!defaults.length) throw new ValidationError('In den Einstellungen sind keine Geräte für die Kanalbelegung eingetragen.');

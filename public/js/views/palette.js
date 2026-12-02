@@ -107,7 +107,7 @@ const act = (name, dataset = {}) => () => {
   return actions[name]?.(el);
 };
 
-const SECTION_WORDS = { ablauf: 'live-script ablauf script cue textbuch regie', rueckkontrolle: 'rückkontrolle check zurück', kanaele: 'kanäle kanalbelegung patch mischpult stagebox', geraete: 'geräte packliste', team: 'team leute besetzung', buehne: 'bühne bühnenplan plan aufbau' };
+const SECTION_WORDS = { ablauf: 'live-script ablauf script cue textbuch regie', rueckkontrolle: 'rückkontrolle check zurück', kanaele: 'kanäle kanalbelegung patch mischpult stagebox sq5 allen heath', geraete: 'geräte packliste', team: 'team leute besetzung', buehne: 'bühne bühnenplan plan aufbau' };
 
 function pages() {
   const edit = ctx.canEdit();

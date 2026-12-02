@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { InventoryService, ConflictError, AuthError, ForbiddenError, migrate } from '../public/shared/inventory.js';
 import {
   DEFAULT_PATCH_DEVICES, channelRows, deviceSummary, patchUsedCount, patchItemIds, channelPatch,
+  deviceTemplates, deviceKind, portLabel,
 } from '../public/shared/patch.js';
+import { channelText } from '../public/shared/stage.js';
 import { MemoryStore } from './memory-store.js';
 
 const LARS = { id: 'u1', username: 'lars', displayName: 'Lars', role: 'admin', active: true };
@@ -128,4 +130,46 @@ test('channelPatch: nur mitgeschickte Felder', () => {
   assert.deepEqual(channelPatch({ label: ' Bass ' }), { label: 'Bass' });
   assert.deepEqual(channelPatch({ phantom: 1 }), { phantom: true });
   assert.throws(() => channelPatch({ label: 'x'.repeat(81) }), /zu lang/);
+});
+
+test('Kanalbelegung: Geräte beim Anlegen auswählen, auch Allen&Heath SQ5', async () => {
+  const { s, ev } = await setup();
+  await assert.rejects(s.createPatch(ev.id, { devices: [] }), /mindestens ein Gerät/);
+  await assert.rejects(s.createPatch(ev.id, { devices: [{ model: 'gibt-es-nicht' }] }), /Unbekannte Gerätevorlage/);
+  const event = await s.createPatch(ev.id, { devices: [{ model: 'sq5' }, { name: 'Stagebox', kind: 'stagebox', inputs: 16, outputs: 8 }] });
+  const [sq5, box] = event.patch.devices;
+  assert.deepEqual([sq5.name, sq5.kind, sq5.model, sq5.inputs, sq5.outputs], ['Allen&Heath SQ5', 'mischpult', 'sq5', 22, 15]);
+  assert.deepEqual([box.name, box.kind, box.inputs, box.outputs], ['Stagebox', 'stagebox', 16, 8]);
+
+  // Benannte Anschlüsse: 16× XLR, USB, ST3 (3,5 mm), ST1/ST2 (6,3 mm, je L/R)
+  const ins = channelRows(sq5, 'in').map((r) => r.port);
+  assert.deepEqual(ins.map((p) => p.name), [...Array.from({ length: 16 }, (_, i) => String(i + 1)), 'USB', 'ST3', 'ST1 L', 'ST1 R', 'ST2 L', 'ST2 R']);
+  assert.equal(ins.filter((p) => p.conn === 'XLR').length, 16);
+  assert.equal(ins.filter((p) => p.phantom).length, 16, '48 V nur an den XLR-Eingängen');
+  assert.equal(ins.find((p) => p.name === 'ST3').conn, 'Klinke 3,5 mm');
+  assert.equal(ins.filter((p) => p.conn === 'Klinke 6,3 mm').length, 4);
+  // 12× XLR, A/B Out (6,3 mm), AES Out
+  const outs = channelRows(sq5, 'out').map((r) => r.port);
+  assert.deepEqual(outs.slice(12).map((p) => p.name), ['A Out', 'B Out', 'AES Out']);
+  assert.equal(outs.filter((p) => p.conn === 'XLR').length, 12);
+  assert.equal(portLabel(sq5, 'in', 19), 'Ein ST1 L');
+  assert.equal(channelText({ deviceId: sq5.id, dir: 'out', n: 15 }, event.patch.devices), 'Allen&Heath SQ5 Aus AES Out');
+
+  // Anschlüsse eines Modells lassen sich nicht verändern, der Name schon.
+  const updated = await s.updatePatchDevice(ev.id, sq5.id, { name: 'FOH-Pult', inputs: 4 }, sq5.version);
+  assert.deepEqual([updated.patch.devices[0].name, updated.patch.devices[0].inputs], ['FOH-Pult', 22]);
+  // Kopie in andere Veranstaltung behält das Modell
+  const copy = await s.createPatch((await s.createEvent({ title: 'Abiball' })).id, { fromEventId: ev.id });
+  assert.equal(copy.patch.devices[0].model, 'sq5');
+});
+
+test('Kanalbelegung: Auswahl-Vorlagen = Standard-Geräte + feste Modelle', async () => {
+  const { s } = await setup();
+  await s.setPatchDefaults([{ name: 'Funk-Rack', kind: 'funk', inputs: 0, outputs: 4 }, { name: 'Stagebox 32' , inputs: 32, outputs: 8 }]);
+  const templates = deviceTemplates(await s.getPatchDefaults());
+  assert.deepEqual(templates.map((t) => [t.key, t.name, t.kind]), [
+    ['default:0', 'Funk-Rack', 'funk'], ['default:1', 'Stagebox 32', 'stagebox'], ['model:sq5', 'Allen&Heath SQ5', 'mischpult'],
+  ]);
+  await assert.rejects(s.setPatchDefaults([{ name: 'X', kind: 'toaster', inputs: 1, outputs: 1 }]), /Gerätetyp/);
+  assert.equal(deviceKind({ name: 'Mischpult' }), 'mischpult', 'ältere Daten ohne Typ');
 });

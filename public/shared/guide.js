@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 10;
+export const GUIDE_REVISION = 11;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -32,7 +32,7 @@ Eine Veranstaltung hat ihre Reiter in der Reihenfolge, in der man arbeitet: **Ü
 - **Schnellsuche (🔍 oben, am Computer Strg+K bzw. ⌘K oder einfach „/“):** von jeder Seite aus in Sekunden ans Ziel. Ohne Eingabe stehen dort das, was gerade **live** läuft, die **nächste Veranstaltung** mit allen Reitern, **zuletzt Geöffnetes** und Befehle wie „Neue Veranstaltung“ oder „Dunkel schalten“. Mit Eingabe findet sie Veranstaltungen, Geräte (mit Lagerort, z. B. „📍 Kabelwagen 1 › Box 1“), Boxen, Anleitungen und Befehle. Ein Reiter lässt sich direkt mit angeben, z. B. „weihnacht kanäle“ oder „abiball regie“. Mit ↑/↓ wählen, Enter öffnet.
 - **Live-Knopf:** Läuft gerade ein Live-Script, steht oben auf jeder Seite ein roter **● Live**-Knopf. Ein Tipp öffnet die Live-Ansicht.
 - **Als App installieren:** iPad/iPhone in Safari „Teilen“ → „Zum Home-Bildschirm“. Android in Chrome „App installieren“. Windows/Mac in Chrome/Edge über das Installieren-Symbol in der Adressleiste. Danach startet die App auch ohne Internet.
-- **Dunkel-Modus:** Mond-/Sonnen-Knopf oben oder unter [Einstellungen › Dieses Gerät](#/einstellungen/geraet). „Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne.
+- **Dunkel-Modus:** Mond-/Sonnen-Knopf oben oder unter [Einstellungen › Dieses Gerät](#/einstellungen/geraet). „Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Dort lässt sich auch **hoher Kontrast** einschalten (reines Schwarz/Weiß, kräftige Linien) – hell und dunkel, z. B. bei Sonne oder am Pult. Schneller geht es mit dem Knopf „Kontrast“ im Reiter Kanäle.
 
 # Start
 
@@ -84,7 +84,7 @@ Der Bereich [Veranstaltungen](#/veranstaltungen) (auf dem Handy „Events“) ha
 
 - **Termine:** heute, anstehend und vergangen.
 - **Orte:** Aula, Forum, Schulhof … mit Grundriss – die Grundlage für Bühnenpläne (siehe „Bühnenplan“).
-- **Vorlagen:** was jede neue Veranstaltung mitbekommt – die Geräte der Kanalbelegung und die Bausteine des Bühnenplans.
+- **Vorlagen:** was jede neue Veranstaltung mitbekommt – die Geräte zur Auswahl für die Kanalbelegung und die Bausteine des Bühnenplans.
 
 Jede Veranstaltung hat eigene Reiter, sortiert wie die Arbeit abläuft:
 
@@ -163,14 +163,16 @@ So schreibt man das Textbuch – eine Zeile pro Einsatz:
 
 Im Reiter **Kanäle** einer Veranstaltung steht, welcher Ein- und Ausgang am **Mischpult** und an der **Stagebox** wofür benutzt wird.
 
-1. „Kanalbelegung anlegen“ – die App legt die Geräte aus den Vorlagen an (z. B. Mischpult und Stagebox mit je 20 Eingängen und 20 Ausgängen). Oder man übernimmt die Belegung einer anderen Veranstaltung mit allen Einträgen.
+1. **Geräte auswählen** und „Kanalbelegung anlegen“: Man klickt an, welche Geräte dazugehören – z. B. **Mischpult**, **Stagebox** (je 20 Eingänge und 20 Ausgänge) oder das **Allen&Heath SQ5** – und bei Bedarf die Anzahl (zwei Stageboxen …). Mit „Eigenes Gerät …“ legt man ein Gerät mit eigener Anzahl an. Oder man übernimmt die Belegung einer anderen Veranstaltung mit allen Einträgen.
 2. Pro Kanal eintragen: **Verwendung** (z. B. „Gesang Lead“), **Gerät / Quelle** bzw. bei Ausgängen **Ziel** (z. B. „Monitor links“), bei Eingängen **48V** (Phantomspeisung) und eine **Notiz** (z. B. „Stagebox 3 → Pult 1“).
 3. Beim Tippen ins Feld „Gerät“ schlägt die App Geräte aus dem Inventar vor – eingeplante Geräte zuerst. Wählt man eins aus, ist es verknüpft (↗ öffnet es). Stehen verknüpfte Geräte noch nicht auf der Geräteliste, kann man sie mit einem Klick hinzufügen.
 4. Gespeichert wird beim Verlassen eines Feldes. **Enter** springt eine Zeile tiefer. Mehrere Leute können gleichzeitig eintragen.
-5. „Nur belegte“ blendet freie Kanäle aus, „Drucken“ macht ein Blatt für Pult und Bühne.
+5. Übersicht: Oben springt man über die **Geräte-Leiste** direkt zu einem Gerät, **Alle / Eingänge / Ausgänge** zeigt nur eine Richtung, „Nur belegte“ blendet freie Kanäle aus, und mit dem Pfeil links am Gerät klappt man es ein. Belegte Kanäle haben einen farbigen Strich, alle 8 Kanäle kommt eine kräftigere Linie. „Kontrast“ schaltet den hohen Kontrast ein (hell und dunkel). „Drucken“ macht ein Blatt für Pult und Bühne.
 
-- Mit **„Bearbeiten“** beim Gerät ändert man Name und Anzahl der Ein- und Ausgänge, mit **„+ Gerät“** kommt z. B. eine zweite Stagebox dazu.
-- Welche Geräte jede neue Kanalbelegung bekommt, legen Admins unter [Veranstaltungen › Vorlagen](#/vorlagen) fest.
+**Allen&Heath SQ5:** Die Vorlage hat die echten Anschlüsse des Pults. **Eingänge:** 1–16 (XLR, mit 48V), USB, ST3 (Klinke 3,5 mm), ST1 L/R und ST2 L/R (Klinke 6,3 mm). **Ausgänge:** 1–12 (XLR), A Out und B Out (Klinke 6,3 mm), AES Out. In der Tabelle stehen die Anschlüsse nach Art gruppiert; 48V gibt es nur bei den XLR-Eingängen.
+
+- Mit **„Bearbeiten“** beim Gerät ändert man Name, Typ und Anzahl der Ein- und Ausgänge (beim SQ5 nur den Namen), mit **„+ Gerät“** kommt z. B. eine zweite Stagebox dazu – auch hier mit Auswahl einer Vorlage.
+- Welche Standard-Geräte zur Auswahl stehen, legen Admins unter [Veranstaltungen › Vorlagen](#/vorlagen) fest. Feste Vorlagen wie das SQ5 stehen immer zur Auswahl.
 
 # Bühnenplan
 
@@ -201,7 +203,7 @@ Im [Wissen](#/wissen) stehen Anleitungen und Tipps der AG, z. B. „Mischpult ei
 
 Unter [Einstellungen](#/einstellungen) (⚙︎):
 
-- **Dieses Gerät:** Benachrichtigungen, Darstellung (hell/dunkel) und „Als App installieren“ – gilt nur für das Gerät, das man gerade in der Hand hat.
+- **Dieses Gerät:** Benachrichtigungen, Darstellung (hell/dunkel, hoher Kontrast) und „Als App installieren“ – gilt nur für das Gerät, das man gerade in der Hand hat.
 - **Daten & Sicherung:** wo die Daten liegen, Datei verbinden, Sicherung speichern und einlesen – gilt für alle.
 - **Benutzer:** Admins legen Benutzer an, vergeben Rollen (Admin/Mitglied/Gast) und das Regie-Recht, setzen Passwörter zurück und deaktivieren Benutzer. Alle können Namen und Passwort selbst ändern.
 - **Team-Labels** wie Licht, Ton, Stage zeigen, wer was macht. Im Live-Script bestimmen sie, welche Anweisungen jemand sieht. Rechte ändern sie nicht.

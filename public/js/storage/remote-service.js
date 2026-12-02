@@ -191,7 +191,7 @@ export class RemoteService {
   // Kanalbelegung
   getPatchDefaults() { return this.#call('GET', '/patch-defaults'); }
   setPatchDefaults(devices) { return this.#call('PUT', '/patch-defaults', { devices }); }
-  createPatch(eventId, { fromEventId } = {}) { return this.#call('POST', `/events/${eventId}/patch`, { fromEventId }); }
+  createPatch(eventId, { fromEventId, devices } = {}) { return this.#call('POST', `/events/${eventId}/patch`, { fromEventId, devices }); }
   addPatchDevice(eventId, input) { return this.#call('POST', `/events/${eventId}/patch/devices`, input); }
   updatePatchDevice(eventId, deviceId, input, version) { return this.#call('PUT', `/events/${eventId}/patch/devices/${deviceId}`, { ...input, version }); }
   deletePatchDevice(eventId, deviceId) { return this.#call('DELETE', `/events/${eventId}/patch/devices/${deviceId}`); }
