@@ -308,6 +308,24 @@ test('API: Live-Script und Echtzeit-Kanal', async () => {
   await reader.cancel().catch(() => {});
 });
 
+test('API: Ablauf exportieren und importieren', async () => {
+  const ev = (await api('POST', '/api/events', { title: 'Theater' })).body;
+  const text = '# 1. Akt\n## Szene 1\nArt: Szene\n@Licht (LX 1): an\nTextbuch:\nROMEO: Hallo\n';
+  const imp = await api('POST', `/api/events/${ev.id}/script/import`, { ablauf: text, mode: 'append', fileName: 'stueck.txt' });
+  assert.equal(imp.status, 200);
+  assert.equal(imp.body.imported, 2);
+  const exp = await api('GET', `/api/events/${ev.id}/script/export`);
+  assert.equal(exp.body.format, 'technik-ag-ablauf');
+  assert.deepEqual(exp.body.cues.map((c) => c.type), ['abschnitt', 'szene']);
+  assert.equal(exp.body.cues[1].lines[0].speaker, 'ROMEO');
+  const bad = await api('POST', `/api/events/${ev.id}/script/import`, { ablauf: { cues: [{ title: 'x', time: 5, blocks: [{ text: 'y' }] }] } });
+  assert.equal(bad.status, 400);
+  assert.match(bad.body.error, /Baustein 1/);
+  assert.equal((await api('GET', `/api/events/${ev.id}/script/export`, undefined, null)).status, 401, 'Ohne Anmeldung nichts lesen');
+  const schema = await fetch(`${base}/ablauf-schema.json`);
+  assert.equal((await schema.json()).title, 'Technik AG Ablauf');
+});
+
 test('API: Kanalbelegung', async () => {
   const ev = (await api('POST', '/api/events', { title: 'Konzert' })).body;
   assert.equal((await api('GET', '/api/patch-defaults')).body[0].inputs, 20);

@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 12;
+export const GUIDE_REVISION = 13;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -136,7 +136,7 @@ Im Reiter **Ablauf** einer Veranstaltung plant ihr vorab, was wann passiert – 
 4. Unter **Anweisungen je Team** mit „+ Licht“, „+ Ton“, „+ Stage“ … festlegen, was jedes Team tun muss. „Cue-Nr.“ ist z. B. die Nummer am Lichtpult oder der Track.
 5. Mit ↑ ↓ sortieren, mit ＋ einen Baustein dahinter einfügen, mit ⧉ kopieren. Mehrere Leute können gleichzeitig an verschiedenen Bausteinen arbeiten.
 
-Wiederkehrende Abläufe (z. B. jedes Jahr der Abiball) übernimmt man mit „Ablauf aus einer anderen Veranstaltung übernehmen …“.
+Wiederkehrende Abläufe (z. B. jedes Jahr der Abiball) übernimmt man mit „Ablauf aus einer anderen Veranstaltung übernehmen …“. Einen fertigen Ablauf – etwa von einer KI aus dem Skript erstellt – liest man mit **⇅ Import / Export** ein (siehe unten).
 
 **Theater und große Abläufe:**
 
@@ -153,12 +153,57 @@ So schreibt man das Textbuch – eine Zeile pro Einsatz:
 
 - **Regie** (Admins und Mitglieder mit **Regie-Recht**): großer **GO**-Knopf schaltet zum nächsten Baustein, „◀ Zurück“ einen zurück, „▶ Hierhin“ springt. Am Laptop geht das auch mit Leertaste, Pfeiltasten oder einer **Presenter-Fernbedienung** (Bild↓/Bild↑). Klicken zwei Leute gleichzeitig, wird trotzdem nur einmal weitergeschaltet.
 - Hat ein Baustein ein Textbuch, geht die Regie darin **Zeile für Zeile** weiter: mit ▼ / ▲, den Pfeiltasten ↓ / ↑ oder durch Antippen einer Zeile. Alle Geräte scrollen mit.
-- **Live-Ansicht** (für alle, auch für Gäste): zeigt groß, was **jetzt** dran ist, in welchem Akt man ist, wie lange schon, und was **als Nächstes** kommt, darunter den ganzen Ablauf. Erledigte Bausteine werden zugeklappt.
-- Unter **„Ansicht: … ändern“** wählt jede Person ihre **Teams** und – beim Theater – **ihre Rolle**. Angemeldete sehen automatisch die Anweisungen ihrer **Team-Labels** (siehe Einstellungen › Benutzer).
-- Dann steht da nur, was für einen selbst wichtig ist: „Du bist dran!“, **„Gleich für dich“** (z. B. der nächste Lichtwechsel im Text), **„Dein nächster Einsatz“** und für Schauspieler **„Dein nächster Text“**. Eigene Zeilen sind im Textbuch hervorgehoben.
+- **Live-Ansicht** für die Crew (auch für Gäste), aufgebaut wie ein Show-Monitor:
+  - **Kopfleiste** mit Uhrzeit und wie lange die Show schon läuft, darunter ein **Fortschrittsbalken** über alle Bausteine (rot = jetzt, orange unterstrichen = da hat dein Team etwas zu tun).
+  - **Anweisungen für:** Teams antippen (Licht, Ton …). Angemeldete sehen automatisch die Anweisungen ihrer **Team-Labels** (siehe Einstellungen › Benutzer). „Alle Teams“ zeigt alles.
+  - **JETZT**: der laufende Baustein mit Nummer, Laufzeit gegen geplante Dauer (Balken wird in der letzten Minute gelb, bei Überzeit rot), Hinweis für alle, **deine Anweisungen**, **„Gleich für dich“** (z. B. der nächste Lichtwechsel im Text) und das Textbuch mit der Zeile, an der die Regie steht.
+  - Rechts daneben (auf dem Handy darunter): **Als Nächstes** – hat dein Team dort etwas zu tun, heißt es **„Achtung · Standby“** und ist orange. Dazu **„Dein nächster Einsatz“** und die Bausteine **danach**.
+  - Unten der ganze **Ablauf** als Liste mit Uhrzeit, Dauer, den beteiligten Teams und deinen Anweisungen. Erledigte Bausteine werden zugeklappt.
 - Läuft ein Live-Script, steht es auch ganz oben auf der Startseite und als roter **● Live**-Knopf in der Kopfzeile. Der Bildschirm bleibt in der Live-Ansicht an.
 
 > Damit alle Geräte live mitlesen, muss die App über den **gemeinsamen Server** geöffnet sein. Ohne Server läuft das Live-Script nur auf diesem einen Gerät.
+
+# Ablauf importieren und exportieren
+
+Im Reiter **Ablauf** öffnet **⇅ Import / Export** den Austausch mit anderen Programmen. Das Format heißt **„Technik AG Ablauf“** (Version 1) und ist eine JSON-Datei mit genau den Feldern, mit denen die App intern arbeitet. Die genaue Beschreibung (JSON-Schema) liefert die App unter der Adresse \`/ablauf-schema.json\` (hinter der Adresse, unter der ihr die App öffnet), mit Server zusätzlich \`GET /api/events/<id>/script/export\`.
+
+- **Exportieren:** „JSON-Datei“ enthält alles und lässt sich wieder einlesen. „Als Text“ ist zum Lesen, Ausdrucken oder Weitergeben. „Kopieren“ legt das JSON in die Zwischenablage, z. B. um es einer KI zu geben („Füge bei allen Szenen Ton-Cues hinzu …“).
+- **Importieren:** Datei wählen oder JSON bzw. Ablauf-Text ins Feld einfügen. Die App zeigt sofort, was sie erkannt hat (Bausteine, Akte, Textzeilen, Teams) und warnt bei Unklarem (z. B. unbekannte Uhrzeit). Dann **hinten anhängen** oder den **bisherigen Ablauf ersetzen**. Ist etwas fehlerhaft, wird gar nichts geändert.
+- Ein exportierter Ablauf behält beim **Ersetzen** seine Bausteine: Wer ihn exportiert, bearbeitet (auch von einer KI) und wieder einliest, behält die Stelle der Regie. Während das Live-Script läuft, kann man nur anhängen.
+
+**Ablaufplan von einer KI aus dem Skript erstellen lassen:**
+
+1. Im Dialog **🤖 Vorlage für die KI kopieren** tippen.
+2. In einem KI-Chat (z. B. Claude oder ChatGPT) einfügen und das Skript dahinter setzen – als Text oder als angehängte PDF.
+3. Die Antwort (das JSON) kopieren, im Dialog einfügen, prüfen, importieren. Danach die Bausteine wie gewohnt nachbearbeiten.
+
+Das Format im Überblick:
+
+\`\`\`json
+{
+  "format": "technik-ag-ablauf",
+  "version": 1,
+  "title": "Der Sturm",
+  "cues": [
+    { "type": "abschnitt", "title": "1. Akt" },
+    { "type": "szene", "title": "Szene 1 – Auf dem Schiff", "time": "19:05", "duration": 9,
+      "notes": "Nebel 2 Min. vorher an",
+      "blocks": [ { "team": "Licht", "ref": "LX 10", "text": "Blackout, dann Gewitter" } ],
+      "lines": [
+        { "kind": "direction", "text": "Ein Schiff auf See. Sturm." },
+        { "kind": "dialog", "speaker": "KAPITÄN", "text": "Bootsmann!" },
+        { "kind": "tech", "team": "Ton", "ref": "Q6", "text": "Donnerschlag" }
+      ] }
+  ]
+}
+\`\`\`
+
+- **type:** abschnitt (Akt / Abschnitt), szene, programm, moderation, musik, rede, video, umbau, pause, einlass, ende.
+- **time** (HH:MM) und **duration** (Minuten) sind freiwillig. **notes** = Hinweis für alle.
+- **blocks** = Anweisungen an die Teams zu Beginn, mit **ref** = Cue-Nummer am Pult.
+- **lines** = Textbuch: **dialog** (mit **speaker**), **direction** (Regieanweisung), **tech** (Technik-Einsatz an dieser Stelle, mit **team**).
+
+Der **Ablauf-Text** ist dasselbe zum Lesen und Abtippen: \`# 1. Akt\` für einen Abschnitt, \`## Szene 1 – Auf dem Schiff\` für einen Baustein, darunter \`Art: Szene\`, \`Zeit: 19:05\`, \`Dauer: 9\`, \`Hinweis: …\`, Anweisungen als \`@Licht (LX 10): Blackout\` und nach \`Textbuch:\` der Text wie im Baustein.
 
 # Kanalbelegung
 

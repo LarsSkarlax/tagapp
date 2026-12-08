@@ -46,6 +46,7 @@
 import { hashPassword, verifyPassword, randomHex, sha256 } from './auth.js';
 import { GUIDE_ID, GUIDE_REVISION, guideArticle } from './guide.js';
 import { sanitizeCue, emptyLive, applyLiveAction, MAX_CUES, liveState } from './script.js';
+import { readAblauf, exportAblauf, cueToExchange } from './ablauf.js';
 import { sanitizeShifts as checkShifts, addToShift as addShiftPerson } from './shifts.js';
 import { sanitizeSessions as checkSessions, applySessionDates, showFor, sessionText, sessionTitle } from './sessions.js';
 import {
@@ -585,11 +586,8 @@ function cueFields(input, oldLines = []) {
   try { return sanitizeCue(input, newId, { oldLines }); } catch (err) { throw err.status === 400 ? new ValidationError(err.message) : err; }
 }
 
-/** Ein Baustein als Vorlage für eine Kopie (ohne ids, damit alles neue bekommt). */
-function copyOfCue(cue) {
-  const strip = ({ id, ...rest }) => rest;
-  return { ...cue, blocks: (cue.blocks ?? []).map(strip), lines: (cue.lines ?? []).map(strip), scriptText: undefined };
-}
+/** Ein Baustein als Vorlage für eine Kopie: im Austauschformat ohne ids, damit alles neue bekommt. */
+const copyOfCue = (cue) => cueToExchange(cue, { withIds: false });
 
 /** Kurzbeschreibung für „angelegt“ im Verlauf. */
 function createdText(item, data) {
@@ -1468,6 +1466,58 @@ export class InventoryService {
       }
       this.#cueLog(data, user, event, `Live-Script: ${source.cues.length} Bausteine aus „${source.title}“ übernommen`);
       return event;
+    });
+  }
+
+  /** Der Ablauf im Austauschformat (shared/ablauf.js). Lesen darf jeder, der die Veranstaltung sieht. */
+  async exportScript(eventId) {
+    return exportAblauf(await this.getEvent(eventId), { ts: now() });
+  }
+
+  /**
+   * Liest einen Ablauf ein (Austauschformat als Objekt, JSON- oder Ablauf-Text).
+   *   mode 'append'  – hinten anhängen (Standard)
+   *   mode 'replace' – den bisherigen Ablauf ersetzen. Bausteine mit der id
+   *                    eines vorhandenen bleiben derselbe Baustein (Export →
+   *                    bearbeiten → Import), so bleibt auch die Stelle der Regie.
+   * Alles oder nichts: Ist ein Baustein fehlerhaft, ändert sich nichts.
+   * Liefert { event, imported, warnings }.
+   */
+  async importScript(eventId, input, { mode = 'append', fileName = '' } = {}) {
+    const user = await this.#requireUser();
+    if (!['append', 'replace'].includes(mode)) throw new ValidationError(`Unbekannte Art zu importieren: ${mode}`);
+    let parsed;
+    try { parsed = readAblauf(input); } catch (err) { throw err.status === 400 ? new ValidationError(err.message) : err; }
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const replace = mode === 'replace';
+      if (replace && liveState(event).status === 'running') {
+        throw new ValidationError('Während das Live-Script läuft, kann der Ablauf nicht ersetzt werden. Bitte erst beenden – oder hinten anhängen.');
+      }
+      const keep = replace ? event.cues : [];
+      if ((replace ? 0 : event.cues.length) + parsed.cues.length > MAX_CUES) throw new ValidationError(`Höchstens ${MAX_CUES} Bausteine pro Live-Script.`);
+      const ts = now();
+      const used = new Set();
+      const cues = parsed.cues.map((raw) => {
+        const old = raw.id && !used.has(raw.id) ? keep.find((c) => c.id === raw.id) : null;
+        if (old) {
+          used.add(old.id);
+          const fields = cueFields(raw, old.lines);
+          const changed = JSON.stringify(cueToExchange({ ...old, ...fields }, { withIds: false })) !== JSON.stringify(cueToExchange(old, { withIds: false }));
+          if (!changed) return old;
+          return { ...old, ...fields, version: (old.version ?? 1) + 1, updatedAt: ts, updatedBy: userRef(user) };
+        }
+        const strip = ({ id, ...rest }) => rest;
+        const fields = cueFields({ ...raw, blocks: raw.blocks.map(strip), lines: raw.lines.map(strip) });
+        return { id: newId(), ...fields, version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user) };
+      });
+      event.cues = replace ? cues : [...event.cues, ...cues];
+      if (replace && event.live.cueId && !event.cues.some((c) => c.id === event.live.cueId)) {
+        Object.assign(event.live, emptyLive(), { seq: (event.live.seq ?? 0) + 1, sessionId: event.live.sessionId ?? null });
+      }
+      const from = fileName ? ` aus „${String(fileName).slice(0, 80)}“` : '';
+      this.#cueLog(data, user, event, `Live-Script: ${cues.length} Bausteine${from} ${replace ? 'importiert (Ablauf ersetzt)' : 'importiert (angehängt)'}`);
+      return { event, imported: cues.length, warnings: parsed.warnings };
     });
   }
 

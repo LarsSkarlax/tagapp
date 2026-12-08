@@ -16,7 +16,9 @@ import {
   CUE_TYPES, CUE_TYPE, liveState, scriptTeams, scriptRoles, plannedTimes, totalMinutes, teamHue, blockMatches,
   isSection, cueNumbers, groupBySection, parseScript, formatScript, cueSearchText,
 } from '../../shared/script.js';
-import { $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate } from '../ui.js';
+import { readAblauf, exportAblauf, ablaufToText, ablaufSummary, aiPrompt } from '../../shared/ablauf.js';
+import { saveFile } from '../storage/file-sync.js';
+import { $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, today } from '../ui.js';
 
 let ctx;
 const svc = () => ctx.backend.service;
@@ -25,6 +27,7 @@ export function initScript(context) {
   ctx = context;
   $('#cue-form').addEventListener('submit', saveCue);
   $('#copy-script-form').addEventListener('submit', submitCopyScript);
+  $('#ablauf-form').addEventListener('submit', submitImport);
 }
 
 // Einstellungen dieses Geräts (nur Darstellung).
@@ -56,11 +59,10 @@ export function cueBlocksHtml(cue, { teams = [], big = false } = {}) {
 /**
  * Das Textbuch eines Cues.
  *   teams     – Technik-Zeilen anderer Teams ausblenden (leer = alle zeigen)
- *   roles     – Text dieser Rollen hervorheben
  *   current   – Index der Zeile, an der die Regie steht (davor = schon gesprochen)
  *   clickable – Regie: Zeile antippen = „hier sind wir“
  */
-export function scriptLinesHtml(lines, { teams = [], roles = [], current = null, clickable = false, big = false } = {}) {
+export function scriptLinesHtml(lines, { teams = [], current = null, clickable = false, big = false } = {}) {
   if (!lines?.length) return '';
   return `<ol class="script-lines ${big ? 'big' : ''}">${lines.map((l, i) => {
     if (l.kind === 'tech' && !blockMatches(l, teams)) return '';
@@ -70,8 +72,7 @@ export function scriptLinesHtml(lines, { teams = [], roles = [], current = null,
       return `<li class="sl sl-tech ${state}" ${teamStyle(l.team)} ${attrs}>${teamPill(l.team)}${l.ref ? ` <span class="cue-ref">${esc(l.ref)}</span>` : ''} <span class="sl-text">${esc(l.text)}</span></li>`;
     }
     if (l.kind === 'direction') return `<li class="sl sl-direction ${state}" ${attrs}><span class="sl-text">${esc(l.text)}</span></li>`;
-    const mine = roles.some((r) => same(r, l.speaker));
-    return `<li class="sl sl-dialog ${state} ${mine ? 'mine' : ''}" ${attrs}>
+    return `<li class="sl sl-dialog ${state}" ${attrs}>
       <span class="sl-speaker" ${teamStyle(l.speaker)}>${esc(l.speaker)}</span><span class="sl-text">${esc(l.text)}</span></li>`;
   }).join('')}</ol>`;
 }
@@ -115,6 +116,7 @@ export function sectionScript(event) {
   searchIndex = new Map(event.cues.map((c) => [c.id, cueSearchText(c)]));
 
   const liveLinks = `
+    <button class="btn" data-action="ablauf-open" title="Ablauf als Datei exportieren oder z. B. aus einem KI-Ablaufplan importieren">⇅ Import / Export</button>
     <a class="btn" href="#/live/${esc(event.id)}">📺 Live-Ansicht</a>
     ${ctx.canRegie() ? `<a class="btn primary" href="#/live/${esc(event.id)}/regie">🎬 Regie</a>` : ''}`;
 
@@ -196,7 +198,7 @@ export function sectionScript(event) {
       ${sections.length > 1 ? `<div class="chips section-jump">${sections.map((g) => `<button class="chip" data-action="jump-section" data-section-id="${esc(g.section.id)}">${esc(g.section.title)}</button>`).join('')}</div>` : ''}
       <p class="muted small script-nohit" hidden>Nichts gefunden.</p>
       <ol class="cue-list">${listHtml}</ol>` : `
-      <p class="empty">Noch kein Ablauf geplant.${edit ? ' Wähle unten einen Baustein, z. B. „Einlass“, „Moderation“ oder für Theater „Akt / Abschnitt“ und „Szene“.' : ''}</p>`}
+      <p class="empty">Noch kein Ablauf geplant.${edit ? ' Wähle unten einen Baustein, z. B. „Einlass“, „Moderation“ oder für Theater „Akt / Abschnitt“ und „Szene“ – oder <button class="link" data-action="ablauf-open">importiere einen fertigen Ablauf</button> (z. B. von einer KI aus dem Skript erstellt).' : ''}</p>`}
     ${palette}
     ${edit ? '<p class="small"><button class="link" data-action="copy-script">Ablauf aus einer anderen Veranstaltung übernehmen …</button></p>' : ''}`;
 }
@@ -347,6 +349,94 @@ async function submitCopyScript(e) {
   } catch (err) { dlg.close(); ctx.handleError(err); }
 }
 
+// ---------- Dialog: Import / Export (Austauschformat, shared/ablauf.js) ----------
+
+const slug = (s) => String(s || 'ablauf').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss')
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'ablauf';
+
+async function openAblaufDialog() {
+  const dlg = $('#ablauf-dialog');
+  const form = $('form', dlg);
+  form.reset();
+  dlg.dataset.event = eventIdNow();
+  dlg.dataset.fileName = '';
+  dlg.classList.toggle('can-edit', ctx.canEdit());
+  const event = await svc().getEvent(dlg.dataset.event);
+  for (const b of $$('[data-action="ablauf-export"], [data-action="ablauf-copy-json"]', dlg)) b.disabled = !event.cues.length;
+  updateImportPreview();
+  dlg.showModal();
+}
+
+function updateImportPreview() {
+  const dlg = $('#ablauf-dialog');
+  const text = $('[name=ablauf]', dlg).value;
+  const box = $('#ablauf-preview');
+  const submit = $('button[type=submit]', dlg);
+  submit.disabled = true;
+  if (!text.trim()) { box.innerHTML = ''; return; }
+  try {
+    const { cues, warnings, title, source } = readAblauf(text);
+    box.innerHTML = `<p class="ablauf-ok">✓ ${source === 'text' ? 'Ablauf-Text' : 'JSON'} erkannt${title ? `: <strong>${esc(title)}</strong>` : ''} – ${esc(ablaufSummary(cues))}</p>
+      ${warnings.length ? `<ul class="ablauf-warn">${warnings.slice(0, 6).map((w) => `<li>${esc(w)}</li>`).join('')}${warnings.length > 6 ? `<li>… und ${warnings.length - 6} weitere</li>` : ''}</ul>` : ''}`;
+    submit.disabled = false;
+  } catch (err) {
+    box.innerHTML = `<p class="ablauf-err">${esc(err.message)}</p>`;
+  }
+}
+
+async function submitImport(e) {
+  e.preventDefault();
+  const dlg = $('#ablauf-dialog');
+  const f = e.target.elements;
+  const mode = f.mode.value;
+  const event = await svc().getEvent(dlg.dataset.event);
+  if (mode === 'replace' && event.cues.length
+    && !(await confirmDialog(`Den bisherigen Ablauf (${plural(event.cues.length, 'Baustein', 'Bausteine')}) ersetzen? Bausteine, die nicht in der Datei stehen, sind danach weg.`, 'Ersetzen', true))) return;
+  try {
+    const result = await svc().importScript(dlg.dataset.event, f.ablauf.value, { mode, fileName: dlg.dataset.fileName });
+    dlg.close();
+    toast(`Ablauf importiert: ${ablaufSummary(result.event.cues.slice(mode === 'replace' ? 0 : -result.imported))}.${result.warnings.length ? ` ${plural(result.warnings.length, 'Hinweis', 'Hinweise')} – bitte kurz prüfen.` : ''}`);
+  } catch (err) { ctx.handleError(err); }
+}
+
+async function exportFile(as) {
+  const event = await svc().getEvent($('#ablauf-dialog').dataset.event);
+  const doc = exportAblauf(event);
+  const name = `ablauf-${slug(event.title)}-${today()}`;
+  if (as === 'text') await saveFile(new Blob([ablaufToText(doc)], { type: 'text/plain;charset=utf-8' }), `${name}.txt`);
+  else await saveFile(new Blob([`${JSON.stringify(doc, null, 2)}\n`], { type: 'application/json' }), `${name}.json`);
+}
+
+async function copyText(text, done) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done);
+  } catch {
+    // Ältere Browser / ohne Freigabe: über ein unsichtbares Textfeld kopieren.
+    const area = Object.assign(document.createElement('textarea'), { value: text });
+    area.style.cssText = 'position:fixed;opacity:0;inset:0';
+    ($('dialog[open]') ?? document.body).append(area);
+    area.select();
+    const ok = document.execCommand?.('copy');
+    area.remove();
+    toast(ok ? done : 'Kopieren hat nicht geklappt – bitte den Export als Datei nehmen.', ok ? 'info' : 'error');
+  }
+}
+
+function pickAblaufFile() {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,.txt,.md,application/json,text/plain,text/markdown' });
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 5_000_000) { toast('Die Datei ist zu groß (höchstens 5 MB).', 'error'); return; }
+    const dlg = $('#ablauf-dialog');
+    $('[name=ablauf]', dlg).value = await file.text();
+    dlg.dataset.fileName = file.name;
+    updateImportPreview();
+  });
+  input.click();
+}
+
 // ---------- Aktionen ----------
 
 const eventIdNow = () => $('#event-view').dataset.event;
@@ -368,6 +458,18 @@ registerActions({
     await svc().deleteCue(eventIdNow(), cueOf(el));
   },
   'copy-script': openCopyScript,
+  'ablauf-open': openAblaufDialog,
+  'ablauf-export': (el) => exportFile(el.dataset.as),
+  'ablauf-copy-json': async () => {
+    const event = await svc().getEvent($('#ablauf-dialog').dataset.event);
+    await copyText(JSON.stringify(exportAblauf(event), null, 2), 'Ablauf als JSON kopiert.');
+  },
+  'ablauf-pick': pickAblaufFile,
+  'ablauf-prompt': async () => {
+    const event = await svc().getEvent($('#ablauf-dialog').dataset.event);
+    const teams = await knownTeams(event);
+    await copyText(aiPrompt({ teams: teams.slice(0, 6) }), 'Vorlage kopiert. In den KI-Chat einfügen, Skript dahinter setzen, Antwort hier einfügen.');
+  },
   'add-cue-block': async (el) => {
     let team = el.dataset.team;
     if (!team) {
@@ -414,5 +516,6 @@ registerChanges({
   'cue-script': () => updateScriptInfo(),
   'cue-type': (el) => setDialogType(el.value),
   'script-search': (el) => filterScript(el.value),
+  'ablauf-preview': () => updateImportPreview(),
   'script-compact': (el) => { pref.set('scriptCompact', el.checked); ctx.render(); },
 });

@@ -186,6 +186,8 @@ export class RemoteService {
   moveCue(eventId, cueId, toIndex) { return this.#call('POST', `/events/${eventId}/cues/${cueId}/move`, { toIndex }); }
   duplicateCue(eventId, cueId) { return this.#call('POST', `/events/${eventId}/cues/${cueId}/duplicate`, {}); }
   copyScript(eventId, fromEventId) { return this.#call('POST', `/events/${eventId}/script/copy`, { fromEventId }); }
+  exportScript(eventId) { return this.#call('GET', `/events/${eventId}/script/export`); }
+  importScript(eventId, ablauf, { mode, fileName } = {}) { return this.#call('POST', `/events/${eventId}/script/import`, { ablauf, mode, fileName }); }
   liveControl(eventId, input) { return this.#call('POST', `/events/${eventId}/live`, input); }
 
   // Kanalbelegung

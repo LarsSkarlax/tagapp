@@ -27,8 +27,10 @@
 //
 // Die Blöcke und Technik-Zeilen gehören zu einem Team-Label (Licht, Ton …).
 // In der Live-Ansicht sieht jede Person die ihrer Teams – passend zu den
-// Team-Labels der Benutzer. Schauspielerinnen und Schauspieler wählen ihre
-// Rolle und sehen ihren Text hervorgehoben.
+// Team-Labels der Benutzer. Das Textbuch dient der Crew zur Orientierung
+// (Schauspieler benutzen die App nicht).
+//
+// Austausch mit anderen Programmen / KI: shared/ablauf.js (gleiche Felder).
 
 export const CUE_TYPES = [
   { id: 'abschnitt', label: 'Akt / Abschnitt', icon: '📂', section: true },
@@ -209,7 +211,7 @@ export function emptyLive() {
   return { status: 'off', cueId: null, lineId: null, startedAt: null, cueStartedAt: null, endedAt: null, by: null, seq: 0, sessionId: null };
 }
 
-// ---------- Filtern nach Team und Rolle ----------
+// ---------- Filtern nach Team ----------
 
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const inList = (list, v) => list.some((x) => same(x, v));
@@ -225,9 +227,6 @@ export const techLinesFor = (cue, teams) => (cue?.lines ?? []).filter((l) => l.k
 
 /** Hat eins der Teams in diesem Cue etwas zu tun (am Anfang oder im Text)? */
 export const cueHasTeam = (cue, teams) => Boolean(teams?.length) && (blocksFor(cue, teams).length > 0 || techLinesFor(cue, teams).length > 0);
-
-/** Spricht eine der Rollen in diesem Cue? */
-export const cueHasRole = (cue, roles) => Boolean(roles?.length) && (cue?.lines ?? []).some((l) => l.kind === 'dialog' && inList(roles, l.speaker));
 
 /** Alle Teams, für die es im Ablauf Anweisungen gibt (Reihenfolge des ersten Auftretens). */
 export function scriptTeams(event) {
@@ -335,28 +334,6 @@ export function nextCueFor(event, fromIndex, teams) {
     if (isSection(cues[i])) continue;
     distance += 1;
     if (cueHasTeam(cues[i], teams)) return { cue: cues[i], index: i, distance };
-  }
-  return null;
-}
-
-/**
- * Die nächste Textzeile einer der Rollen ab der aktuellen Stelle (ohne die
- * Zeile, an der die Regie gerade steht). -> { cue, index, line, lineIndex, sameCue } oder null
- */
-export function nextLineFor(event, roles) {
-  if (!roles?.length) return null;
-  const st = liveState(event);
-  if (st.status === 'ended') return null;
-  const cues = event.cues ?? [];
-  const startCue = st.status === 'off' ? 0 : Math.max(0, st.index);
-  for (let i = startCue; i < cues.length; i++) {
-    const lines = cues[i].lines ?? [];
-    const from = i === st.index && st.status === 'running' ? st.lineIndex + 1 : 0;
-    for (let j = from; j < lines.length; j++) {
-      if (lines[j].kind === 'dialog' && inList(roles, lines[j].speaker)) {
-        return { cue: cues[i], index: i, line: lines[j], lineIndex: j, sameCue: i === st.index && st.status === 'running' };
-      }
-    }
   }
   return null;
 }

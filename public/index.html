@@ -347,6 +347,42 @@
   </dialog>
   <datalist id="team-options"></datalist>
 
+  <dialog id="ablauf-dialog" class="wide">
+    <form id="ablauf-form">
+      <h2>Ablauf importieren / exportieren</h2>
+      <p class="muted small">Austauschformat „Technik AG Ablauf“: eine JSON-Datei, die andere Programme und KI-Tools lesen und schreiben können. Wie es aufgebaut ist und wie man einen Ablauf aus einem Skript erzeugen lässt, steht in <a href="#/wissen/00000000-7ec4-4a00-8000-0000000a1e17">Wissen › So funktioniert die App</a> unter „Ablauf importieren und exportieren“.</p>
+      <fieldset class="group">
+        <legend>Exportieren</legend>
+        <div class="ablauf-row">
+          <button type="button" class="btn" data-action="ablauf-export" data-as="json">⬇︎ JSON-Datei</button>
+          <button type="button" class="btn" data-action="ablauf-export" data-as="text">⬇︎ Als Text</button>
+          <button type="button" class="btn" data-action="ablauf-copy-json">Kopieren</button>
+        </div>
+        <p class="muted small">JSON enthält alles und lässt sich wieder einlesen (auch nach Bearbeitung durch eine KI). „Als Text“ ist zum Lesen und Ausdrucken.</p>
+      </fieldset>
+      <fieldset class="group only-edit">
+        <legend>Importieren</legend>
+        <div class="ablauf-row">
+          <button type="button" class="btn" data-action="ablauf-pick">📂 Datei wählen …</button>
+          <button type="button" class="btn" data-action="ablauf-prompt">🤖 Vorlage für die KI kopieren</button>
+        </div>
+        <label>… oder hier einfügen (JSON oder Ablauf-Text)
+          <textarea name="ablauf" class="script-text ablauf-text" rows="9" maxlength="5000000" spellcheck="false" data-input="ablauf-preview" placeholder="{ &quot;format&quot;: &quot;technik-ag-ablauf&quot;, &quot;version&quot;: 1, &quot;cues&quot;: [ … ] }"></textarea>
+        </label>
+        <div id="ablauf-preview" class="ablauf-preview" aria-live="polite"></div>
+        <div class="ablauf-mode">
+          <label class="toggle"><input type="radio" name="mode" value="append" checked> Hinten anhängen</label>
+          <label class="toggle"><input type="radio" name="mode" value="replace"> Bisherigen Ablauf ersetzen</label>
+        </div>
+      </fieldset>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Schließen</button>
+        <button type="submit" class="btn primary only-edit" disabled>Importieren</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="copy-script-dialog">
     <form id="copy-script-form">
       <h2>Ablauf übernehmen</h2>

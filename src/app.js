@@ -249,6 +249,9 @@ export function createApp(store, {
   app.post('/api/events/:id/cues/:cueId/move', route((s, req) => s.moveCue(req.params.id, req.params.cueId, req.body?.toIndex)));
   app.post('/api/events/:id/cues/:cueId/duplicate', route((s, req) => s.duplicateCue(req.params.id, req.params.cueId), 201));
   app.post('/api/events/:id/script/copy', route((s, req) => s.copyScript(req.params.id, req.body?.fromEventId)));
+  // Austauschformat „Technik AG Ablauf“ (shared/ablauf.js, Schema unter /ablauf-schema.json)
+  app.get('/api/events/:id/script/export', route((s, req) => s.exportScript(req.params.id)));
+  app.post('/api/events/:id/script/import', route((s, req) => s.importScript(req.params.id, req.body?.ablauf, { mode: req.body?.mode, fileName: req.body?.fileName })));
   app.post('/api/events/:id/live', route(async (s, req) => {
     const result = await s.liveControl(req.params.id, req.body);
     req.liveMessage = { type: 'live', eventId: result.id, live: result.live };
