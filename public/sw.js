@@ -2,7 +2,7 @@
 // ohne Internet startet (z. B. in der Aula ohne WLAN), und zeigt
 // Push-Benachrichtigungen an (z. B. „Neue Veranstaltung – Licht gesucht“).
 // Bei jeder Änderung an den Dateien VERSION hochzählen.
-const VERSION = 'v17';
+const VERSION = 'v18';
 const CACHE = `technik-inventar-${VERSION}`;
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
@@ -13,6 +13,7 @@ const FILES = [
   'shared/inventory.js', 'shared/script.js', 'shared/shifts.js', 'shared/guide.js', 'shared/auth.js', 'shared/xlsx.js', 'shared/excel-export.js',
   'js/views/patch.js', 'shared/patch.js', 'js/views/stage.js', 'shared/stage.js', 'js/views/palette.js',
   'js/views/team.js', 'js/views/templates.js', 'js/views/sessions.js', 'shared/sessions.js',
+  'js/screensaver.js', 'shared/clock.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

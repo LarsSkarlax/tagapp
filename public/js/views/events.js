@@ -214,7 +214,7 @@ export async function viewEvent(id, sectionId) {
   const t = today();
   const when = hasSessions(event)
     ? [dayOfText(event, t) || nextSessionText(event, t), dateRangeText(event) || fmtDate(event.date), sessionsSummary(event), event.location].filter(Boolean).join(' · ')
-    : [event.date ? `${relativeDay(event.date, t)}, ${fmtDate(event.date)}` : 'ohne Datum', event.time ? `${event.time} Uhr` : '', event.location].filter(Boolean).join(' · ');
+    : [event.date ? `${relativeDay(event.date, t)}, ${fmtDate(event.date)}` : 'ohne Datum', event.time ? `${event.time}${event.endTime ? `–${event.endTime}` : ''} Uhr` : '', event.location].filter(Boolean).join(' · ');
   return `
     <p class="crumbs"><a href="#/veranstaltungen">${icon('arrow-left')} Veranstaltungen</a></p>
     <div class="page-head">
@@ -345,7 +345,7 @@ async function sectionOverview(event) {
       <dl class="details">
         ${multi
           ? `<dt>Zeitraum</dt><dd>${esc(fmtDate(event.date))}${event.endDate !== event.date ? ` – ${esc(fmtDate(event.endDate))}` : ''} · ${esc(sessionsSummary(event))}</dd>`
-          : `<dt>Datum</dt><dd>${event.date ? esc(fmtDate(event.date)) : '–'}${event.time ? ` · ${esc(event.time)} Uhr` : ''}</dd>`}
+          : `<dt>Datum</dt><dd>${event.date ? esc(fmtDate(event.date)) : '–'}${event.time ? ` · ${esc(event.time)}${event.endTime ? `–${esc(event.endTime)}` : ''} Uhr` : ''}</dd>`}
         <dt>Ort</dt><dd>${esc(event.location) || '–'}</dd>
         ${used ? `<dt>Verbraucht</dt><dd>${esc(used)}</dd>` : ''}
         <dt>Notizen</dt><dd class="pre">${esc(event.notes) || '–'}</dd>
@@ -560,7 +560,7 @@ async function openEventDialog(id) {
   const form = $('form', dlg);
   form.reset();
   $('h2', dlg).textContent = id ? 'Veranstaltung bearbeiten' : 'Neue Veranstaltung';
-  for (const f of ['title', 'date', 'time', 'location', 'notes']) form.elements[f].value = event[f] ?? '';
+  for (const f of ['title', 'date', 'time', 'endTime', 'location', 'notes']) form.elements[f].value = event[f] ?? '';
   const sessions = event.sessions ?? [];
   shiftEditor($('#event-shifts', dlg), event.shifts ?? [], sessions);
   sessionEditor($('#event-sessions', dlg), sessions);
@@ -578,9 +578,9 @@ async function saveEvent(e) {
   e.preventDefault();
   const dlg = $('#event-dialog');
   const form = e.target;
-  const { title, date, time, location: place, notes } = form.elements;
+  const { title, date, time, endTime, location: place, notes } = form.elements;
   const sessions = readSessionEditor($('#event-sessions', dlg)).filter((x) => x.date);
-  const input = { title: title.value, date: date.value, time: time.value, location: place.value, notes: notes.value, sessions, shifts: readShiftEditor($('#event-shifts', dlg)) };
+  const input = { title: title.value, date: date.value, time: time.value, endTime: endTime.value, location: place.value, notes: notes.value, sessions, shifts: readShiftEditor($('#event-shifts', dlg)) };
   try {
     if (dlg.dataset.id) {
       // Fällt eine Rolle weg, in die sich schon jemand eingetragen hat? Lieber nachfragen.
