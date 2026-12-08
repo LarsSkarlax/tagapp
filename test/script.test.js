@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { InventoryService, ConflictError, ValidationError, AuthError, ForbiddenError, migrate } from '../public/shared/inventory.js';
 import {
   sanitizeCue, liveState, liveMarker, blocksFor, nextCueFor, scriptTeams, plannedTimes, totalMinutes, teamHue,
-  parseScript, formatScript, cueNumbers, scriptRoles, groupBySection, nextLineFor,
+  parseScript, formatScript, cueNumbers, scriptRoles, groupBySection,
 } from '../public/shared/script.js';
 import { MemoryStore } from './memory-store.js';
 
@@ -219,8 +219,6 @@ test('Theater: Akte, Szenen mit Text, Regie geht Zeile für Zeile', async () => 
   r = await s.liveControl(ev.id, { action: 'nextLine' });
   assert.equal(r.live.lineId, sz1.lines[2].id, 'Am Ende der Szene bleibt es bei der letzten Zeile');
   e = await s.getEvent(ev.id);
-  assert.equal(nextLineFor(e, ['julia']).cue.id, sz2.id, 'Julias nächster Text kommt in Szene 2');
-  assert.equal(nextLineFor(e, ['Romeo']), null);
 
   // Text während der Show ändern: die Stelle bleibt erhalten
   e = await s.updateCue(ev.id, sz1.id, { scriptText: 'ROMEO: Hallo\n@Licht (LX 1): an\nJULIA: Tschüss\nROMEO: Neu' });

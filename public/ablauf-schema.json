@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:technik-ag:ablauf:1",
+  "title": "Technik AG Ablauf",
+  "description": "Ablauf (Live-Script) einer Veranstaltung der Technik AG. Reihenfolge der cues = Reihenfolge im Ablauf.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "cues"
+  ],
+  "properties": {
+    "format": {
+      "const": "technik-ag-ablauf"
+    },
+    "version": {
+      "const": 1
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "Name der Veranstaltung oder des Stücks (nur zur Info)."
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "exportedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "cues": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "$ref": "#/$defs/cue"
+      }
+    }
+  },
+  "$defs": {
+    "cue": {
+      "type": "object",
+      "required": [
+        "type",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[\\w-]{1,64}$",
+          "description": "Nur beim Export der App. Beim Ersetzen bleibt der Baustein damit derselbe."
+        },
+        "type": {
+          "enum": [
+            "abschnitt",
+            "szene",
+            "programm",
+            "moderation",
+            "musik",
+            "rede",
+            "video",
+            "umbau",
+            "pause",
+            "einlass",
+            "ende"
+          ],
+          "description": "abschnitt = Akt / Abschnitt, szene = Szene, programm = Programmpunkt, moderation = Moderation, musik = Musik / Auftritt, rede = Rede, video = Video / Präsentation, umbau = Umbau, pause = Pause, einlass = Einlass, ende = Ende"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "time": {
+          "type": "string",
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+          "description": "Geplante Uhrzeit HH:MM (optional)."
+        },
+        "duration": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1440,
+          "description": "Dauer in Minuten (optional)."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Hinweis für alle."
+        },
+        "blocks": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/block"
+          },
+          "description": "Anweisungen an die Teams zu Beginn des Bausteins."
+        },
+        "lines": {
+          "type": "array",
+          "maxItems": 1500,
+          "items": {
+            "$ref": "#/$defs/line"
+          },
+          "description": "Textbuch: Zeile für Zeile."
+        }
+      }
+    },
+    "block": {
+      "type": "object",
+      "required": [
+        "team",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "team": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "z. B. Licht, Ton, Stage, Video"
+        },
+        "ref": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Cue-Nummer am Pult, z. B. LX 12"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      }
+    },
+    "line": {
+      "type": "object",
+      "required": [
+        "kind",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "dialog",
+            "direction",
+            "tech"
+          ]
+        },
+        "speaker": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Bei dialog: wer spricht."
+        },
+        "team": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Bei tech: welches Team."
+        },
+        "ref": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Bei tech: Cue-Nummer."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4000
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "dialog"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "speaker"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "tech"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "team"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
