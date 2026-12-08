@@ -1,5 +1,5 @@
 // Bereich „Einstellungen“ (⚙︎ oben) mit Unter-Reitern:
-//   Dieses Gerät      – Benachrichtigungen, Darstellung, Als App installieren (gilt nur hier)
+//   Dieses Gerät      – Benachrichtigungen, Darstellung, Studio-Uhr, Als App installieren (gilt nur hier)
 //   Daten & Sicherung – Speicherort, Datei, Sicherung (gilt für alle)
 //   Benutzer          – Benutzer anlegen/ändern, eigenes Passwort, Team-Labels (Licht, Ton …)
 //   Verlauf           – alle Änderungen, neueste zuerst
@@ -9,9 +9,10 @@
 import { ROLES, ROLE_LABEL, ROLE_INFO, SUGGESTED_TEAMS } from '../../shared/inventory.js';
 import { getStorageMode, setStorageMode } from '../backend.js';
 import { getTheme, setTheme, getContrast, setContrast } from '../theme.js';
+import { IDLE_CHOICES, getIdleMinutes, setIdleMinutes, getKeepAwake, setKeepAwake, idleLabel, openScreensaver } from '../screensaver.js';
 import { LinkedFile, canLinkFile, downloadJson, pickJsonFile } from '../storage/file-sync.js';
 import {
-  $, actions, esc, today, toast, confirmDialog, registerActions, registerChanges, historyHtml, loginHint, fmtDateTime, labelPills, areaHead,
+  $, actions, esc, today, toast, confirmDialog, registerActions, registerChanges, historyHtml, loginHint, fmtDateTime, labelPills, areaHead, icon,
 } from '../ui.js';
 
 export const linkedFile = new LinkedFile();
@@ -59,11 +60,37 @@ async function sectionDevice() {
       ${[['normal', 'Normal'], ['high', 'Hoch (High Contrast)']].map(([v, label]) =>
         `<label class="radio"><input type="radio" name="contrast" value="${v}" data-change="contrast" ${getContrast() === v ? 'checked' : ''}> ${label}</label>`).join('')}
     </section>
+    ${screensaverBlock()}
     <section class="card pad">
       <h2>Als App installieren</h2>
       <p class="muted small"><strong>iPad/iPhone:</strong> In Safari auf „Teilen“ → „Zum Home-Bildschirm“. <strong>Android:</strong> In Chrome im Menü „App installieren“. <strong>Windows/Mac:</strong> In Chrome/Edge rechts in der Adressleiste auf das Installieren-Symbol.</p>
     </section>`;
 }
+
+/** Bildschirmschoner „Studio-Uhr“ (js/screensaver.js). */
+function screensaverBlock() {
+  const minutes = getIdleMinutes();
+  const choices = IDLE_CHOICES.includes(minutes) ? IDLE_CHOICES : [...IDLE_CHOICES, minutes].sort((a, b) => a - b);
+  return `
+    <section class="card pad" id="studio-uhr">
+      <h2>Studio-Uhr (Bildschirmschoner)</h2>
+      <p class="muted small">Wird die App eine Weile nicht bedient, erscheint eine große Uhr mit Sekundenkranz. Daneben stehen Beginn und Ende der nächsten Show mit Countdown – praktisch am Pult oder auf einem iPad an der Bühne. Beenden: tippen oder eine Taste drücken. In der Live-Ansicht und bei offenen Fenstern startet sie nicht von selbst.</p>
+      <div class="row ss-settings">
+        <label>Starten<select data-change="screensaver-minutes">
+          ${choices.map((m) => `<option value="${m}" ${m === minutes ? 'selected' : ''}>${idleLabel(m)} ohne Bedienung</option>`).join('').replace('>Aus ohne Bedienung<', '>Aus (nur von Hand)<')}
+        </select></label>
+      </div>
+      ${'wakeLock' in navigator ? `<label class="check-option"><input type="checkbox" data-change="screensaver-awake" ${getKeepAwake() ? 'checked' : ''}> Bildschirm anlassen, solange die Uhr läuft</label>
+      <p class="muted small">Sonst schaltet das Gerät den Bildschirm nach seiner eigenen Zeit trotzdem aus.</p>` : ''}
+      <button class="btn" data-action="screensaver-now">${icon('clock')} Uhr jetzt zeigen</button>
+    </section>`;
+}
+
+registerActions({ 'screensaver-now': () => openScreensaver() });
+registerChanges({
+  'screensaver-minutes': (el) => { setIdleMinutes(Number(el.value)); toast(Number(el.value) ? `Studio-Uhr: ${idleLabel(Number(el.value)).toLowerCase()} ohne Bedienung.` : 'Studio-Uhr startet nicht mehr von selbst.'); },
+  'screensaver-awake': (el) => setKeepAwake(el.checked),
+});
 
 // ---------- Daten & Sicherung ----------
 
