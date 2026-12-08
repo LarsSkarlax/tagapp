@@ -234,6 +234,7 @@ export function migrate(input) {
     // Team-Besetzung und Uhrzeit (kamen nach v6 dazu, ohne Formatwechsel).
     event.shifts ??= [];
     event.time ??= '';
+    event.endTime ??= ''; // Ende (für die Studio-Uhr), ebenfalls ohne Formatwechsel
     // Mehrtägige Veranstaltungen mit Terminen (ebenfalls ohne Formatwechsel).
     event.sessions ??= [];
     event.endDate ??= '';
@@ -489,6 +490,7 @@ export function sanitizeEvent(input) {
     title: text(input.title, 'Veranstaltung', { required: true, max: 120 }),
     date: isoDate(input.date, 'Datum'),
     time: clock(input.time, 'Uhrzeit'),
+    endTime: clock(input.endTime, 'Ende'),
     location: text(input.location, 'Ort', { max: 120 }),
     notes: text(input.notes, 'Notizen', { max: 4000 }),
   };

@@ -17,6 +17,7 @@
 //   Wissen            -> views/knowledge.js   (#/wissen/<id> = Anleitung)
 //   Einstellungen (⚙︎) -> views/settings.js    (Dieses Gerät, Daten & Sicherung, Benutzer, Verlauf)
 //   Schnellsuche      -> views/palette.js     (Lupe oben, Strg+K oder „/“ – überall)
+//   Studio-Uhr        -> screensaver.js       (Bildschirmschoner nach x Minuten ohne Bedienung)
 // Ein neuer Bereich = neue Datei in views/ + Eintrag in PAGES + Link in index.html (nav.tabs).
 // Eine neue Unterseite eines Bereichs = Eintrag in PAGES + AREA_PARENT + AREA_TABS (ui.js).
 
@@ -40,6 +41,7 @@ import { initLive, viewLive } from './views/live.js';
 import { viewTemplates } from './views/templates.js';
 import { initPalette, rememberVisit } from './views/palette.js';
 import { initSettings, viewSettings, linkedFile, syncFile } from './views/settings.js';
+import { initScreensaver } from './screensaver.js';
 
 const PAGES = {
   start: () => viewHome(),
@@ -307,6 +309,7 @@ async function start() {
   });
   wireEvents();
   trackHeaderHeight();
+  initScreensaver({ getEvents: () => (locked() ? [] : backend.service.listEvents()) });
   await render();
   if (!backend.session.hasUsers || locked()) openLogin();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {

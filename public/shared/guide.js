@@ -32,6 +32,7 @@ Eine Veranstaltung hat ihre Reiter in der Reihenfolge, in der man arbeitet: **Ü
 - **Schnellsuche (🔍 oben, am Computer Strg+K bzw. ⌘K oder einfach „/“):** von jeder Seite aus in Sekunden ans Ziel. Ohne Eingabe stehen dort das, was gerade **live** läuft, die **nächste Veranstaltung** mit allen Reitern, **zuletzt Geöffnetes** und Befehle wie „Neue Veranstaltung“ oder „Dunkel schalten“. Mit Eingabe findet sie Veranstaltungen, Geräte (mit Lagerort, z. B. „📍 Kabelwagen 1 › Box 1“), Boxen, Anleitungen und Befehle. Ein Reiter lässt sich direkt mit angeben, z. B. „weihnacht kanäle“ oder „abiball regie“. Mit ↑/↓ wählen, Enter öffnet.
 - **Live-Knopf:** Läuft gerade ein Live-Script, steht oben auf jeder Seite ein roter **● Live**-Knopf. Ein Tipp öffnet die Live-Ansicht.
 - **Als App installieren:** iPad/iPhone in Safari „Teilen“ → „Zum Home-Bildschirm“. Android in Chrome „App installieren“. Windows/Mac in Chrome/Edge über das Installieren-Symbol in der Adressleiste. Danach startet die App auch ohne Internet.
+- **Studio-Uhr (Bildschirmschoner):** Wird die App eine Weile nicht bedient, erscheint eine große Uhr mit Sekundenkranz. Rechts daneben (im Hochformat darunter) stehen **Beginn** und **Ende** der nächsten bzw. laufenden Veranstaltung mit **Countdown** – bei mehrtägigen der heutige Termin, sonst die nächste Show. Kurz vor Beginn wird der Countdown gelb, in der letzten Minute rot, danach zählt er grün weiter. Für den Countdown bis zum Ende bei der Veranstaltung ein **Ende** eintragen. Wann sie startet (oder „Aus“), steht unter [Einstellungen › Dieses Gerät](#/einstellungen/geraet); sofort zeigen geht dort oder über die Schnellsuche („Uhr“). Beenden: tippen oder eine Taste drücken. In der Live-Ansicht und bei offenen Fenstern startet sie nicht von selbst.
 - **Dunkel-Modus:** Mond-/Sonnen-Knopf oben oder unter [Einstellungen › Dieses Gerät](#/einstellungen/geraet). „Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Dort lässt sich auch **hoher Kontrast** einschalten (reines Schwarz/Weiß, kräftige Linien) – hell und dunkel, z. B. bei Sonne oder am Pult. Schneller geht es mit dem Knopf „Kontrast“ im Reiter Kanäle.
 
 # Start
@@ -248,7 +249,7 @@ Im [Wissen](#/wissen) stehen Anleitungen und Tipps der AG, z. B. „Mischpult ei
 
 Unter [Einstellungen](#/einstellungen) (⚙︎):
 
-- **Dieses Gerät:** Benachrichtigungen, Darstellung (hell/dunkel, hoher Kontrast) und „Als App installieren“ – gilt nur für das Gerät, das man gerade in der Hand hat.
+- **Dieses Gerät:** Benachrichtigungen, Darstellung (hell/dunkel, hoher Kontrast), Studio-Uhr (Bildschirmschoner) und „Als App installieren“ – gilt nur für das Gerät, das man gerade in der Hand hat.
 - **Daten & Sicherung:** wo die Daten liegen, Datei verbinden, Sicherung speichern und einlesen – gilt für alle.
 - **Benutzer:** Admins legen Benutzer an, vergeben Rollen (Admin/Mitglied/Gast) und das Regie-Recht, setzen Passwörter zurück und deaktivieren Benutzer. Alle können Namen und Passwort selbst ändern.
 - **Team-Labels** wie Licht, Ton, Stage zeigen, wer was macht. Im Live-Script bestimmen sie, welche Anweisungen jemand sieht. Rechte ändern sie nicht.
