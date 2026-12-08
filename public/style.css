@@ -1106,7 +1106,8 @@ dialog.wide#cue-dialog textarea.script-text { min-height: 34vh; font-family: ui-
 /* Import / Export des Ablaufs */
 .ablauf-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .ablauf-row .btn { margin: 0; }
-#ablauf-dialog textarea.ablauf-text { min-height: 22vh; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .85rem; }
+#ablauf-dialog fieldset { min-width: 0; }
+#ablauf-dialog textarea.ablauf-text { width: 100%; min-height: 22vh; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .85rem; }
 .ablauf-preview p { margin: 0; padding: 8px 12px; border-radius: 10px; }
 .ablauf-ok { background: var(--ok-bg); color: var(--ok); }
 .ablauf-err { background: var(--bad-bg); color: var(--bad); }
