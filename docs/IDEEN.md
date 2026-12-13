@@ -27,7 +27,7 @@ Sortiert grob danach, was als Nächstes am meisten bringt. Nichts davon ist fest
 - **Wartung und Prüfungen:** DGUV V3 (Prüfung elektrischer Geräte) mit Prüfdatum und Erinnerung, Lampenstunden bei Scheinwerfern/Beamern.
 - **Reparaturen verfolgen:** Wer kümmert sich, wo ist das Gerät gerade, Kosten.
 - **Import aus Excel/CSV** (der Export nach Excel ist schon da), Export als PDF (z. B. für die Schulleitung oder den Förderverein).
-- **Veranstaltung als Excel/PDF** (Geräteliste und Ergebnis der Rückkontrolle).
+- **Veranstaltung als Excel** (Geräteliste und Ergebnis der Rückkontrolle). Die PDF-Mappe gibt es schon; das Ergebnis der Rückkontrolle fehlt dort noch.
 
 ## Veranstaltungen
 

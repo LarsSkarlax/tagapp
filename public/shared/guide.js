@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 13;
+export const GUIDE_REVISION = 14;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -97,6 +97,7 @@ Jede Veranstaltung hat eigene Reiter, sortiert wie die Arbeit abläuft:
 - **Bühne:** Bühnenpläne – wo steht was? Siehe „Bühnenplan“.
 - **Kanäle:** die Kanalbelegung von Mischpult und Stagebox – siehe unten.
 - **Ablauf:** das Live-Script – was passiert wann? Siehe nächster Abschnitt.
+- **PDF-Mappe** (Drucker-Knopf oben rechts): alles Wichtige zum Ausdrucken oder als PDF – z. B. für Hausmeister, Lehrkraft oder die Crew. Per Haken wählt man aus: **Termine** (bei mehrtägigen Veranstaltungen alle Proben, Aufbau, Shows und Abbau), **Team**, **Geräteliste** mit Lagerort und Kästchen zum Abhaken beim Packen, **Kanalbelegung** (nur belegte oder auch freie Kanäle) und die **Bühnenskizze** mit Legende. Den **ganzen Ablauf** (auf Wunsch mit Textbuch) gibt es nur per Haken, er ist standardmäßig aus. Als PDF: im Druckfenster „Als PDF speichern“ wählen.
 - *Nach der Veranstaltung:*
 - **Rückkontrolle:** nach der Veranstaltung jedes Gerät abhaken – ✓ vorhanden, ✗ fehlt, ! beschädigt, dazu Anzahl zurück und eine Notiz. Bei jedem Gerät steht, wer es wann markiert hat. Mehrere Leute können gleichzeitig abhaken.
 - **Sets** erscheinen als Block mit „✓ Komplett da“, um den ganzen Inhalt auf einmal abzuhaken.

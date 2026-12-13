@@ -225,6 +225,7 @@ export async function viewEvent(id, sectionId) {
       </div>
       <div class="page-head-actions">
         ${eventCta(event, t, { section: section.id })}
+        <a class="icon-only btn" href="#/mappe/${esc(event.id)}" title="PDF-Mappe: Termine, Kanäle, Bühne … zum Drucken" aria-label="PDF-Mappe drucken">${icon('printer')}</a>
         ${ctx.canEdit() ? `<button class="icon-only btn" data-action="edit-event" title="Veranstaltung bearbeiten" aria-label="Veranstaltung bearbeiten">${icon('pencil')}</button>` : ''}
       </div>
     </div>
