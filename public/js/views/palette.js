@@ -139,7 +139,7 @@ function commands() {
       { group: 'Befehle', icon: 'plus', title: 'Neuer Lagerort', run: act('new-location'), keys: 'neu lagerort wagen box anlegen' },
       { group: 'Befehle', icon: 'plus', title: 'Neue Anleitung', run: act('new-article'), keys: 'neu anleitung wissen anlegen' },
     ] : [{ group: 'Befehle', icon: 'user', title: 'Anmelden', run: act('login'), keys: 'anmelden login' }]),
-    { group: 'Befehle', icon: 'clock', title: 'Studio-Uhr zeigen', sub: 'Bildschirmschoner mit Countdown zur nächsten Show', run: () => openScreensaver(), keys: 'uhr studio-uhr bildschirmschoner screensaver countdown zeit' },
+    { group: 'Befehle', icon: 'clock', title: 'Studio-Uhr zeigen', sub: 'Bildschirmschoner mit Countdown zur nächsten Show', run: () => openScreensaver({ fullscreen: true }), keys: 'uhr studio-uhr vollbild bildschirmschoner screensaver countdown zeit' },
     { group: 'Befehle', icon: dark ? 'sun' : 'moon', title: dark ? 'Hell schalten' : 'Dunkel schalten', run: () => toggleTheme(), keys: 'dunkel hell modus theme nacht' },
   ];
 }

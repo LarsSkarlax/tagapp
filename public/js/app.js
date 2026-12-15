@@ -43,7 +43,7 @@ import { viewTemplates } from './views/templates.js';
 import { initMappe, viewMappe } from './views/mappe.js';
 import { initPalette, rememberVisit } from './views/palette.js';
 import { initSettings, viewSettings, linkedFile, syncFile } from './views/settings.js';
-import { initScreensaver } from './screensaver.js';
+import { initScreensaver, openScreensaver } from './screensaver.js';
 
 const PAGES = {
   start: () => viewHome(),
@@ -224,6 +224,8 @@ async function submitLogin(e) {
 
 registerActions({
   'toggle-theme': () => toggleTheme(),
+  // Uhr-Knopf oben in der Leiste: Studio-Uhr sofort, im Vollbild.
+  'open-clock': () => openScreensaver({ fullscreen: true }),
   'toggle-contrast': () => { toggleContrast(); render(); },
   login: () => openLogin(),
   'user-menu': () => {
