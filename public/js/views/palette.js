@@ -191,6 +191,7 @@ function searchEntries(q) {
       ...eventSections().filter((x) => x.id !== 'uebersicht').map((x) => ({
         label: x.label, icon: x.icon, words: norm(`${x.label} ${SECTION_WORDS[x.id] ?? ''}`), hash: (e) => `#/veranstaltungen/${e.id}/${x.id}`,
       })),
+      { label: 'PDF-Mappe', icon: 'printer', words: 'pdf-mappe mappe pdf drucken ausdrucken druck', hash: (e) => `#/mappe/${e.id}` },
       { label: 'Live-Ansicht', icon: 'play', words: 'live-ansicht jetzt', hash: (e) => `#/live/${e.id}`, cues: true },
       ...(ctx.canRegie() ? [{ label: 'Regie', icon: 'play', words: 'regie go weiterschalten', hash: (e) => `#/live/${e.id}/regie`, cues: true }] : []),
     ];
