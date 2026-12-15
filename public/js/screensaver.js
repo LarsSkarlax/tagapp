@@ -2,9 +2,11 @@
 // daneben Beginn und Ende der nächsten Show mit Countdowns.
 //
 // Startet nach einer einstellbaren Zeit ohne Bedienung (Einstellungen ›
-// Dieses Gerät, pro Gerät gespeichert) oder sofort über die Schnellsuche
-// („Uhr“) bzw. den Knopf in den Einstellungen. Beenden: tippen, klicken,
-// eine Taste drücken oder die Maus deutlich bewegen.
+// Dieses Gerät, pro Gerät gespeichert) oder sofort über den Uhr-Knopf oben in
+// der Leiste, die Schnellsuche („Uhr“) bzw. den Knopf in den Einstellungen.
+// Von Hand gestartet geht die Uhr zusätzlich ins echte Vollbild des Browsers
+// (js/fullscreen.js), wo das Gerät das kann. Beenden: tippen, klicken,
+// eine Taste drücken oder die Maus deutlich bewegen – das Vollbild endet mit.
 //
 // Startet NICHT, solange ein Dialog offen ist (nichts geht verloren), in der
 // Live-Ansicht (dort schaut die Crew mit) und wenn die App im Hintergrund ist.
@@ -12,6 +14,7 @@
 // Welche Veranstaltung gezeigt wird, steht in shared/clock.js.
 
 import { showTimes, countdownText, countdownState, dayText } from '../shared/clock.js';
+import { enterFullscreen, exitFullscreen, onFullscreenChange } from './fullscreen.js';
 
 const KEY = 'technik-inventar:screensaver'; // Minuten, „0“ = aus
 const AWAKE_KEY = 'technik-inventar:screensaver-awake'; // „1“ = Bildschirm anlassen
@@ -40,6 +43,7 @@ let events = [];
 let wakeLock = null;
 let openedAt = 0;
 let pointerStart = null;
+let ownFullscreen = false; // Vollbild von der Uhr selbst eingeschaltet?
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -146,8 +150,19 @@ async function requestWake() {
   try { wakeLock = await navigator.wakeLock.request('screen'); } catch { wakeLock = null; }
 }
 
-export async function openScreensaver() {
+/**
+ * Uhr zeigen. `fullscreen: true` (nur aus einem Klick heraus): zusätzlich
+ * echtes Vollbild, damit auch Browserleiste und Taskleiste verschwinden.
+ */
+export async function openScreensaver({ fullscreen = false } = {}) {
   if (overlay) return;
+  if (fullscreen) {
+    // Gleich zu Beginn aufrufen – der Browser erlaubt Vollbild nur direkt nach dem Klick.
+    enterFullscreen().then((ok) => {
+      if (ok && overlay) ownFullscreen = true;
+      else if (ok) exitFullscreen();
+    });
+  }
   overlay = build();
   document.body.append(overlay);
   document.documentElement.classList.add('ss-open');
@@ -172,6 +187,7 @@ export function closeScreensaver() {
   wakeLock?.release?.().catch(() => {});
   wakeLock = null;
   lastActivity = Date.now();
+  if (ownFullscreen) { ownFullscreen = false; exitFullscreen(); }
 }
 
 export const screensaverOpen = () => Boolean(overlay);
@@ -215,6 +231,8 @@ export function initScreensaver({ getEvents }) {
     if (document.visibilityState === 'visible') { lastActivity = Date.now(); if (overlay) requestWake(); }
   });
   window.addEventListener('tag:screensaver', () => openScreensaver());
+  // Mit Esc aus dem Vollbild: Uhr gleich mit beenden.
+  onFullscreenChange((on) => { if (!on && ownFullscreen) { ownFullscreen = false; closeScreensaver(); } });
   setInterval(() => {
     const minutes = getIdleMinutes();
     if (minutes > 0 && Date.now() - lastActivity >= minutes * 60000 && mayStart()) openScreensaver();

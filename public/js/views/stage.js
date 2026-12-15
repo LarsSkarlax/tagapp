@@ -481,8 +481,9 @@ function inspectorHtml(board, el) {
 }
 
 /** Liste aller Elemente – zum Nachschlagen und für den Ausdruck. */
-function legendHtml(board) {
-  const els = board.elements.filter((e) => !state.hidden.has(e.category || '') && e.shape !== 'text');
+function legendHtml(board, { print = false } = {}) {
+  const els = board.elements.filter((e) => (print || !state.hidden.has(e.category || '')) && e.shape !== 'text');
+  if (print && !els.length) return '';
   if (!els.length) {
     return board.edit && !board.base.length ? '' : board.base.length && !board.elements.length
       ? '<p class="muted small stage-empty-hint">Noch nichts auf dem Plan. Bausteine aus der Seitenleiste antippen.</p>' : '';
@@ -493,7 +494,7 @@ function legendHtml(board) {
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(el);
   }
-  const sel = new Set(selectedIds(board.key));
+  const sel = new Set(print ? [] : selectedIds(board.key));
   return `
     <section class="card pad stage-legend">
       <h3>Legende <span class="muted small">${plural(els.length, 'Element', 'Elemente')}</span></h3>
@@ -504,7 +505,7 @@ function legendHtml(board) {
           <tbody>${list.map((el) => {
             const item = el.itemId ? board.items?.find((i) => i.id === el.itemId) : null;
             const chan = el.channel ? channelText(el.channel, board.devices) : '';
-            return `<tr data-action="stage-pick" data-id="${esc(el.id)}" class="${sel.has(el.id) ? 'on' : ''}">
+            return `<tr ${print ? '' : `data-action="stage-pick" data-id="${esc(el.id)}"`} class="${sel.has(el.id) ? 'on' : ''}">
               <td class="st-l-icon">${typeIcon(el)}</td>
               <td><strong>${esc(el.label || (el.channel && board.channelLabel?.(el.channel)) || '')}</strong> <span class="muted">${esc(el.kind)}</span>
                 ${item ? `<br><span class="small">${esc(itemLabel(item))}</span>` : ''}
@@ -567,6 +568,32 @@ export async function sectionStage(event) {
       <span>${esc([event.date ? fmtDate(event.date) : '', venue?.name ?? event.location].filter(Boolean).join(' · '))}</span>
     </div>
     ${await boardHtml(board)}`;
+}
+
+/**
+ * Ein Bühnenplan als fertiges Blatt (für die PDF-Mappe, views/mappe.js):
+ * ganzer Plan mit allen Ebenen, ohne Bedienelemente, dazu die Legende.
+ */
+export function planSheetHtml(event, plan, { venues = [], items = [] } = {}) {
+  const { venue, elements: base } = planBase(plan, venues);
+  const size = planSize(plan, venues);
+  const devices = patchDevices(event);
+  const board = {
+    key: `print:${plan.id}`, title: `${event.title} – ${plan.name}`, ...size, base, elements: plan.elements, edit: false, devices, items,
+    channelLabel: (c) => devices.find((d) => d.id === c.deviceId)?.channels.find((x) => x.dir === c.dir && x.n === c.n)?.label ?? '',
+  };
+  const v = fullView(board);
+  const ordered = (list) => [...list.filter((e) => e.shape === 'area'), ...list.filter((e) => e.shape !== 'area')];
+  return `
+    <p class="muted small">${esc([venue ? `Ort: ${venue.name}` : plan.base ? 'Ort (Kopie)' : 'Freie Fläche', `${num(size.width)} × ${num(size.depth)} m`, plan.notes].filter(Boolean).join(' · '))}</p>
+    <div class="mp-plan" style="aspect-ratio: ${num(v.w)} / ${num(v.h)}">
+      <svg class="stage-svg-print" viewBox="${vbText(v)}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(`Bühnenplan ${board.title}`)}" xmlns="http://www.w3.org/2000/svg">
+        ${backgroundSvg(board)}
+        <g class="st-layer-base">${ordered(base).map((el) => elementSvg(el, board, { base: true })).join('')}</g>
+        <g class="st-layer">${ordered(plan.elements).map((el) => elementSvg(el, board)).join('')}</g>
+      </svg>
+    </div>
+    ${legendHtml(board, { print: true })}`;
 }
 
 async function stageEmpty(event) {
