@@ -1187,6 +1187,10 @@ kbd {
 }
 @media (max-width: 480px) { .search-btn { width: 34px; height: 34px; } }
 @media (max-width: 360px) { .brand-text { display: none; } }
+/* Handy: Platz für den Uhr-Knopf – Hell/Dunkel gibt es dort unter Einstellungen › Dieses Gerät,
+   und während einer Show (roter Live-Knopf) reicht das Logo ohne Schriftzug. */
+@media (max-width: 600px) { #theme-button { display: none; } }
+@media (max-width: 440px) { header:has(#live-link:not([hidden])) .brand-text { display: none; } }
 
 /* Schnellsuche */
 dialog.cmdk { width: min(640px, calc(100vw - 24px)); margin-top: min(12vh, 120px); overflow: hidden; }
@@ -1668,3 +1672,52 @@ html.ss-open, html.ss-open body { overflow: hidden; }
 }
 .ss-settings label { max-width: 440px; }
 .ss-settings + .check-option { margin-top: 10px; }
+
+/* ---------- Live-Ansicht im Vollbild (js/views/live.js, Knopf „Vollbild“) ---------- */
+.lv-full-btn {
+  display: inline-flex; align-items: center; gap: 7px; align-self: center; min-height: 40px; padding: 6px 13px;
+  border-radius: 10px; font: inherit; font-size: .88rem; font-weight: 650; cursor: pointer; white-space: nowrap;
+  color: inherit; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16);
+}
+.lv-full-btn .ico { width: 18px; height: 18px; }
+@media (hover: hover) { .lv-full-btn:hover { background: rgba(255, 255, 255, .16); } }
+@media (max-width: 640px) {
+  .lv-full-btn { min-height: 34px; padding: 0; width: 38px; justify-content: center; flex-shrink: 0; }
+  .lv-full-btn span { display: none; }
+}
+
+html.lv-full header, html.lv-full nav.tabs,
+html.lv-full .lv-switch, html.lv-full .live > p.muted.small, html.lv-full .regie-keys,
+html.lv-full .lv-rundown { display: none; }
+html.lv-full body[data-page="live"] main {
+  max-width: none;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+html.lv-full .lv-bar { padding: 10px 16px; }
+html.lv-full .lv-progress { margin: 10px 0; }
+html.lv-full .lv-teams { margin-bottom: 10px; }
+html.lv-full .live.regie .regie-bar { top: 0; }
+/* Schmal (Handy, iPad hoch): Textbuch kürzer, damit „Als Nächstes“ schnell kommt. */
+@media (max-width: 980px) {
+  html.lv-full .lv-now .lv-script .script-scroll { max-height: 30vh; }
+  html.lv-full body[data-page="live"] main { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+}
+
+/* Breite Bildschirme (Laptop, iPad quer): genau eine Bildschirmhöhe, nichts scrollt außer in den Karten. */
+@media (min-width: 981px) {
+  html.lv-full, html.lv-full body { overflow: hidden; }
+  html.lv-full .live {
+    display: flex; flex-direction: column;
+    height: calc(100dvh - max(10px, env(safe-area-inset-top)) - max(10px, env(safe-area-inset-bottom)));
+  }
+  html.lv-full .live > * { flex: none; }
+  html.lv-full .lv-grid { flex: 1 1 auto; min-height: 0; align-items: stretch; grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr); }
+  html.lv-full .lv-col-main { display: flex; min-height: 0; }
+  html.lv-full .lv-col-main > .lv-now { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+  html.lv-full .lv-col-side { min-height: 0; overflow: auto; align-content: start; }
+  html.lv-full .lv-now .lv-script { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 160px; }
+  html.lv-full .lv-now .lv-script .script-scroll { flex: 1 1 auto; max-height: none; min-height: 0; }
+  html.lv-full .lv-clock .mono { font-size: clamp(1.8rem, 3vw, 2.8rem); }
+  html.lv-full .lv-card h2 { font-size: clamp(1.7rem, 3vw, 2.6rem); }
+  html.lv-full .lv-timer-text { font-size: clamp(1.5rem, 2.6vw, 2.2rem); }
+}

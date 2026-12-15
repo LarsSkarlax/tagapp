@@ -18,6 +18,13 @@
 //   Beenden – und im Textbuch Zeile für Zeile mitgehen (Zeile antippen oder
 //   ↓/↑). Bedienbar auch mit Tastatur oder einer Presenter-Fernbedienung.
 //
+// Vollbild (Knopf oben rechts in der Kopfleiste): blendet Kopfzeile, Menü und
+//   Hinweise der App aus, schaltet – wo das Gerät es kann – das echte Vollbild
+//   des Browsers ein und ordnet alles so an, dass Uhr, Laufzeit, Fortschritt,
+//   JETZT, ALS NÄCHSTES, der eigene nächste Einsatz und die folgenden Bausteine
+//   ohne Scrollen auf einen Blick zu sehen sind (lange Texte scrollen in ihrer
+//   Karte). Beenden: Knopf, Esc oder Seite verlassen.
+//
 // Echtzeit: Mit Server kommt jeder Klick der Regie sofort auf alle Geräte
 // (backend.onLive, Server-Sent Events). Ohne Server nur in anderen Tabs
 // desselben Geräts.
@@ -26,8 +33,9 @@ import {
   liveState, liveMarker, scriptTeams, nextCueFor, blocksFor, techLinesFor, cueHasTeam,
   plannedTimes, cueNumbers, groupBySection, isSection, LIVE_STATUS_LABEL,
 } from '../../shared/script.js';
-import { $, $$, esc, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, today } from '../ui.js';
+import { $, $$, esc, icon, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, today } from '../ui.js';
 import { showFor, showAfter, sessionText, sessionTitle } from '../../shared/sessions.js';
+import { enterFullscreen, exitFullscreen, isFullscreen, onFullscreenChange } from '../fullscreen.js';
 import { cueBlocksHtml, cueIcon, cueTimeText, teamStyle, teamPill, scriptLinesHtml, linesSummary } from './script.js';
 
 let ctx;
@@ -40,6 +48,34 @@ export function initLive(context) {
   setInterval(tick, 1000);
   document.addEventListener('keydown', onKey);
   document.addEventListener('visibilitychange', () => { wakeLock = null; syncWakeLock(); });
+  // Mit Esc aus dem Browser-Vollbild: auch die Vollbild-Ansicht beenden.
+  onFullscreenChange((on) => { if (!on && fullMode.browser) setFullMode(false); });
+  // Live-Seite verlassen (z. B. über ←): Vollbild beenden.
+  window.addEventListener('hashchange', () => { if (fullMode.on && !location.hash.startsWith('#/live/')) setFullMode(false); });
+  // Esc beendet die Vollbild-Ansicht auch dort, wo es kein Browser-Vollbild gibt (iPhone).
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && fullMode.on && !$('dialog[open]')) setFullMode(false);
+  });
+}
+
+// ---------- Vollbild-Ansicht ----------
+
+const fullMode = { on: false, browser: false };
+
+async function setFullMode(on) {
+  fullMode.on = on;
+  document.documentElement.classList.toggle('lv-full', on);
+  if (on) {
+    // Vor jedem await aufrufen: Vollbild nur direkt aus dem Klick heraus erlaubt.
+    const ok = await enterFullscreen();
+    fullMode.browser = ok && fullMode.on;
+    if (ok && !fullMode.on) exitFullscreen();
+  } else {
+    const wasBrowser = fullMode.browser;
+    fullMode.browser = false;
+    if (wasBrowser && isFullscreen()) exitFullscreen();
+  }
+  if (document.body.dataset.page === 'live') ctx.render();
 }
 
 // ---------- Welche Teams will diese Person sehen? ----------
@@ -107,6 +143,7 @@ export async function viewLive(id, mode) {
       <div class="lv-clocks">
         <div class="lv-clock"><span class="lv-k">Uhrzeit</span><span class="mono" data-clock></span></div>
         ${st.live.startedAt && st.status !== 'off' ? `<div class="lv-clock lv-runtime"><span class="lv-k">${running ? 'Show läuft' : 'Dauer'}</span><span class="mono" ${running ? `data-since="${esc(st.live.startedAt)}"` : ''}>${running ? '' : esc(fmtElapsed(Date.parse(st.live.endedAt) - Date.parse(st.live.startedAt)))}</span></div>` : ''}
+        <button class="lv-full-btn" type="button" data-action="live-fullscreen" title="${fullMode.on ? 'Vollbild beenden (Esc)' : 'Vollbild: alles Wichtige auf einen Blick'}" aria-pressed="${fullMode.on}">${icon(fullMode.on ? 'shrink' : 'expand')}<span>${fullMode.on ? 'Beenden' : 'Vollbild'}</span></button>
       </div>
     </div>
     ${ctx.canRegie() ? `<div class="lv-switch">
@@ -432,6 +469,7 @@ registerActions({
     ctx.render();
   },
   'live-toggle-done': () => { showDone = !showDone; ctx.render(); },
+  'live-fullscreen': () => setFullMode(!fullMode.on),
   'live-next': () => control('next'),
   'live-prev': () => control('prev'),
   'live-next-line': () => control('nextLine'),

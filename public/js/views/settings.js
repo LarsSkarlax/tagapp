@@ -86,7 +86,7 @@ function screensaverBlock() {
     </section>`;
 }
 
-registerActions({ 'screensaver-now': () => openScreensaver() });
+registerActions({ 'screensaver-now': () => openScreensaver({ fullscreen: true }) });
 registerChanges({
   'screensaver-minutes': (el) => { setIdleMinutes(Number(el.value)); toast(Number(el.value) ? `Studio-Uhr: ${idleLabel(Number(el.value)).toLowerCase()} ohne Bedienung.` : 'Studio-Uhr startet nicht mehr von selbst.'); },
   'screensaver-awake': (el) => setKeepAwake(el.checked),
