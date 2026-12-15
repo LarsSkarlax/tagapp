@@ -42,6 +42,7 @@ import {
 } from '../../shared/script.js';
 import { $, $$, esc, icon, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, today } from '../ui.js';
 import { showFor, showAfter, sessionText, sessionTitle } from '../../shared/sessions.js';
+import { micsFor, micsInCue, wearerLabel, micName, micsEnabled, wantsMics, isMicTeam, MIC_TEAM } from '../../shared/mics.js';
 import { enterFullscreen, exitFullscreen, isFullscreen, onFullscreenChange } from '../fullscreen.js';
 import { cueBlocksHtml, cueIcon, cueTimeText, teamStyle, teamPill, scriptLinesHtml, linesSummary } from './script.js';
 
@@ -124,6 +125,8 @@ export async function viewLive(id, mode) {
   const numbers = cueNumbers(event.cues);
   const availableTeams = [...scriptTeams(event)];
   for (const t of [...(ctx.user()?.teams ?? []), ...teams]) if (!availableTeams.some((x) => same(x, t))) availableTeams.push(t);
+  // Mikrofon-Belegung eingeschaltet → eigenes Team „Mikros“ zur Auswahl.
+  if (micsEnabled(event) && !availableTeams.some(isMicTeam)) availableTeams.push(MIC_TEAM);
   const offline = ctx.backend.kind === 'server' && !ctx.backend.isConnected();
   const running = st.status === 'running';
 
@@ -214,6 +217,17 @@ export async function viewLive(id, mode) {
   const techAheadIn = techAhead ? cur.lines.indexOf(techAhead) - Math.max(st.lineIndex, -1) : 0;
   const myBlocksNow = cur ? blocksFor(cur, teams) : [];
 
+  // Mikrofon-Belegung: welche Mikros braucht diese Szene (aus den Namen im Textbuch)?
+  // Im Textbuch neben dem Namen nur kurz: der Kanal (das braucht der Ton), sonst der Name des Mikrofons.
+  // Nur für das Team „Mikros“ (nicht bei „Alle Teams“): dafür gibt es eine eigene Person.
+  const showMics = micsEnabled(event) && wantsMics(teams);
+  const micOf = (speaker) => !showMics ? '' : micsFor(event, speaker).map((r) => (r.channel ? `K${r.channel}` : micName(r))).join(' / ');
+  const micLine = (cue, { small = false } = {}) => {
+    const rows = cue && showMics ? micsInCue(event, cue) : [];
+    if (!rows.length) return '';
+    return `<p class="lv-mics ${small ? 'small' : ''}"><span class="lv-k">🎙 Mikrofone</span> ${rows.map((r) => `<span class="lv-mic"><strong>${esc(micName(r))}</strong>${r.channel ? ` <span class="muted">K${esc(r.channel)}</span>` : ''} ${esc(wearerLabel(r))}</span>`).join('')}</p>`;
+  };
+
   const nowCard = running && cur ? `
     <section class="lv-card lv-now ${mineNow ? 'mine' : ''}">
       <div class="lv-card-head">
@@ -230,6 +244,7 @@ export async function viewLive(id, mode) {
         ${timer(st.live.cueStartedAt, cur)}
       </div>
       ${cur.notes ? `<p class="lv-notes">ℹ︎ ${esc(cur.notes)}</p>` : ''}
+      ${micLine(cur)}
       ${cur.blocks.length ? `
         <div class="lv-actions">
           ${teams.length ? `<p class="lv-k">${myBlocksNow.length ? `Deine Anweisungen · ${esc(teams.join(', '))}` : `Nichts für ${esc(teams.join(', '))} zu Beginn`}</p>` : '<p class="lv-k">Anweisungen</p>'}
@@ -241,7 +256,7 @@ export async function viewLive(id, mode) {
           <div class="lv-script-head"><span class="lv-k">Textbuch</span><span class="muted small">${st.lineIndex >= 0 ? `Zeile ${st.lineIndex + 1} von ${cur.lines.length}` : linesSummary(cur.lines)}</span></div>
           <div class="script-scroll" data-script-scroll>
             ${st.lineIndex < 0 ? '<p class="muted small script-start">▸ Szene beginnt</p>' : ''}
-            ${scriptLinesHtml(cur.lines, { teams, current: st.lineIndex, clickable: regie, big: true })}
+            ${scriptLinesHtml(cur.lines, { teams, current: st.lineIndex, clickable: regie, big: true, micOf })}
           </div>
         </div>` : ''}
     </section>` : st.status === 'ended' ? `
@@ -275,6 +290,7 @@ export async function viewLive(id, mode) {
       <h3><span class="lv-num small">${numbers.get(upcoming.id)}</span> ${cueIcon(upcoming)} ${esc(upcoming.title)}</h3>
       ${upAt !== null ? `<p class="lv-eta" data-until="${isoAt(upAt)}" data-total="${cueSeconds(cur) ?? ''}" data-late="jeden Moment"><span class="lv-k" data-until-label="Beginnt in ca." data-late-label="Beginnt">Beginnt in ca.</span> <strong class="mono" data-until-text></strong></p>` : ''}
       ${upcoming.notes ? `<p class="lv-notes small">ℹ︎ ${esc(upcoming.notes)}</p>` : ''}
+      ${micLine(upcoming, { small: true })}
       ${cueBlocksHtml(upcoming, { teams })}
       ${upcoming.lines.length ? `<p class="muted small">📜 ${esc(linesSummary(upcoming.lines))}${teams.length && techLinesFor(upcoming, teams).length ? ` · ${plural(techLinesFor(upcoming, teams).length, 'Einsatz', 'Einsätze')} für dich im Text` : ''}</p>` : ''}
     </section>` : running ? `
@@ -295,7 +311,7 @@ export async function viewLive(id, mode) {
         <p><strong>${numbers.get(myNext.cue.id)}. ${esc(myNext.cue.title)}</strong>${cueTimeText(myNext.cue, times[myNext.index]) ? ` <span class="muted small">· ${esc(cueTimeText(myNext.cue, times[myNext.index]))}</span>` : ''}</p>
         ${cueBlocksHtml(myNext.cue, { teams })}
       </section>`;
-    } else if (!myNext && !mineNow) {
+    } else if (!myNext && !mineNow && !(showMics && teams.every(isMicTeam))) {
       myNextHtml = `<p class="lv-quiet muted small">Für ${esc(teams.join(', '))} steht im weiteren Ablauf nichts mehr an.</p>`;
     }
   }

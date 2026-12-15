@@ -62,8 +62,9 @@ export function cueBlocksHtml(cue, { teams = [], big = false } = {}) {
  *   teams     – Technik-Zeilen anderer Teams ausblenden (leer = alle zeigen)
  *   current   – Index der Zeile, an der die Regie steht (davor = schon gesprochen)
  *   clickable – Regie: Zeile antippen = „hier sind wir“
+ *   micOf     – Name → Mikrofon (Mikrofon-Belegung), steht klein neben dem Namen
  */
-export function scriptLinesHtml(lines, { teams = [], current = null, clickable = false, big = false } = {}) {
+export function scriptLinesHtml(lines, { teams = [], current = null, clickable = false, big = false, micOf = null } = {}) {
   if (!lines?.length) return '';
   return `<ol class="script-lines ${big ? 'big' : ''}">${lines.map((l, i) => {
     if (l.kind === 'tech' && !blockMatches(l, teams)) return '';
@@ -74,7 +75,7 @@ export function scriptLinesHtml(lines, { teams = [], current = null, clickable =
     }
     if (l.kind === 'direction') return `<li class="sl sl-direction ${state}" ${attrs}><span class="sl-text">${esc(l.text)}</span></li>`;
     return `<li class="sl sl-dialog ${state}" ${attrs}>
-      <span class="sl-speaker" ${teamStyle(l.speaker)}>${esc(l.speaker)}</span><span class="sl-text">${esc(l.text)}</span></li>`;
+      <span class="sl-speaker" ${teamStyle(l.speaker)}>${esc(l.speaker)}${micOf?.(l.speaker) ? ` <span class="sl-mic" title="Mikrofon">🎙 ${esc(micOf(l.speaker))}</span>` : ''}</span><span class="sl-text">${esc(l.text)}</span></li>`;
   }).join('')}</ol>`;
 }
 

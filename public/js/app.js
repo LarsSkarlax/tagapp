@@ -37,6 +37,7 @@ import { initTeam } from './views/team.js';
 import { initKnowledge, viewKnowledge } from './views/knowledge.js';
 import { initScript } from './views/script.js';
 import { initPatch } from './views/patch.js';
+import { initMics } from './views/mics.js';
 import { initStage, viewVenues } from './views/stage.js';
 import { initLive, viewLive } from './views/live.js';
 import { viewTemplates } from './views/templates.js';
@@ -293,7 +294,7 @@ async function start() {
     canRegie: () => canRunRegie(backend.session.user),
   };
   setHintUser(context.user);
-  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initStage, initMappe, initLive, initKnowledge, initSettings, initPalette]) init(context);
+  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initMics, initStage, initMappe, initLive, initKnowledge, initSettings, initPalette]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.

@@ -347,6 +347,28 @@ test('API: Kanalbelegung', async () => {
   assert.equal(defaults.body[1].outputs, 8);
 });
 
+test('API: Mikrofon-Belegung', async () => {
+  const ev = (await api('POST', '/api/events', { title: 'Theater', micsEnabled: true })).body;
+  assert.equal(ev.mics.enabled, true);
+  assert.equal((await api('POST', `/api/events/${ev.id}/mics/rows`, { rows: [{ mic: 'Headset 1' }] }, null)).status, 401);
+  const added = await api('POST', `/api/events/${ev.id}/mics/rows`, { rows: [{ mic: 'Headset 1' }, { mic: 'Headset 2' }] });
+  assert.equal(added.status, 201);
+  const [a, b] = added.body.mics.rows;
+  const upd = await api('PATCH', `/api/events/${ev.id}/mics/rows/${a.id}`, { person: 'Anna', role: 'Julia' });
+  assert.equal(upd.body.mics.rows[0].person, 'Anna');
+  const moved = await api('PUT', `/api/events/${ev.id}/mics/rows/${b.id}/position`, { index: 0 });
+  assert.equal(moved.body.mics.rows[0].id, b.id);
+  const removed = await api('DELETE', `/api/events/${ev.id}/mics/rows/${b.id}`);
+  assert.equal(removed.body.mics.rows.length, 1);
+  const other = (await api('POST', '/api/events', { title: 'Wiederholung' })).body;
+  const copied = await api('POST', `/api/events/${other.id}/mics/copy`, { fromEventId: ev.id, withPeople: true });
+  assert.equal(copied.status, 201);
+  assert.equal(copied.body.mics.rows[0].role, 'Julia');
+  const off = await api('PUT', `/api/events/${other.id}`, { micsEnabled: false, version: copied.body.version });
+  assert.equal(off.body.mics.enabled, false);
+  assert.equal(off.body.mics.rows.length, 1);
+});
+
 test('Liefert die Web-App aus', async () => {
   const res = await fetch(`${base}/`);
   assert.equal(res.status, 200);

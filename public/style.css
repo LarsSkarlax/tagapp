@@ -817,6 +817,84 @@ dialog .switch label { flex: 1; display: flex; align-items: center; justify-cont
   .patch-table tbody tr:nth-child(even) { background: none !important; }
   .patch-dir-tag { color: #000; background: none !important; border: 1px solid #000; }
 }
+/* Mikrofon-Belegung (Veranstaltung › Mikrofone) – nutzt die Tabelle der Kanalbelegung */
+.mic-stats { display: flex; gap: 6px; flex-wrap: wrap; }
+.mic-stat { display: inline-flex; align-items: baseline; gap: 5px; padding: 5px 11px; border-radius: 999px; background: var(--sunken); border: 1px solid var(--line); font-size: .88rem; color: var(--muted); }
+.mic-stat b { color: var(--text); font-size: 1rem; font-variant-numeric: tabular-nums; }
+.mic-stat.ok { border-color: var(--ok); }
+.mic-stat.warn { border-color: var(--warn-line, var(--warn)); }
+.mic-card { padding-top: 6px; padding-bottom: 6px; overflow-x: auto; }
+.mic-table { min-width: 760px; }
+.mic-table .mic-n { width: 3em; text-align: right; padding-right: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mic-table tbody .mic-n > span { display: inline-block; min-width: 2em; padding: 1px 6px; border-radius: 6px; text-align: center; }
+.mic-table tr.used .mic-n { color: var(--text); font-weight: 700; }
+.mic-table tr.used .mic-n > span { background: var(--accent-soft); color: var(--accent-soft-text); }
+.mic-table tbody tr.used > th { box-shadow: inset 3px 0 0 var(--accent); }
+.mic-table tbody tr.shared > th { box-shadow: inset 3px 0 0 var(--warn-solid, var(--warn)); }
+.mic-table tbody tr.same-mic > * { border-top: 0; }
+.mic-table tbody tr.same-mic .mic-name input { color: var(--muted); }
+.mic-table { table-layout: fixed; }
+.mic-table .mic-n { width: 2.8em; }
+.mic-table .mic-name { width: 27%; }
+.mic-table .mic-channel { width: 4.6em; }
+.mic-table .mic-person { width: 15%; }
+.mic-table .mic-role { width: 13%; }
+.mic-table .mic-scenes { width: 10%; }
+.mic-table .mic-actions { width: 96px; white-space: nowrap; text-align: right; }
+.mic-table .mic-actions .seg { width: 30px; min-height: 32px; padding: 0; }
+/* Knöpfe und Platzhalter erst zeigen, wenn man in der Zeile ist (Tabelle bleibt ruhig). */
+@media (hover: hover) { .mic-table tr:not(:hover):not(:focus-within) .mic-actions .seg { opacity: 0; } }
+.mic-table tr:not(:focus-within):not(:hover) input::placeholder { color: transparent; }
+.mic-table .mic-actions .seg:disabled { opacity: .3; }
+.mic-table tr.used .mic-name input, .mic-table tr.used .mic-person input { font-weight: 600; }
+.mic-name-wrap { display: flex; align-items: center; gap: 4px; }
+.mic-name-wrap input { flex: 1 1 auto; min-width: 0; }
+.mic-shared { flex-shrink: 0; }
+.mic-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--sunken) 70%, transparent); }
+.mic-notice { padding: 10px 14px; border: 1px solid var(--warn-line); border-radius: 12px; display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.mic-notice .chips { margin: 0; }
+.mic-start h2 { margin-top: 0; }
+.mic-start-row { align-items: flex-end; max-width: 460px; }
+.mic-start-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.mic-start-actions .btn, .mic-copy .btn { margin: 0; }
+.mic-copy { align-items: center; flex-wrap: wrap; }
+.mic-copy .toggle { margin: 0; }
+dialog label.event-option { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font-weight: 400; cursor: pointer; }
+dialog label.event-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.event-option input { margin-top: 3px; flex-shrink: 0; }
+.event-option strong { font-weight: 650; }
+/* Live-Ansicht: Mikrofone der Szene, im Textbuch neben dem Namen */
+.lv-mics { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 12px; }
+.lv-mics.small { margin: 6px 0 0; font-size: .9rem; }
+.lv-mics .lv-k { margin: 0 4px 0 0; }
+.lv-mic { display: inline-block; padding: 3px 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--card); }
+.sl-mic { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--line-strong); font-size: .78em; font-weight: 650; color: var(--muted); white-space: nowrap; letter-spacing: 0; text-transform: none; vertical-align: 1px; }
+@media (max-width: 640px) {
+  /* Auf dem Handy wird jede Zeile zu einer kleinen Karte. */
+  .mic-stat { font-size: .78rem; padding: 3px 9px; }
+  .mic-stat b { font-size: .9rem; }
+  .mic-card { overflow: visible; }
+  .mic-table { min-width: 0; }
+  .mic-table tr { grid-template-columns: 2.4em minmax(0, 1fr) minmax(0, 1fr) auto !important; }
+  .mic-table .mic-n { grid-row: 1 / span 4; text-align: left; padding-top: 8px; }
+  .mic-table .mic-name { grid-column: 2 / 4; grid-row: 1; }
+  .mic-table .mic-channel { grid-column: 4; grid-row: 1; }
+  .mic-table .mic-channel input { width: 4.5em; }
+  .mic-table .mic-person { grid-column: 2; }
+  .mic-table .mic-role { grid-column: 3 / -1; }
+  .mic-table .mic-scenes { grid-column: 2; }
+  .mic-table .mic-note { grid-column: 3 / -1; }
+  .mic-table .mic-actions { grid-column: 2 / -1; text-align: left; }
+  .mic-table tr:not(:focus-within) .mic-actions { display: none; }
+  .mic-table tr:not(:focus-within) :is(.mic-scenes, .mic-note):has(input:placeholder-shown) { display: none; }
+}
+@media print {
+  .mic-toolbar, .mic-notice, .mic-actions, .mic-shared, .mic-start-actions, main:has(.mic-table) .page-head, main:has(.mic-table) .crumbs { display: none !important; }
+  .mic-card { overflow: visible; border: 0 !important; padding: 0; }
+  .mic-table { min-width: 0; }
+  .mic-table tbody tr:nth-child(even) { background: none; }
+  .mic-table tbody tr > th { box-shadow: none !important; }
+}
 .entry.consumable { border-left-color: var(--line-strong); }
 .entry.consumable.status-vorhanden { border-left-color: var(--ok); }
 
@@ -1520,6 +1598,11 @@ dialog .cmdk-search { display: flex; font-size: 1rem; }
   .subnav-sticky a .count { left: calc(50% + 4px); }
 }
 .subnav .tab-short { display: none; }
+/* Viele Reiter (z. B. mit Mikrofonen): etwas enger, damit alle in eine Zeile passen */
+.subnav-sticky.many a { padding-left: 10px; padding-right: 10px; }
+@media (min-width: 1025px) { .subnav-sticky.many .tab-short { display: inline; } .subnav-sticky.many .tab-long { display: none; } }
+@media (max-width: 760px) { .subnav-sticky.many a { padding-left: 1px; padding-right: 1px; } .subnav-sticky.many .subnav-sep { margin: 0 -1px; } }
+@media (max-width: 400px) { .subnav-sticky.many a { font-size: .66rem; } }
 @media (max-width: 760px) {
   .subnav .tab-short { display: inline; }
   .subnav .tab-long { display: none; }

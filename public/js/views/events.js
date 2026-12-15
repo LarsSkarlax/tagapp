@@ -5,7 +5,9 @@
 // Danach (Rückkontrolle). Neue Funktionen – z. B. Packliste – werden einfach
 // als weiterer Eintrag in SECTIONS ergänzt: { id, label, group, render(event) }.
 // Der Reiter „Team“ (wer ist dabei?) steht in views/team.js, „Bühne“ in
-// views/stage.js, „Kanäle“ in views/patch.js, „Ablauf“ (Live-Script) in views/script.js.
+// views/stage.js, „Kanäle“ in views/patch.js, „Ablauf“ (Live-Script) in views/script.js,
+// „Mikrofone“ in views/mics.js. Reiter mit `when(event)` erscheinen nur, wenn
+// sie bei der Veranstaltung eingeschaltet sind (z. B. die Mikrofon-Belegung).
 
 import {
   CONDITION_LABEL, RETURN_STATUS_LABEL, summarizeReturnCheck, eventConsumption, placeIndex, amountText,
@@ -26,6 +28,8 @@ import { patchUsedCount } from '../../shared/patch.js';
 import { totalMinutes } from '../../shared/script.js';
 import { sectionStage, stageBadge } from './stage.js';
 import { stagePlans, stageElementCount } from '../../shared/stage.js';
+import { sectionMics, micsTile, micsBadge } from './mics.js';
+import { micsEnabled } from '../../shared/mics.js';
 
 let ctx; // { backend, render, handleError, canEdit }
 const state = { onlyOpen: false };
@@ -34,6 +38,7 @@ const state = { onlyOpen: false };
 // durch einen Strich getrennt, auf der Übersicht mit Überschrift).
 // summary(event): Kachel auf der Übersicht ({ value, sub, tone: 'ok' | 'warn' | 'live' | '' }).
 // hidden: kein eigener Reiter (Verlauf steht unten auf der Übersicht, „Alle“ führt hin).
+// when(event): Reiter nur zeigen, wenn das bei der Veranstaltung eingeschaltet ist.
 const GROUPS = { vorbereiten: 'Vorbereiten', danach: 'Nach der Veranstaltung' };
 const SECTIONS = [
   { id: 'uebersicht', label: 'Übersicht', icon: 'info', render: sectionOverview },
@@ -41,13 +46,17 @@ const SECTIONS = [
   { id: 'geraete', label: 'Geräte', icon: 'box', group: 'vorbereiten', render: sectionItems, summary: itemsSummary },
   { id: 'buehne', label: 'Bühne', icon: 'stage', group: 'vorbereiten', render: sectionStage, summary: stageSummary },
   { id: 'kanaele', label: 'Kanäle', icon: 'plug', group: 'vorbereiten', render: sectionPatch, summary: patchSummary },
+  { id: 'mikrofone', label: 'Mikrofone', short: 'Mikros', icon: 'mic', group: 'vorbereiten', render: sectionMics, summary: (e) => micsTile(e), when: micsEnabled },
   { id: 'ablauf', label: 'Ablauf', icon: 'list', group: 'vorbereiten', render: sectionScript, summary: scriptSummary },
   { id: 'rueckkontrolle', label: 'Rückkontrolle', short: 'Kontrolle', icon: 'check-square', group: 'danach', render: sectionReturnCheck, summary: returnSummary },
   { id: 'verlauf', label: 'Verlauf', icon: 'clock', hidden: true, render: sectionHistory },
 ];
 
-/** Reiter einer Veranstaltung (für die Schnellsuche und die Startseite). */
-export const eventSections = () => SECTIONS.map(({ id, label, icon: ico }) => ({ id, label, icon: ico ?? 'chevron' }));
+/** Reiter einer Veranstaltung (für die Schnellsuche und die Startseite). `when(event)`: nur falls eingeschaltet. */
+export const eventSections = () => SECTIONS.map(({ id, label, icon: ico, when }) => ({ id, label, icon: ico ?? 'chevron', when: when ?? (() => true) }));
+
+/** Reiter, die bei dieser Veranstaltung zu sehen sind. */
+const visibleSections = (event) => SECTIONS.filter((x) => !x.hidden && (!x.when || x.when(event)));
 
 export function initEvents(context) {
   ctx = context;
@@ -209,6 +218,7 @@ export async function viewEvent(id, sectionId) {
     ablauf: event.live?.status === 'running' ? '<span class="count live">Live</span>' : event.cues?.length ? `<span class="count">${event.cues.length}</span>` : '',
     kanaele: patchUsedCount(event) ? `<span class="count">${patchUsedCount(event)}</span>` : '',
     buehne: stageBadge(event),
+    mikrofone: micsEnabled(event) ? micsBadge(event) : '',
     rueckkontrolle: event.returnCheck.completedAt ? '<span class="count">✓</span>' : s.total && s.offen < s.total ? `<span class="count">${s.total - s.offen}/${s.total}</span>` : '',
   };
   const t = today();
@@ -229,8 +239,8 @@ export async function viewEvent(id, sectionId) {
         ${ctx.canEdit() ? `<button class="icon-only btn" data-action="edit-event" title="Veranstaltung bearbeiten" aria-label="Veranstaltung bearbeiten">${icon('pencil')}</button>` : ''}
       </div>
     </div>
-    <nav class="subnav subnav-sticky" aria-label="Abschnitte der Veranstaltung">
-      ${SECTIONS.filter((x) => !x.hidden).map((x, i, list) => `${i && x.group !== list[i - 1].group ? '<span class="subnav-sep" aria-hidden="true"></span>' : ''}<a href="#/veranstaltungen/${esc(event.id)}/${x.id}" class="${x === section ? 'active' : ''}" ${x === section ? 'aria-current="page"' : ''} ${x.group ? `title="${esc(GROUPS[x.group])}: ${esc(x.label)}"` : ''}>${x.icon ? icon(x.icon) : ''}${x.short ? `<span class="tab-long">${x.label}</span><span class="tab-short">${x.short}</span>` : `<span>${x.label}</span>`}${tabBadge[x.id] ?? ''}</a>`).join('')}
+    <nav class="subnav subnav-sticky ${visibleSections(event).length > 7 ? 'many' : ''}" aria-label="Abschnitte der Veranstaltung">
+      ${visibleSections(event).map((x, i, list) => `${i && x.group !== list[i - 1].group ? '<span class="subnav-sep" aria-hidden="true"></span>' : ''}<a href="#/veranstaltungen/${esc(event.id)}/${x.id}" class="${x === section ? 'active' : ''}" ${x === section ? 'aria-current="page"' : ''} ${x.group ? `title="${esc(GROUPS[x.group])}: ${esc(x.label)}"` : ''}>${x.icon ? icon(x.icon) : ''}${x.short ? `<span class="tab-long">${x.label}</span><span class="tab-short">${x.short}</span>` : `<span>${x.label}</span>`}${tabBadge[x.id] ?? ''}</a>`).join('')}
     </nav>
     <div id="event-view" data-event="${esc(event.id)}" data-version="${event.version}">
       ${await section.render(event)}
@@ -317,7 +327,7 @@ function overviewTiles(event) {
 }
 
 function groupTiles(event, group) {
-  return SECTIONS.filter((x) => x.group === group && !x.hidden).map((x) => {
+  return visibleSections(event).filter((x) => x.group === group).map((x) => {
     const sum = x.summary ? x.summary(event) : { value: '', sub: 'Öffnen' };
     return `
       <a class="card ov-tile ${sum.tone ? `tone-${sum.tone}` : ''}" href="#/veranstaltungen/${esc(event.id)}/${x.id}">
@@ -565,6 +575,7 @@ async function openEventDialog(id) {
   const sessions = event.sessions ?? [];
   shiftEditor($('#event-shifts', dlg), event.shifts ?? [], sessions);
   sessionEditor($('#event-sessions', dlg), sessions);
+  form.elements.mics.checked = micsEnabled(event);
   // Benachrichtigen gibt es beim Anlegen (mit Server). Danach im Reiter „Team“.
   const canPush = ctx.backend.kind === 'server' && !id;
   $('#event-notify-row', dlg).hidden = !canPush;
@@ -581,7 +592,7 @@ async function saveEvent(e) {
   const form = e.target;
   const { title, date, time, endTime, location: place, notes } = form.elements;
   const sessions = readSessionEditor($('#event-sessions', dlg)).filter((x) => x.date);
-  const input = { title: title.value, date: date.value, time: time.value, endTime: endTime.value, location: place.value, notes: notes.value, sessions, shifts: readShiftEditor($('#event-shifts', dlg)) };
+  const input = { title: title.value, date: date.value, time: time.value, endTime: endTime.value, location: place.value, notes: notes.value, sessions, shifts: readShiftEditor($('#event-shifts', dlg)), micsEnabled: form.elements.mics.checked };
   try {
     if (dlg.dataset.id) {
       // Fällt eine Rolle weg, in die sich schon jemand eingetragen hat? Lieber nachfragen.

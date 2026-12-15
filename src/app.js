@@ -267,6 +267,13 @@ export function createApp(store, {
   app.delete('/api/events/:id/patch/devices/:deviceId', route((s, req) => s.deletePatchDevice(req.params.id, req.params.deviceId)));
   app.patch('/api/events/:id/patch/devices/:deviceId/:dir/:n', route((s, req) => s.setPatchChannel(req.params.id, req.params.deviceId, req.params.dir, req.params.n, req.body)));
 
+  // Mikrofon-Belegung (wer trägt welches Mikrofon?)
+  app.post('/api/events/:id/mics/rows', route((s, req) => s.addMicRows(req.params.id, req.body?.rows, { afterId: req.body?.afterId }), 201));
+  app.patch('/api/events/:id/mics/rows/:rowId', route((s, req) => s.updateMicRow(req.params.id, req.params.rowId, req.body)));
+  app.delete('/api/events/:id/mics/rows/:rowId', route((s, req) => s.deleteMicRow(req.params.id, req.params.rowId)));
+  app.put('/api/events/:id/mics/rows/:rowId/position', route((s, req) => s.moveMicRow(req.params.id, req.params.rowId, req.body?.index)));
+  app.post('/api/events/:id/mics/copy', route((s, req) => s.copyMics(req.params.id, req.body?.fromEventId, { withPeople: Boolean(req.body?.withPeople) }), 201));
+
   // Orte und Bühnenpläne
   app.get('/api/venues', route((s) => s.listVenues()));
   app.post('/api/venues', route((s, req) => s.createVenue(req.body), 201));

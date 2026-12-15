@@ -108,7 +108,7 @@ const act = (name, dataset = {}) => () => {
   return actions[name]?.(el);
 };
 
-const SECTION_WORDS = { ablauf: 'live-script ablauf script cue textbuch regie', rueckkontrolle: 'rückkontrolle check zurück', kanaele: 'kanäle kanalbelegung patch mischpult stagebox sq5 allen heath', geraete: 'geräte packliste', team: 'team leute besetzung', buehne: 'bühne bühnenplan plan aufbau' };
+const SECTION_WORDS = { ablauf: 'live-script ablauf script cue textbuch regie', rueckkontrolle: 'rückkontrolle check zurück', kanaele: 'kanäle kanalbelegung patch mischpult stagebox sq5 allen heath', geraete: 'geräte packliste', team: 'team leute besetzung', buehne: 'bühne bühnenplan plan aufbau', mikrofone: 'mikrofone mikros mikrofon headset funk mic belegung' };
 
 function pages() {
   const edit = ctx.canEdit();
@@ -162,7 +162,7 @@ function emptyEntries() {
     if (next) {
       const when = [next.date ? relativeDay(next.date, t) : 'ohne Datum', next.time ? `${next.time} Uhr` : ''].filter(Boolean).join(' · ');
       out.push({ group: `Als Nächstes: ${next.title} (${when})`, icon: 'calendar', title: 'Übersicht', run: go(`#/veranstaltungen/${next.id}`) });
-      for (const x of sections.filter((s) => !['uebersicht', 'verlauf'].includes(s.id))) {
+      for (const x of sections.filter((s) => !['uebersicht', 'verlauf'].includes(s.id) && s.when(next))) {
         out.push({ group: `Als Nächstes: ${next.title} (${when})`, icon: x.icon, title: x.label, run: go(`#/veranstaltungen/${next.id}/${x.id}`) });
       }
       if (next.cues?.length && next.live?.status !== 'running') {
@@ -189,7 +189,7 @@ function searchEntries(q) {
     // Ziele innerhalb einer Veranstaltung: ihre Reiter, dazu Live-Ansicht und Regie.
     const targets = [
       ...eventSections().filter((x) => x.id !== 'uebersicht').map((x) => ({
-        label: x.label, icon: x.icon, words: norm(`${x.label} ${SECTION_WORDS[x.id] ?? ''}`), hash: (e) => `#/veranstaltungen/${e.id}/${x.id}`,
+        label: x.label, icon: x.icon, words: norm(`${x.label} ${SECTION_WORDS[x.id] ?? ''}`), hash: (e) => `#/veranstaltungen/${e.id}/${x.id}`, when: x.when,
       })),
       { label: 'PDF-Mappe', icon: 'printer', words: 'pdf-mappe mappe pdf drucken ausdrucken druck', hash: (e) => `#/mappe/${e.id}` },
       { label: 'Live-Ansicht', icon: 'play', words: 'live-ansicht jetzt', hash: (e) => `#/live/${e.id}`, cues: true },
@@ -211,6 +211,7 @@ function searchEntries(q) {
       if (!tabWords.length || !rest.length || !allIn(rest, base)) continue;
       for (const x of targets) {
         if (x.cues && !e.cues?.length) continue;
+        if (x.when && !x.when(e)) continue;
         if (!tabWords.some((w) => x.words.includes(w))) continue;
         evOut.push({ group: 'Veranstaltungen', icon: x.icon, title: `${e.title} › ${x.label}`, sub: when, run: go(x.hash(e)) });
       }

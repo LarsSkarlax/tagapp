@@ -199,6 +199,12 @@ export class RemoteService {
   deletePatchDevice(eventId, deviceId) { return this.#call('DELETE', `/events/${eventId}/patch/devices/${deviceId}`); }
   setPatchChannel(eventId, deviceId, dir, n, input) { return this.#call('PATCH', `/events/${eventId}/patch/devices/${deviceId}/${dir}/${n}`, input); }
 
+  addMicRows(eventId, rows, { afterId } = {}) { return this.#call('POST', `/events/${eventId}/mics/rows`, { rows, afterId }); }
+  updateMicRow(eventId, rowId, input) { return this.#call('PATCH', `/events/${eventId}/mics/rows/${rowId}`, input); }
+  deleteMicRow(eventId, rowId) { return this.#call('DELETE', `/events/${eventId}/mics/rows/${rowId}`); }
+  moveMicRow(eventId, rowId, index) { return this.#call('PUT', `/events/${eventId}/mics/rows/${rowId}/position`, { index }); }
+  copyMics(eventId, fromEventId, { withPeople = false } = {}) { return this.#call('POST', `/events/${eventId}/mics/copy`, { fromEventId, withPeople }); }
+
   listVenues() { return this.#call('GET', '/venues'); }
   getVenue(id) { return this.#call('GET', `/venues/${id}`); }
   createVenue(input) { return this.#call('POST', '/venues', input); }
