@@ -124,6 +124,15 @@ export function rolesWithoutMic(event, roles = []) {
 }
 
 /**
+ * Team für die Mikrofone. Die Mikrofon-Belegung steht in der Live-Ansicht nur
+ * bei denen, die dieses Team ausgewählt (oder als Label) haben – dafür gibt es
+ * bei größeren Stücken eine eigene Person. „Mikro“, „Mikrofone“ zählen auch.
+ */
+export const MIC_TEAM = 'Mikros';
+export const isMicTeam = (team = '') => /^mikro/i.test(String(team).trim());
+export const wantsMics = (teams = []) => teams.some(isMicTeam);
+
+/**
  * Welche Mikrofone gehören zu einem Namen im Textbuch („JULIA:“)?
  * Passt die Rolle oder die Person. Für die Live-Ansicht.
  */

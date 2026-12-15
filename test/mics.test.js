@@ -140,3 +140,12 @@ test('Mikrofon-Belegung: Name ohne Inventarnummer für die Live-Ansicht', async 
   assert.equal(micName({ mic: 'Sennheiser EW-D (M-01)', itemId: 'x' }), 'Sennheiser EW-D');
   assert.equal(micName({ mic: 'Headset (rot)', itemId: null }), 'Headset (rot)', 'ohne Verknüpfung bleibt der Name, wie er ist');
 });
+
+test('Mikrofon-Belegung: in der Live-Ansicht nur für das Team „Mikros“', async () => {
+  const { wantsMics, isMicTeam } = await import('../public/shared/mics.js');
+  assert.equal(wantsMics([]), false, '„Alle Teams“ zeigt keine Mikrofone');
+  assert.equal(wantsMics(['Ton', 'Licht']), false);
+  assert.equal(wantsMics(['Ton', 'Mikros']), true);
+  assert.equal(isMicTeam('mikrofone'), true);
+  assert.equal(isMicTeam('Mikro'), true);
+});

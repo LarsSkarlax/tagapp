@@ -232,7 +232,7 @@ Bei größeren Theaterstücken mit vielen Funkmikrofonen gibt es eine eigene Sei
 5. Oben steht, wie viele Mikrofone es gibt, wie viele vergeben und wie viele noch frei sind. Rollen aus dem Textbuch ohne Mikrofon stehen darunter – ein Tipp trägt die Rolle in die nächste freie Zeile ein.
 6. Gespeichert wird beim Verlassen eines Feldes, **Enter** springt eine Zeile tiefer. Mehrere Leute können gleichzeitig eintragen. „Drucken“ macht ein Blatt für Ton und Maske.
 
-In der **Live-Ansicht** steht bei jeder Szene, welche Mikrofone darin gebraucht werden, und im Textbuch neben dem Namen das Mikrofon der Rolle – so sieht der Ton sofort, welcher Kanal aufgehen muss.
+In der **Live-Ansicht** gibt es dafür das Team **Mikros**. Nur wer es oben unter „Anweisungen für“ auswählt (oder „Mikros“ als Team-Label hat), sieht bei jeder Szene, welche Mikrofone darin gebraucht werden, und im Textbuch neben dem Namen den Kanal (z. B. „K3“). Alle anderen – auch bei „Alle Teams“ – sehen die Mikrofone dort nicht.
 
 # Bühnenplan
 

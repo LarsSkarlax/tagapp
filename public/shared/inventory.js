@@ -132,7 +132,7 @@ export function sanitizeFileName(name) {
 }
 
 /** Vorschläge für Team-Labels und Wissens-Bereiche. Eigene sind jederzeit möglich. */
-export const SUGGESTED_TEAMS = ['Licht', 'Ton', 'Stage', 'Video', 'Leitung'];
+export const SUGGESTED_TEAMS = ['Licht', 'Ton', 'Mikros', 'Stage', 'Video', 'Leitung'];
 const MAX_TEAMS = 10;
 
 const SESSION_DAYS = 30;
