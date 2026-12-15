@@ -316,9 +316,9 @@
       <p class="muted small only-section">Ein Akt/Abschnitt gliedert den Ablauf (z. B. „1. Akt“). Beim Weiterschalten springt die Regie direkt zum ersten Baustein darin.</p>
       <div class="row not-section">
         <label>Uhrzeit (geplant)<input name="time" type="time"></label>
-        <label>Dauer in Minuten<input name="duration" type="number" min="0" max="1440" step="1" inputmode="numeric" placeholder="–"></label>
+        <label>Dauer (Min. oder Min:Sek)<input name="duration" type="text" maxlength="12" autocomplete="off" placeholder="z. B. 5 oder 3:42" data-input="cue-duration" aria-describedby="cue-duration-info"></label>
       </div>
-      <p class="muted small not-section">Ohne Uhrzeit rechnet die App sie aus dem Baustein davor (Uhrzeit + Dauer) aus.</p>
+      <p class="muted small not-section" id="cue-duration-info">Ohne Uhrzeit rechnet die App sie aus dem Baustein davor (Uhrzeit + Dauer) aus. Bei Musik, Tanz oder Video die genaue Länge eintragen (z. B. 3:42) – dann sehen live alle, wie lange es noch läuft.</p>
       <label>Hinweis für alle<textarea name="notes" rows="2" maxlength="2000" placeholder="z. B. Schulleitung kommt von links auf die Bühne"></textarea></label>
       <fieldset class="group not-section">
         <legend>Anweisungen je Team (zu Beginn)</legend>

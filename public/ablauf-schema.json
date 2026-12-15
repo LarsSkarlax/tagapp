@@ -81,6 +81,12 @@
           "maximum": 1440,
           "description": "Dauer in Minuten (optional)."
         },
+        "durationSec": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400,
+          "description": "Genaue Dauer in Sekunden (optional, z. B. 222 für einen Song mit 3:42). Geht vor duration."
+        },
         "notes": {
           "type": "string",
           "maxLength": 2000,

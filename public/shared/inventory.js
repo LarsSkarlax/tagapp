@@ -1402,7 +1402,10 @@ export class InventoryService {
       const event = find(data.events, eventId, 'Veranstaltung');
       const cue = find(event.cues, cueId, 'Baustein');
       checkVersion(cue, expectedVersion, 'Dieser Baustein');
-      Object.assign(cue, cueFields({ ...cue, ...input }, cue.lines));
+      const merged = { ...cue, ...input };
+      // Neue Dauer ohne Sekunden-Feld (z. B. „5“ oder „3:42“ aus dem Dialog): die alte sekundengenaue gilt nicht mehr.
+      if ('duration' in input && !('durationSec' in input)) delete merged.durationSec;
+      Object.assign(cue, cueFields(merged, cue.lines));
       touch(cue, user);
       this.#cueLog(data, user, event, `Live-Script: „${cue.title}“ geändert`);
       return event;
@@ -1522,7 +1525,7 @@ export class InventoryService {
   }
 
   /**
-   * Die Regie schaltet: { action: start|next|prev|goto|stop|reset, cueId, from }.
+   * Die Regie schaltet: { action: start|next|prev|goto|stop|reset|timer|…, cueId, from }.
    * Liefert { id, live }. Nur Start, Ende und Zurücksetzen kommen in den
    * Verlauf – sonst stünde dort jeder einzelne Klick.
    */
