@@ -26,7 +26,9 @@
 //                                shared/patch.js) und die Team-Besetzung
 //                                (shifts, siehe shared/shifts.js): Wie viele Leute
 //                                braucht es je Rolle, und wer hat sich eingetragen?
-//                                Dazu Bühnenpläne (stage, siehe shared/stage.js).
+//                                Dazu Bühnenpläne (stage, siehe shared/stage.js)
+//                                und bei Theaterstücken die Mikrofon-Belegung
+//                                (mics, siehe shared/mics.js).
 //   - Orte (venues):             Aula, Forum, Schulhof … als Vorlage für Bühnenpläne
 //   - Wissen (articles):         Anleitungen, optional mit Geräten verknüpft und
 //                                mit Datei-Anhängen (PDF, Bilder …). Die erste
@@ -57,6 +59,7 @@ import {
   venueFields, planFields, boardSize, elementPatch, newElementFields, elementContent, stageTypes, sanitizeStageTypes,
   presetElements, VENUE_PRESETS, MAX_VENUES, MAX_PLANS, MAX_ELEMENTS, stagePlans,
 } from './stage.js';
+import { micFields, newMicRow, MAX_MIC_ROWS, micRowUsed } from './mics.js';
 
 export const SCHEMA_VERSION = 7;
 
@@ -1076,6 +1079,7 @@ export class InventoryService {
         cues: [], live: emptyLive(),
         sessions,
         shifts: sanitizeShifts(input.shifts ?? [], [], undefined, { sessionIds: sessions.map((x) => x.id) }),
+        ...(input.micsEnabled ? { mics: { enabled: true, rows: [] } } : {}),
         version: 1, createdAt: ts, updatedAt: ts, updatedBy: userRef(user),
       };
       applySessionDates(event);
@@ -1099,6 +1103,11 @@ export class InventoryService {
       // Fällt ein Termin weg, fallen auch seine Rollen weg.
       else event.shifts = (event.shifts ?? []).filter((x) => !x.sessionId || sessionIds.includes(x.sessionId));
       if (event.live?.sessionId && !sessionIds.includes(event.live.sessionId)) event.live.sessionId = null;
+      // Mikrofon-Belegung ein-/ausschalten. Ausschalten blendet nur aus, die Einträge bleiben.
+      const micsBefore = Boolean(event.mics?.enabled);
+      if (input.micsEnabled !== undefined && Boolean(input.micsEnabled) !== micsBefore) {
+        event.mics = { rows: [], ...event.mics, enabled: Boolean(input.micsEnabled) };
+      }
       applySessionDates(event);
       touch(event, user);
       const after = shiftsText(event);
@@ -1106,6 +1115,7 @@ export class InventoryService {
       const text = [
         sessionsBefore !== sessionsAfter ? `Termine: ${sessionsAfter || '–'}` : '',
         before !== after ? `Besetzung: ${after || '–'}` : '',
+        micsBefore !== Boolean(event.mics?.enabled) ? `Mikrofon-Belegung ${event.mics.enabled ? 'eingeschaltet' : 'ausgeschaltet'}` : '',
       ].filter(Boolean).join(' · ') || 'Details geändert';
       this.#log(data, user, { type: 'event', entityId: id, entityName: event.title, action: 'update', text });
       return event;
@@ -1706,6 +1716,124 @@ export class InventoryService {
         device.channels.push(channel);
         device.channels.sort((a, b) => a.dir.localeCompare(b.dir) || a.n - b.n);
       }
+      return event;
+    });
+  }
+
+  // ======================= Mikrofon-Belegung =======================
+  //
+  // Wer trägt welches Mikrofon? Eine Tabelle pro Veranstaltung, die man beim
+  // Anlegen oder Bearbeiten einschaltet (micsEnabled). Siehe shared/mics.js.
+  // Felder einer Zeile werden ohne Versionsprüfung gespeichert (nur das
+  // geänderte Feld), damit mehrere Leute gleichzeitig eintragen können.
+
+  #micsOf(event) {
+    event.mics ??= { enabled: true, rows: [] };
+    event.mics.rows ??= [];
+    return event.mics;
+  }
+
+  #micLog(data, user, event, text) {
+    this.#log(data, user, { type: 'event', entityId: event.id, entityName: event.title, action: 'mics', text });
+  }
+
+  #checkMicItem(data, fields) {
+    if (fields.itemId && !data.items.some((i) => i.id === fields.itemId)) throw new NotFoundError('Eintrag im Inventar nicht gefunden.');
+  }
+
+  /**
+   * Fügt Zeilen hinzu, z. B. [{ mic: 'Headset 1' }, { mic: 'Headset 2' }] oder
+   * eine leere Zeile ([{}]). Schaltet die Seite ein, falls sie aus war.
+   * `afterId`: hinter dieser Zeile einfügen (sonst ans Ende). Liefert die Veranstaltung.
+   */
+  async addMicRows(eventId, list = [{}], { afterId } = {}) {
+    const user = await this.#requireUser();
+    if (!Array.isArray(list) || !list.length) throw new ValidationError('Bitte mindestens eine Zeile angeben.');
+    const clean = list.map((r) => micFields(r ?? {}));
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const mics = this.#micsOf(event);
+      if (mics.rows.length + clean.length > MAX_MIC_ROWS) throw new ValidationError(`Höchstens ${MAX_MIC_ROWS} Zeilen pro Mikrofon-Belegung.`);
+      for (const f of clean) this.#checkMicItem(data, f);
+      const ts = now();
+      const rows = clean.map((f) => newMicRow(newId(), f, { updatedAt: ts, updatedBy: userRef(user) }));
+      const at = afterId ? mics.rows.findIndex((r) => r.id === afterId) : -1;
+      mics.rows.splice(at >= 0 ? at + 1 : mics.rows.length, 0, ...rows);
+      mics.enabled = true;
+      const names = rows.map((r) => r.mic).filter(Boolean);
+      this.#micLog(data, user, event, names.length ? `Mikrofone: ${names.join(', ')} hinzugefügt` : 'Mikrofone: Zeile hinzugefügt');
+      return event;
+    });
+  }
+
+  /** Ändert Felder einer Zeile (mic, channel, person, role, scenes, note, itemId). */
+  async updateMicRow(eventId, rowId, input = {}) {
+    const user = await this.#requireUser();
+    const fields = micFields(input);
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const row = find(this.#micsOf(event).rows, rowId, 'Zeile');
+      this.#checkMicItem(data, fields);
+      Object.assign(row, fields, { updatedAt: now(), updatedBy: userRef(user) });
+      return event;
+    });
+  }
+
+  async deleteMicRow(eventId, rowId) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const mics = this.#micsOf(event);
+      const row = find(mics.rows, rowId, 'Zeile');
+      mics.rows = mics.rows.filter((r) => r.id !== rowId);
+      if (micRowUsed(row)) this.#micLog(data, user, event, `Mikrofone: ${[row.mic, row.person || row.role].filter(Boolean).join(' – ') || 'Zeile'} entfernt`);
+      return event;
+    });
+  }
+
+  /** Zeile an eine andere Stelle schieben (0 = ganz oben). */
+  async moveMicRow(eventId, rowId, toIndex) {
+    await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const mics = this.#micsOf(event);
+      const from = mics.rows.findIndex((r) => r.id === rowId);
+      if (from < 0) throw new NotFoundError('Zeile nicht gefunden.');
+      const [row] = mics.rows.splice(from, 1);
+      mics.rows.splice(Math.max(0, Math.min(mics.rows.length, Number(toIndex) || 0)), 0, row);
+      return event;
+    });
+  }
+
+  /**
+   * Übernimmt die Mikrofone einer anderen Veranstaltung (Name, Kanal, Notiz,
+   * Verknüpfung). Mit `withPeople` auch Person, Rolle und Szenen.
+   */
+  async copyMics(eventId, fromEventId, { withPeople = false } = {}) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const source = find(data.events, fromEventId, 'Veranstaltung');
+      if (source.id === event.id) throw new ValidationError('Bitte eine andere Veranstaltung wählen.');
+      const from = (source.mics?.rows ?? []).filter(micRowUsed);
+      if (!from.length) throw new ValidationError(`„${source.title}“ hat noch keine Mikrofon-Belegung.`);
+      const mics = this.#micsOf(event);
+      if (mics.rows.length + from.length > MAX_MIC_ROWS) throw new ValidationError(`Höchstens ${MAX_MIC_ROWS} Zeilen pro Mikrofon-Belegung.`);
+      const ts = now();
+      const known = new Set(data.items.map((i) => i.id));
+      // Geteilte Mikrofone ohne Personen nur einmal übernehmen.
+      const seen = new Set();
+      for (const r of from) {
+        const key = r.mic.trim().toLowerCase();
+        if (!withPeople && key && seen.has(key)) continue;
+        seen.add(key);
+        mics.rows.push(newMicRow(newId(), {
+          mic: r.mic, channel: r.channel, note: r.note, itemId: known.has(r.itemId) ? r.itemId : null,
+          ...(withPeople ? { person: r.person, role: r.role, scenes: r.scenes } : {}),
+        }, { updatedAt: ts, updatedBy: userRef(user) }));
+      }
+      mics.enabled = true;
+      this.#micLog(data, user, event, `Mikrofone aus „${source.title}“ übernommen${withPeople ? ' (mit Personen)' : ''}`);
       return event;
     });
   }

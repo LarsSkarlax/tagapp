@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 13;
+export const GUIDE_REVISION = 16;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -23,7 +23,7 @@ Die App hat vier Bereiche. Jeder hat oben eigene Reiter, so findet man alles an 
 
 Dazu oben rechts: **Einstellungen (⚙︎)** für dieses Gerät, Daten, Benutzer und Verlauf.
 
-Eine Veranstaltung hat ihre Reiter in der Reihenfolge, in der man arbeitet: **Übersicht** · *Vorbereiten:* **Team, Geräte, Bühne, Kanäle, Ablauf** · *Danach:* **Rückkontrolle**. Am Tag selbst führen **Live-Ansicht** und **Regie** oben rechts durch den Ablauf.
+Eine Veranstaltung hat ihre Reiter in der Reihenfolge, in der man arbeitet: **Übersicht** · *Vorbereiten:* **Team, Geräte, Bühne, Kanäle, Mikrofone** (nur wenn eingeschaltet)**, Ablauf** · *Danach:* **Rückkontrolle**. Am Tag selbst führen **Live-Ansicht** und **Regie** oben rechts durch den Ablauf.
 
 # Bedienung
 
@@ -96,6 +96,7 @@ Jede Veranstaltung hat eigene Reiter, sortiert wie die Arbeit abläuft:
 - **Geräte:** was mitkommt und in welcher Anzahl. Ein Set nimmt man mit einem Haken samt Inhalt mit.
 - **Bühne:** Bühnenpläne – wo steht was? Siehe „Bühnenplan“.
 - **Kanäle:** die Kanalbelegung von Mischpult und Stagebox – siehe unten.
+- **Mikrofone:** wer trägt welches Mikrofon? Nur bei Veranstaltungen, bei denen die Mikrofon-Belegung eingeschaltet ist – siehe „Mikrofon-Belegung“.
 - **Ablauf:** das Live-Script – was passiert wann? Siehe nächster Abschnitt.
 - *Nach der Veranstaltung:*
 - **Rückkontrolle:** nach der Veranstaltung jedes Gerät abhaken – ✓ vorhanden, ✗ fehlt, ! beschädigt, dazu Anzahl zurück und eine Notiz. Bei jedem Gerät steht, wer es wann markiert hat. Mehrere Leute können gleichzeitig abhaken.
@@ -219,6 +220,19 @@ Im Reiter **Kanäle** einer Veranstaltung steht, welcher Ein- und Ausgang am **M
 
 - Mit **„Bearbeiten“** beim Gerät ändert man Name, Typ und Anzahl der Ein- und Ausgänge (beim SQ5 nur den Namen), mit **„+ Gerät“** kommt z. B. eine zweite Stagebox dazu – auch hier mit Auswahl einer Vorlage.
 - Welche Standard-Geräte zur Auswahl stehen, legen Admins unter [Veranstaltungen › Vorlagen](#/vorlagen) fest. Feste Vorlagen wie das SQ5 stehen immer zur Auswahl.
+
+# Mikrofon-Belegung
+
+Bei größeren Theaterstücken mit vielen Funkmikrofonen gibt es eine eigene Seite **Mikrofone**: eine Tabelle, wer welches Mikrofon trägt. Kleinere Veranstaltungen brauchen das nicht, deshalb ist sie nur da, wenn man sie einschaltet.
+
+1. **Einschalten:** beim Anlegen der Veranstaltung oder später über „Bearbeiten“ (Stift oben rechts) den Haken **Mikrofon-Belegung** setzen. Dann erscheint der Reiter **Mikrofone** (am Handy „Mikros“) neben „Kanäle“. Ausschalten blendet den Reiter nur aus – die Einträge bleiben erhalten.
+2. **Mikrofone anlegen:** Anzahl und Name eingeben (z. B. 8 × „Headset“ → Headset 1 bis Headset 8). Steht schon ein Textbuch im Ablauf, kann man stattdessen für jede Rolle eine Zeile anlegen lassen. Oder man übernimmt die Mikrofone einer anderen Veranstaltung – wahlweise mit Personen und Rollen.
+3. Pro Zeile eintragen: **Mikrofon** (Vorschläge aus dem Inventar, ↗ öffnet das Gerät), **Kanal** am Pult, **Person** (wer trägt es?), **Rolle** (Vorschläge aus dem Textbuch), **Szenen** (z. B. „1–4“) und eine **Notiz** (z. B. „Batterie in der Pause wechseln“).
+4. **Teilen sich zwei ein Mikrofon** (Wechsel zwischen Szenen), kopiert man die Zeile mit ⧉: gleiches Mikrofon, andere Person. Die App markiert es als „geteilt“. Mit ↑ schiebt man eine Zeile nach oben, ✕ entfernt sie.
+5. Oben steht, wie viele Mikrofone es gibt, wie viele vergeben und wie viele noch frei sind. Rollen aus dem Textbuch ohne Mikrofon stehen darunter – ein Tipp trägt die Rolle in die nächste freie Zeile ein.
+6. Gespeichert wird beim Verlassen eines Feldes, **Enter** springt eine Zeile tiefer. Mehrere Leute können gleichzeitig eintragen. „Drucken“ macht ein Blatt für Ton und Maske.
+
+In der **Live-Ansicht** steht bei jeder Szene, welche Mikrofone darin gebraucht werden, und im Textbuch neben dem Namen das Mikrofon der Rolle – so sieht der Ton sofort, welcher Kanal aufgehen muss.
 
 # Bühnenplan
 

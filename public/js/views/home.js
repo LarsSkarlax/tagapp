@@ -9,6 +9,7 @@
 import { placeIndex, needsRestock, summarizeReturnCheck, CONDITION_LABEL } from '../../shared/inventory.js';
 import { esc, icon, plural, today, historyHtml, amount, stockPill } from '../ui.js';
 import { searchState, searchField, searchResults } from './search.js';
+import { micsEnabled, micSummary } from '../../shared/mics.js';
 import { eventRow, splitEvents, dateBadge, relativeDay, daysUntil, eventSections, focusDate, nextSessionText, dayOfText } from './events.js';
 import { hasSessions, sessionTitle } from '../../shared/sessions.js';
 import { liveState } from '../../shared/script.js';
@@ -233,6 +234,7 @@ function focusPanel(e, t) {
     btn(`${base}/geraete`, sectionIcon.geraete, 'Geräte', check.total ? plural(check.total, 'Eintrag', 'Einträge') : 'Noch nichts eingeplant'),
     e.cues?.length ? '' : btn(`${base}/ablauf`, sectionIcon.ablauf, 'Ablauf', 'Live-Script planen'),
     btn(`${base}/kanaele`, sectionIcon.kanaele, 'Kanäle', patch ? `${patch} belegt` : 'Belegung'),
+    micsEnabled(e) ? btn(`${base}/mikrofone`, sectionIcon.mikrofone, 'Mikrofone', micSummary(e).mics ? `${micSummary(e).assigned}/${micSummary(e).mics} vergeben` : 'Wer trägt welches?') : '',
     stagePlans(e).length ? btn(`${base}/buehne`, sectionIcon.buehne, 'Bühne', stagePlans(e).length === 1 ? 'Plan' : `${stagePlans(e).length} Pläne`) : '',
   ].filter(Boolean).join('');
   return `
