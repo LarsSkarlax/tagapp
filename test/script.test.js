@@ -4,6 +4,7 @@ import { InventoryService, ConflictError, ValidationError, AuthError, ForbiddenE
 import {
   sanitizeCue, liveState, liveMarker, blocksFor, nextCueFor, scriptTeams, plannedTimes, totalMinutes, teamHue,
   parseScript, formatScript, cueNumbers, scriptRoles, groupBySection,
+  parseDuration, durationText, formatDurationInput, cueSeconds, cueEndsAt, startsAt, totalSeconds,
 } from '../public/shared/script.js';
 import { MemoryStore } from './memory-store.js';
 
@@ -241,4 +242,81 @@ test('Theater: Akte, Szenen mit Text, Regie geht Zeile für Zeile', async () => 
   assert.equal(copy.lines.length, 4);
   assert.notEqual(copy.lines[0].id, sz1.lines[0].id);
   await assert.rejects(s.addCue(ev.id, { title: 'X', lines: [{ kind: 'dialog', speaker: '', text: 'ohne Rolle' }] }), ValidationError);
+});
+
+test('Dauer: Minuten oder Minuten:Sekunden', () => {
+  const cases = {
+    5: 300, '5': 300, '5 Min.': 300, '3:42': 222, '3.42': 222, '3,42': 222, "3'42": 222, '1,5': 90, '0:45': 45,
+    '45 s': 45, '90 Sek.': 90, '3 min 42 s': 222, '3m42s': 222, '1:05:30': 3930, '1:30 h': 5400, '2 h': 7200, '': null,
+  };
+  for (const [input, sec] of Object.entries(cases)) assert.equal(parseDuration(input), sec, `„${input}“`);
+  assert.equal(parseDuration(null), null);
+  for (const bad of ['lang', '3:75', '-2', '1441', '25 h']) assert.equal(parseDuration(bad), undefined, `„${bad}“ ist Unsinn`);
+  assert.equal(durationText(222), '3:42 Min.');
+  assert.equal(durationText(300), '5 Min.');
+  assert.equal(durationText(45), '45 Sek.');
+  assert.equal(durationText(222, { short: true }), '3:42');
+  assert.equal(durationText(300, { short: true }), '5′');
+  assert.equal(formatDurationInput(222), '3:42');
+  assert.equal(formatDurationInput(300), '5');
+  assert.equal(formatDurationInput(null), '');
+
+  const song = sanitizeCue({ type: 'musik', title: 'Tanz-AG', duration: '3:42' }, () => 'x');
+  assert.equal(song.duration, 4, 'Für ältere App-Versionen: aufgerundete Minuten');
+  assert.equal(song.durationSec, 222);
+  assert.equal(cueSeconds(song), 222);
+  const plain = sanitizeCue({ title: 'Rede', duration: '5' }, () => 'x');
+  assert.equal(plain.duration, 5);
+  assert.equal(plain.durationSec, null, 'Ganze Minuten brauchen keine Sekunden');
+  assert.equal(cueSeconds({ duration: 5 }), 300, 'Alte Bausteine ohne durationSec');
+  assert.equal(sanitizeCue({ title: 'Video', durationSec: 95 }, () => 'x').durationSec, 95);
+  assert.throws(() => sanitizeCue({ title: 'X', duration: 'lang' }, () => 'x'), /Minuten:Sekunden/);
+  assert.throws(() => sanitizeCue({ title: 'X', durationSec: 1.5 }, () => 'x'), /Dauer/);
+  assert.equal(sanitizeCue({ type: 'abschnitt', title: '1. Akt', duration: '3:42' }, () => 'x').durationSec, null);
+});
+
+test('Dauer: sekundengenau in Planung, Restzeit und „beginnt in“', async () => {
+  const store = new MemoryStore();
+  const s = new InventoryService(store, { actor: () => LARS });
+  const ev = await s.createEvent({ title: 'Weihnachtsfeier' });
+  await s.addCue(ev.id, { type: 'moderation', title: 'Begrüßung', time: '19:00', duration: '2:30' });
+  await s.addCue(ev.id, { type: 'musik', title: 'Tanz 1', duration: '3:42' });
+  await s.addCue(ev.id, { type: 'abschnitt', title: 'Teil 2' });
+  await s.addCue(ev.id, { type: 'video', title: 'Film', duration: '1:15' });
+  let event = await s.addCue(ev.id, { type: 'rede', title: 'Schulleitung' });
+  assert.deepEqual(plannedTimes(event.cues).map((t) => t.time), ['19:00', '19:03', '', '19:06', '19:07']);
+  assert.equal(totalSeconds(event.cues), 150 + 222 + 75);
+  assert.equal(totalMinutes(event.cues), 7);
+
+  const [begr, tanz, , film, rede] = event.cues;
+  assert.equal(cueEndsAt(event), null, 'Vor dem Start keine Restzeit');
+  await s.liveControl(event.id, { action: 'goto', cueId: tanz.id });
+  event = await s.getEvent(event.id);
+  const t0 = Date.parse(event.live.cueStartedAt);
+  assert.equal(cueEndsAt(event), t0 + 222000);
+  assert.equal(startsAt(event, 3), t0 + 222000, 'Der Abschnitt dazwischen zählt nicht');
+  assert.equal(startsAt(event, 4), t0 + 222000 + 75000);
+  assert.equal(startsAt(event, 1), null, 'Nur für spätere Bausteine');
+
+  // Musik erst später gestartet: Zeit neu zählen
+  await new Promise((r) => { setTimeout(r, 5); });
+  const live = (await s.liveControl(event.id, { action: 'timer' })).live;
+  assert.equal(live.cueId, tanz.id, 'Bleibt beim selben Baustein');
+  assert.ok(Date.parse(live.cueStartedAt) > t0);
+
+  // Ohne Dauer keine Restzeit, und danach kein „beginnt in“
+  await s.liveControl(event.id, { action: 'goto', cueId: rede.id });
+  assert.equal(cueEndsAt(await s.getEvent(event.id)), null);
+  await s.liveControl(event.id, { action: 'goto', cueId: begr.id });
+  assert.equal(startsAt(await s.getEvent(event.id), 4), Date.parse((await s.getEvent(event.id)).live.cueStartedAt) + (150 + 222 + 75) * 1000);
+
+  // Neue Dauer im Dialog ersetzt die sekundengenaue
+  event = await s.updateCue(event.id, film.id, { duration: '2' }, film.version);
+  const changed = event.cues.find((c) => c.id === film.id);
+  assert.equal(cueSeconds(changed), 120);
+  assert.equal(changed.durationSec, null);
+  event = await s.updateCue(event.id, film.id, { title: 'Film (neu)' }, changed.version);
+  assert.equal(cueSeconds(event.cues.find((c) => c.id === film.id)), 120, 'Andere Änderungen behalten die Dauer');
+  event = await s.updateCue(event.id, tanz.id, { title: 'Tanz 1 – Jazzdance' }, tanz.version);
+  assert.equal(cueSeconds(event.cues.find((c) => c.id === tanz.id)), 222);
 });

@@ -1114,6 +1114,24 @@ dialog.wide#cue-dialog textarea.script-text { min-height: 34vh; font-family: ui-
 .lv-timer.soon .lv-timer-text { color: var(--warn); }
 .lv-timer.over .lv-timer-bar > span { background: var(--bad-solid); }
 .lv-timer.over .lv-timer-text { color: var(--bad); }
+/* Restzeit (Baustein mit Dauer, z. B. Song 3:42) */
+.lv-timer .lv-k { line-height: 1; }
+.lv-timer.has-dur .lv-timer-text { font-size: clamp(1.6rem, 3.4vw, 2.4rem); line-height: 1.05; }
+.lv-timer-sub { font-size: .8rem; }
+.lv-timer.soon .lv-timer-text { animation: lv-pulse 1s steps(2, jump-none) infinite; }
+@keyframes lv-pulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .lv-timer.soon .lv-timer-text, .lv-left.soon .mono { animation: none; } }
+.lv-left { padding: 3px 10px 4px; margin: -4px 0; border-radius: 10px; background: rgba(74, 222, 128, .14); box-shadow: inset 0 0 0 1px rgba(74, 222, 128, .35); }
+.lv-left .mono { color: #86efac; }
+.lv-left.soon { background: rgba(251, 191, 36, .16); box-shadow: inset 0 0 0 1px rgba(251, 191, 36, .5); }
+.lv-left.soon .mono { color: #fcd34d; animation: lv-pulse 1s steps(2, jump-none) infinite; }
+.lv-left.over { background: rgba(248, 113, 113, .18); box-shadow: inset 0 0 0 1px rgba(248, 113, 113, .55); }
+.lv-left.over .mono { color: #fca5a5; }
+.lv-eta { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 8px; }
+.lv-eta strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.lv-eta.soon strong { color: var(--warn); }
+.lv-eta.over strong { color: var(--bad); font-family: inherit; }
+.field-error { color: var(--bad); }
 .lv-notes { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--text); font-size: 1.05rem; white-space: pre-wrap; }
 .lv-notes.small { font-size: .92rem; padding: 8px 12px; margin: 6px 0 0; }
 .lv-actions { margin: 4px 0 12px; }
@@ -1177,6 +1195,12 @@ dialog.wide#cue-dialog textarea.script-text { min-height: 34vh; font-family: ui-
   .lv-now-title { grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
   .lv-num { min-width: 44px; height: 44px; font-size: 1.25rem; border-radius: 11px; }
   .lv-timer { grid-column: 1 / -1; justify-items: stretch; min-width: 0; grid-template-columns: auto 1fr; align-items: center; }
+  .lv-timer.has-dur { grid-template-columns: auto auto 1fr; column-gap: 10px; }
+  .lv-timer.has-dur .lv-timer-sub { grid-column: 1 / -1; justify-self: end; }
+  .lv-clocks { flex-wrap: wrap; row-gap: 6px; }
+  .lv-left { margin: 0; order: -2; }
+  /* Mit Restzeit: der Vollbild-Knopf (falls vorhanden) rückt in deren Zeile. */
+  .lv-clocks:has(.lv-left) .lv-full-btn { order: -1; margin-left: auto; }
   .lv-row { grid-template-columns: 30px 46px minmax(0, 1fr) auto; gap: 8px; padding: 9px 10px; }
   .lv-row-teams { display: none; }
   .lv-row .lv-row-go { grid-column: auto; }
@@ -1265,6 +1289,10 @@ kbd {
 }
 @media (max-width: 480px) { .search-btn { width: 34px; height: 34px; } }
 @media (max-width: 360px) { .brand-text { display: none; } }
+/* Handy: Platz für den Uhr-Knopf – Hell/Dunkel gibt es dort unter Einstellungen › Dieses Gerät,
+   und während einer Show (roter Live-Knopf) reicht das Logo ohne Schriftzug. */
+@media (max-width: 600px) { #theme-button { display: none; } }
+@media (max-width: 440px) { header:has(#live-link:not([hidden])) .brand-text { display: none; } }
 
 /* Schnellsuche */
 dialog.cmdk { width: min(640px, calc(100vw - 24px)); margin-top: min(12vh, 120px); overflow: hidden; }
@@ -1751,3 +1779,140 @@ html.ss-open, html.ss-open body { overflow: hidden; }
 }
 .ss-settings label { max-width: 440px; }
 .ss-settings + .check-option { margin-top: 10px; }
+
+/* ---------- PDF-Mappe einer Veranstaltung (views/mappe.js) ---------- */
+.mappe-options { display: grid; gap: 10px; }
+.mappe-options > p { margin: 0; }
+.mp-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.mp-opts-extra { border-top: 1px solid var(--line); padding-top: 10px; }
+.mp-opt { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 12px; cursor: pointer; font-size: .92rem; color: var(--text); flex-direction: row; min-height: 44px; }
+.mp-opt input { margin-top: 3px; width: 18px; height: 18px; flex-shrink: 0; }
+.mp-opt > span { display: flex; flex-direction: column; }
+.mp-opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.mp-opt.disabled { opacity: .55; cursor: default; }
+.mp-subopt { border-style: dashed; align-items: center; }
+.mp-subopt input { margin-top: 0; }
+
+/* Das Blatt: auf dem Bildschirm wie Papier (auch im dunklen Modus), beim Drucken genauso. */
+.mappe-doc {
+  --text: #111; --muted: #555; --card: #fff; --line: #ccc; --line-strong: #999; --sunken: #f3f3f3;
+  background: #fff; color: #111; border-radius: 6px; box-shadow: 0 2px 16px rgba(0, 0, 0, .18);
+  padding: 18mm 16mm; max-width: 210mm; margin: 0 auto 24px; font-size: 10.5pt; line-height: 1.4;
+}
+.mappe-doc h1 { font-size: 22pt; margin: 2px 0 4px; }
+.mappe-doc h2 { font-size: 14pt; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 2px solid #111; }
+.mappe-doc h3 { font-size: 11.5pt; margin: 12px 0 6px; }
+.mappe-doc h4 { font-size: 10pt; margin: 6px 0 4px; }
+.mp-cover { margin-bottom: 18px; padding-bottom: 10px; border-bottom: 1px solid #ccc; }
+.mp-kicker { margin: 0; text-transform: uppercase; letter-spacing: .08em; font-size: 8.5pt; color: #555; font-weight: 700; }
+.mp-when { margin: 0 0 4px; font-size: 12pt; font-weight: 600; }
+.mp-part { margin: 0 0 18px; }
+.mp-muted { color: #555; font-weight: 400; }
+.mp-small { font-size: 8.5pt; margin: 0; }
+.mp-h-sub { font-size: 9.5pt; margin-left: 6px; }
+.mp-mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; color: #444; }
+.mp-nowrap { white-space: nowrap; }
+.mp-short { display: none; }
+.mp-num { text-align: right; width: 1%; white-space: nowrap; }
+.mp-open { display: inline-block; border: 1px solid #b45309; color: #b45309; border-radius: 999px; padding: 0 6px; font-size: 8.5pt; font-weight: 700; }
+.mp-details { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 10px 0 0; }
+.mp-details dt { font-weight: 700; color: #555; }
+.mp-details dd { margin: 0; }
+.mp-table { width: 100%; border-collapse: collapse; }
+.mp-table th, .mp-table td { text-align: left; vertical-align: top; padding: 4px 6px; border-bottom: 1px solid #ddd; }
+.mp-table thead th { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; color: #555; border-bottom: 1.5px solid #111; }
+.mp-table tr { break-inside: avoid; }
+.mp-table .mp-num { text-align: right; }
+.mp-table tr.mp-day-start td { border-top: 1.5px solid #999; }
+.mp-table tr.mp-group th { background: #f0f0f0; font-size: 9.5pt; padding-top: 6px; border-bottom: 1px solid #999; }
+.mp-box { width: 1%; font-size: 13pt; line-height: 1; text-align: center; }
+.mp-items tr.mp-in-set td:nth-child(3) { padding-left: 22px; }
+.mp-device { break-inside: avoid-page; margin-bottom: 10px; }
+.mp-dirs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.mp-patch { font-size: 9pt; }
+.mp-patch tr.mp-free td { color: #999; }
+.mp-plan { border: 1px solid #999; margin: 6px 0 10px; max-height: 170mm; }
+.mp-plan .stage-svg-print { display: block; width: 100%; height: 100%; }
+.mappe-doc .st-floor { fill: #fff; }
+.mappe-doc .st-grid { stroke: #ddd; opacity: 1; }
+.mappe-doc .st-edge { stroke: #555; }
+.mappe-doc .st-label { fill: #000; stroke: #fff; }
+.mappe-doc .st-ruler, .mappe-doc .st-sub, .mappe-doc .st-area-label { fill: #444; }
+.mappe-doc .stage-legend { border: 0; padding: 0; box-shadow: none; background: none; }
+.mappe-doc .stage-legend h3 { margin-top: 4px; }
+.mappe-doc .stage-legend-table { font-size: 9pt; }
+.mp-script td { font-size: 9.5pt; }
+.mp-block { margin-bottom: 2px; }
+.mp-lines { list-style: none; margin: 4px 0 0; padding: 0 0 0 8px; border-left: 2px solid #ddd; }
+.mp-line { margin: 1px 0; }
+.mp-direction { font-style: italic; color: #555; }
+.mp-tech { font-weight: 700; }
+@media screen and (max-width: 760px) {
+  .mappe-doc { padding: 16px 14px; font-size: 10pt; border-radius: 4px; }
+  .mappe-doc h1 { font-size: 17pt; }
+  .mp-opt { flex: 1 1 calc(50% - 4px); padding: 6px 10px; font-size: .86rem; }
+  .mp-opts-extra .mp-opt { flex-basis: 100%; }
+  .mp-table th, .mp-table td { padding: 4px 3px; }
+  .mp-long { display: none; }
+  .mp-short { display: inline; }
+  .mappe-doc .mp-nowrap { white-space: normal; }
+}
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+  body[data-page="mappe"] .mappe-screen { display: none !important; }
+  body[data-page="mappe"] { background: #fff; }
+  .mappe-doc { box-shadow: none; border-radius: 0; padding: 0; margin: 0; max-width: none; }
+  .mp-page { break-before: page; }
+  .mp-cover + .mp-page { break-before: auto; }
+  .mp-plan { max-height: 175mm; }
+  .mp-table thead { display: table-header-group; }
+}
+
+/* ---------- Live-Ansicht im Vollbild (js/views/live.js, Knopf „Vollbild“) ---------- */
+.lv-full-btn {
+  display: inline-flex; align-items: center; gap: 7px; align-self: center; min-height: 40px; padding: 6px 13px;
+  border-radius: 10px; font: inherit; font-size: .88rem; font-weight: 650; cursor: pointer; white-space: nowrap;
+  color: inherit; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16);
+}
+.lv-full-btn .ico { width: 18px; height: 18px; }
+@media (hover: hover) { .lv-full-btn:hover { background: rgba(255, 255, 255, .16); } }
+@media (max-width: 640px) {
+  .lv-full-btn { min-height: 34px; padding: 0; width: 38px; justify-content: center; flex-shrink: 0; }
+  .lv-full-btn span { display: none; }
+}
+
+html.lv-full header, html.lv-full nav.tabs,
+html.lv-full .lv-switch, html.lv-full .live > p.muted.small, html.lv-full .regie-keys,
+html.lv-full .lv-rundown { display: none; }
+html.lv-full body[data-page="live"] main {
+  max-width: none;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+html.lv-full .lv-bar { padding: 10px 16px; }
+html.lv-full .lv-progress { margin: 10px 0; }
+html.lv-full .lv-teams { margin-bottom: 10px; }
+html.lv-full .live.regie .regie-bar { top: 0; }
+/* Schmal (Handy, iPad hoch): Textbuch kürzer, damit „Als Nächstes“ schnell kommt. */
+@media (max-width: 980px) {
+  html.lv-full .lv-now .lv-script .script-scroll { max-height: 30vh; }
+  html.lv-full body[data-page="live"] main { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+}
+
+/* Breite Bildschirme (Laptop, iPad quer): genau eine Bildschirmhöhe, nichts scrollt außer in den Karten. */
+@media (min-width: 981px) {
+  html.lv-full, html.lv-full body { overflow: hidden; }
+  html.lv-full .live {
+    display: flex; flex-direction: column;
+    height: calc(100dvh - max(10px, env(safe-area-inset-top)) - max(10px, env(safe-area-inset-bottom)));
+  }
+  html.lv-full .live > * { flex: none; }
+  html.lv-full .lv-grid { flex: 1 1 auto; min-height: 0; align-items: stretch; grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr); }
+  html.lv-full .lv-col-main { display: flex; min-height: 0; }
+  html.lv-full .lv-col-main > .lv-now { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+  html.lv-full .lv-col-side { min-height: 0; overflow: auto; align-content: start; }
+  html.lv-full .lv-now .lv-script { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 160px; }
+  html.lv-full .lv-now .lv-script .script-scroll { flex: 1 1 auto; max-height: none; min-height: 0; }
+  html.lv-full .lv-clock .mono { font-size: clamp(1.8rem, 3vw, 2.8rem); }
+  html.lv-full .lv-card h2 { font-size: clamp(1.7rem, 3vw, 2.6rem); }
+  html.lv-full .lv-timer-text { font-size: clamp(1.5rem, 2.6vw, 2.2rem); }
+}

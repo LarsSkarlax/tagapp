@@ -11,6 +11,7 @@
 //     Orte            -> views/stage.js       (#/orte, #/orte/<id> = Ort mit Grundriss)
 //     Vorlagen        -> views/templates.js   (#/vorlagen: Kanalbelegung, Bühnen-Bausteine)
 //     Live / Regie    -> views/live.js        (#/live/<id>, #/live/<id>/regie)
+//     PDF-Mappe       -> views/mappe.js       (#/mappe/<id>: Termine, Kanäle, Bühne … zum Drucken)
 //   Inventar
 //     Geräte & Material -> views/inventory.js (#/inventar/<id> = Detailseite)
 //     Lagerorte       -> views/storage.js     (#/lager/<id> = Wagen/Box)
@@ -40,9 +41,10 @@ import { initMics } from './views/mics.js';
 import { initStage, viewVenues } from './views/stage.js';
 import { initLive, viewLive } from './views/live.js';
 import { viewTemplates } from './views/templates.js';
+import { initMappe, viewMappe } from './views/mappe.js';
 import { initPalette, rememberVisit } from './views/palette.js';
 import { initSettings, viewSettings, linkedFile, syncFile } from './views/settings.js';
-import { initScreensaver } from './screensaver.js';
+import { initScreensaver, openScreensaver } from './screensaver.js';
 
 const PAGES = {
   start: () => viewHome(),
@@ -54,9 +56,10 @@ const PAGES = {
   einstellungen: (section) => viewSettings(section),
   orte: (id) => viewVenues(id),
   vorlagen: () => viewTemplates(),
+  mappe: (id) => viewMappe(id),
 };
 /** Unterseiten: welcher Hauptreiter dabei hervorgehoben wird. */
-const AREA_PARENT = { live: 'veranstaltungen', orte: 'veranstaltungen', vorlagen: 'veranstaltungen', lager: 'inventar' };
+const AREA_PARENT = { mappe: 'veranstaltungen', live: 'veranstaltungen', orte: 'veranstaltungen', vorlagen: 'veranstaltungen', lager: 'inventar' };
 const DEFAULT_PAGE = 'start';
 const ALIASES = { suche: 'start' }; // alte Lesezeichen
 
@@ -109,7 +112,7 @@ async function render() {
     keepFocus(main, () => { main.innerHTML = html; });
     hydrateImages(main, backend.images);
     hydrateAttachments(main, backend.attachments);
-    if (id && page !== 'einstellungen') rememberVisit(page, decodeURIComponent(id), $('h1', main)?.textContent.trim());
+    if (id && !['einstellungen', 'mappe'].includes(page)) rememberVisit(page, decodeURIComponent(id), $('h1', main)?.textContent.trim());
     centerActiveTab(main);
   } catch (err) {
     main.innerHTML = `<p class="empty">${esc(err.message)}</p><p><a href="#/${page}">Zurück</a></p>`;
@@ -222,6 +225,8 @@ async function submitLogin(e) {
 
 registerActions({
   'toggle-theme': () => toggleTheme(),
+  // Uhr-Knopf oben in der Leiste: Studio-Uhr sofort, im Vollbild.
+  'open-clock': () => openScreensaver({ fullscreen: true }),
   'toggle-contrast': () => { toggleContrast(); render(); },
   login: () => openLogin(),
   'user-menu': () => {
@@ -289,7 +294,7 @@ async function start() {
     canRegie: () => canRunRegie(backend.session.user),
   };
   setHintUser(context.user);
-  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initMics, initStage, initLive, initKnowledge, initSettings, initPalette]) init(context);
+  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initMics, initStage, initMappe, initLive, initKnowledge, initSettings, initPalette]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.

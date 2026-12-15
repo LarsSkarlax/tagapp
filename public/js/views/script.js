@@ -15,6 +15,7 @@ import { SUGGESTED_TEAMS } from '../../shared/inventory.js';
 import {
   CUE_TYPES, CUE_TYPE, liveState, scriptTeams, scriptRoles, plannedTimes, totalMinutes, teamHue, blockMatches,
   isSection, cueNumbers, groupBySection, parseScript, formatScript, cueSearchText,
+  cueSeconds, durationText, parseDuration, formatDurationInput,
 } from '../../shared/script.js';
 import { readAblauf, exportAblauf, ablaufToText, ablaufSummary, aiPrompt } from '../../shared/ablauf.js';
 import { saveFile } from '../storage/file-sync.js';
@@ -91,11 +92,11 @@ export function linesSummary(lines = []) {
   ].filter(Boolean).join(' · ');
 }
 
-/** „19:05“ bzw. „ca. 19:10“ und „5 Min.“ */
+/** „19:05“ bzw. „ca. 19:10“ und „5 Min.“ bzw. „3:42 Min.“ */
 export function cueTimeText(cue, planned) {
   return [
     planned?.time ? `${planned.estimated ? 'ca. ' : ''}${planned.time}` : '',
-    cue.duration !== null && cue.duration !== undefined ? `${cue.duration} Min.` : '',
+    durationText(cueSeconds(cue)),
   ].filter(Boolean).join(' · ');
 }
 
@@ -262,6 +263,21 @@ function updateScriptInfo() {
   info.textContent = lines.length ? `Erkannt: ${linesSummary(lines)}` : 'Noch kein Text.';
 }
 
+/** Unter dem Feld „Dauer“: so hat die App die Eingabe verstanden. */
+const DURATION_INFO = 'Ohne Uhrzeit rechnet die App sie aus dem Baustein davor (Uhrzeit + Dauer) aus. Bei Musik, Tanz oder Video die genaue Länge eintragen (z. B. 3:42) – dann sehen live alle, wie lange es noch läuft.';
+function updateDurationInfo() {
+  const input = $('#cue-form [name=duration]');
+  const info = $('#cue-duration-info');
+  if (!input || !info) return;
+  const sec = parseDuration(input.value);
+  const bad = sec === undefined;
+  input.setCustomValidity(bad ? 'Bitte Minuten (z. B. 5) oder Minuten:Sekunden (z. B. 3:42) eingeben.' : '');
+  info.classList.toggle('field-error', bad);
+  info.textContent = bad ? 'Nicht verstanden – bitte Minuten (z. B. 5) oder Minuten:Sekunden (z. B. 3:42) eingeben.'
+    : sec !== null && !/^\d+$/.test(input.value.trim()) ? `= ${sec < 60 ? `${sec} Sek.` : `${Math.floor(sec / 60)} Min.${sec % 60 ? ` ${sec % 60} Sek.` : ''}`} – live sehen alle, wie lange es noch läuft.`
+      : DURATION_INFO;
+}
+
 function setDialogType(type) {
   const form = $('#cue-form');
   form.dataset.section = CUE_TYPE[type]?.section ? 'yes' : '';
@@ -286,7 +302,8 @@ async function openCueDialog({ eventId, cueId = null, type = 'programm', afterId
   form.elements.type.innerHTML = CUE_TYPES.map((x) => `<option value="${x.id}" ${x.id === t ? 'selected' : ''}>${x.icon} ${esc(x.label)}</option>`).join('');
   form.elements.title.value = cue?.title ?? defaultTitle;
   form.elements.time.value = cue?.time ?? '';
-  form.elements.duration.value = cue?.duration ?? '';
+  form.elements.duration.value = formatDurationInput(cueSeconds(cue));
+  updateDurationInfo();
   form.elements.notes.value = cue?.notes ?? '';
   form.elements.scriptText.value = formatScript(cue?.lines ?? []);
   // Bei Szenen ist das Textbuch gleich offen, sonst eingeklappt (wenn leer).
@@ -515,6 +532,7 @@ registerChanges({
   // Farbe der Zeile passt sich an, während man das Team eintippt.
   'cue-block-team': (el) => el.closest('.cue-block-row').style.setProperty('--th', teamHue(el.value)),
   'cue-script': () => updateScriptInfo(),
+  'cue-duration': () => updateDurationInfo(),
   'cue-type': (el) => setDialogType(el.value),
   'script-search': (el) => filterScript(el.value),
   'ablauf-preview': () => updateImportPreview(),

@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 16;
+export const GUIDE_REVISION = 17;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -32,7 +32,7 @@ Eine Veranstaltung hat ihre Reiter in der Reihenfolge, in der man arbeitet: **Ü
 - **Schnellsuche (🔍 oben, am Computer Strg+K bzw. ⌘K oder einfach „/“):** von jeder Seite aus in Sekunden ans Ziel. Ohne Eingabe stehen dort das, was gerade **live** läuft, die **nächste Veranstaltung** mit allen Reitern, **zuletzt Geöffnetes** und Befehle wie „Neue Veranstaltung“ oder „Dunkel schalten“. Mit Eingabe findet sie Veranstaltungen, Geräte (mit Lagerort, z. B. „📍 Kabelwagen 1 › Box 1“), Boxen, Anleitungen und Befehle. Ein Reiter lässt sich direkt mit angeben, z. B. „weihnacht kanäle“ oder „abiball regie“. Mit ↑/↓ wählen, Enter öffnet.
 - **Live-Knopf:** Läuft gerade ein Live-Script, steht oben auf jeder Seite ein roter **● Live**-Knopf. Ein Tipp öffnet die Live-Ansicht.
 - **Als App installieren:** iPad/iPhone in Safari „Teilen“ → „Zum Home-Bildschirm“. Android in Chrome „App installieren“. Windows/Mac in Chrome/Edge über das Installieren-Symbol in der Adressleiste. Danach startet die App auch ohne Internet.
-- **Studio-Uhr (Bildschirmschoner):** Wird die App eine Weile nicht bedient, erscheint eine große Uhr mit Sekundenkranz. Rechts daneben (im Hochformat darunter) stehen **Beginn** und **Ende** der nächsten bzw. laufenden Veranstaltung mit **Countdown** – bei mehrtägigen der heutige Termin, sonst die nächste Show. Kurz vor Beginn wird der Countdown gelb, in der letzten Minute rot, danach zählt er grün weiter. Für den Countdown bis zum Ende bei der Veranstaltung ein **Ende** eintragen. Wann sie startet (oder „Aus“), steht unter [Einstellungen › Dieses Gerät](#/einstellungen/geraet); sofort zeigen geht dort oder über die Schnellsuche („Uhr“). Beenden: tippen oder eine Taste drücken. In der Live-Ansicht und bei offenen Fenstern startet sie nicht von selbst.
+- **Studio-Uhr (Bildschirmschoner):** Wird die App eine Weile nicht bedient, erscheint eine große Uhr mit Sekundenkranz. Rechts daneben (im Hochformat darunter) stehen **Beginn** und **Ende** der nächsten bzw. laufenden Veranstaltung mit **Countdown** – bei mehrtägigen der heutige Termin, sonst die nächste Show. Kurz vor Beginn wird der Countdown gelb, in der letzten Minute rot, danach zählt er grün weiter. Für den Countdown bis zum Ende bei der Veranstaltung ein **Ende** eintragen. Wann sie startet (oder „Aus“), steht unter [Einstellungen › Dieses Gerät](#/einstellungen/geraet); sofort zeigen geht mit dem **Uhr-Knopf** oben in der Kopfzeile (🕒, dann im Vollbild), dort oder über die Schnellsuche („Uhr“). Beenden: tippen oder eine Taste drücken. In der Live-Ansicht und bei offenen Fenstern startet sie nicht von selbst.
 - **Dunkel-Modus:** Mond-/Sonnen-Knopf oben oder unter [Einstellungen › Dieses Gerät](#/einstellungen/geraet). „Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Dort lässt sich auch **hoher Kontrast** einschalten (reines Schwarz/Weiß, kräftige Linien) – hell und dunkel, z. B. bei Sonne oder am Pult. Schneller geht es mit dem Knopf „Kontrast“ im Reiter Kanäle.
 
 # Start
@@ -98,6 +98,7 @@ Jede Veranstaltung hat eigene Reiter, sortiert wie die Arbeit abläuft:
 - **Kanäle:** die Kanalbelegung von Mischpult und Stagebox – siehe unten.
 - **Mikrofone:** wer trägt welches Mikrofon? Nur bei Veranstaltungen, bei denen die Mikrofon-Belegung eingeschaltet ist – siehe „Mikrofon-Belegung“.
 - **Ablauf:** das Live-Script – was passiert wann? Siehe nächster Abschnitt.
+- **PDF-Mappe** (Drucker-Knopf oben rechts): alles Wichtige zum Ausdrucken oder als PDF – z. B. für Hausmeister, Lehrkraft oder die Crew. Per Haken wählt man aus: **Termine** (bei mehrtägigen Veranstaltungen alle Proben, Aufbau, Shows und Abbau), **Team**, **Geräteliste** mit Lagerort und Kästchen zum Abhaken beim Packen, **Kanalbelegung** (nur belegte oder auch freie Kanäle) und die **Bühnenskizze** mit Legende. Den **ganzen Ablauf** (auf Wunsch mit Textbuch) gibt es nur per Haken, er ist standardmäßig aus. Als PDF: im Druckfenster „Als PDF speichern“ wählen.
 - *Nach der Veranstaltung:*
 - **Rückkontrolle:** nach der Veranstaltung jedes Gerät abhaken – ✓ vorhanden, ✗ fehlt, ! beschädigt, dazu Anzahl zurück und eine Notiz. Bei jedem Gerät steht, wer es wann markiert hat. Mehrere Leute können gleichzeitig abhaken.
 - **Sets** erscheinen als Block mit „✓ Komplett da“, um den ganzen Inhalt auf einmal abzuhaken.
@@ -132,7 +133,7 @@ Beim Anlegen einer Veranstaltung legt man unter **„Wer wird gebraucht?“** fe
 Im Reiter **Ablauf** einer Veranstaltung plant ihr vorab, was wann passiert – wie ein Baukasten.
 
 1. Unten bei „Baustein hinzufügen“ eine Art wählen: Akt / Abschnitt, Szene, Programmpunkt, Moderation, Musik / Auftritt, Rede, Video, Umbau, Pause, Einlass oder Ende.
-2. Titel, geplante **Uhrzeit** und **Dauer** eintragen. Fehlt die Uhrzeit, rechnet die App sie aus dem Baustein davor aus („ca. 19:10“).
+2. Titel, geplante **Uhrzeit** und **Dauer** eintragen. Fehlt die Uhrzeit, rechnet die App sie aus dem Baustein davor aus („ca. 19:10“). Die Dauer geht in Minuten („5“) oder sekundengenau als Minuten:Sekunden („3:42“) – ideal für **Songs, Tänze und Videos**: Dann sehen live alle, wie lange das Stück noch läuft.
 3. Einen **Hinweis für alle** schreiben, z. B. „Schulleitung kommt von links“.
 4. Unter **Anweisungen je Team** mit „+ Licht“, „+ Ton“, „+ Stage“ … festlegen, was jedes Team tun muss. „Cue-Nr.“ ist z. B. die Nummer am Lichtpult oder der Track.
 5. Mit ↑ ↓ sortieren, mit ＋ einen Baustein dahinter einfügen, mit ⧉ kopieren. Mehrere Leute können gleichzeitig an verschiedenen Bausteinen arbeiten.
@@ -153,13 +154,15 @@ So schreibt man das Textbuch – eine Zeile pro Einsatz:
 **Während der Veranstaltung:**
 
 - **Regie** (Admins und Mitglieder mit **Regie-Recht**): großer **GO**-Knopf schaltet zum nächsten Baustein, „◀ Zurück“ einen zurück, „▶ Hierhin“ springt. Am Laptop geht das auch mit Leertaste, Pfeiltasten oder einer **Presenter-Fernbedienung** (Bild↓/Bild↑). Klicken zwei Leute gleichzeitig, wird trotzdem nur einmal weitergeschaltet.
+- Wurde die Musik oder das Video erst nach dem GO gestartet, zählt **⟲ Zeit neu** die Restzeit ab jetzt.
 - Hat ein Baustein ein Textbuch, geht die Regie darin **Zeile für Zeile** weiter: mit ▼ / ▲, den Pfeiltasten ↓ / ↑ oder durch Antippen einer Zeile. Alle Geräte scrollen mit.
 - **Live-Ansicht** für die Crew (auch für Gäste), aufgebaut wie ein Show-Monitor:
-  - **Kopfleiste** mit Uhrzeit und wie lange die Show schon läuft, darunter ein **Fortschrittsbalken** über alle Bausteine (rot = jetzt, orange unterstrichen = da hat dein Team etwas zu tun).
+  - **Kopfleiste** mit Uhrzeit und wie lange die Show schon läuft – hat der laufende Baustein eine Dauer, steht dort auch groß die **Restzeit** (auch im Vollbild), darunter ein **Fortschrittsbalken** über alle Bausteine (rot = jetzt, orange unterstrichen = da hat dein Team etwas zu tun).
   - **Anweisungen für:** Teams antippen (Licht, Ton …). Angemeldete sehen automatisch die Anweisungen ihrer **Team-Labels** (siehe Einstellungen › Benutzer). „Alle Teams“ zeigt alles.
-  - **JETZT**: der laufende Baustein mit Nummer, Laufzeit gegen geplante Dauer (Balken wird in der letzten Minute gelb, bei Überzeit rot), Hinweis für alle, **deine Anweisungen**, **„Gleich für dich“** (z. B. der nächste Lichtwechsel im Text) und das Textbuch mit der Zeile, an der die Regie steht.
-  - Rechts daneben (auf dem Handy darunter): **Als Nächstes** – hat dein Team dort etwas zu tun, heißt es **„Achtung · Standby“** und ist orange. Dazu **„Dein nächster Einsatz“** und die Bausteine **danach**.
+  - **JETZT**: der laufende Baustein mit Nummer und **Restzeit** („Noch 2:19“, darunter „1:23 von 3:42“; wird zum Schluss gelb und blinkt, bei Überzeit rot) – ohne Dauer steht dort, wie lange er schon läuft, Hinweis für alle, **deine Anweisungen**, **„Gleich für dich“** (z. B. der nächste Lichtwechsel im Text) und das Textbuch mit der Zeile, an der die Regie steht.
+  - Rechts daneben (auf dem Handy darunter): **Als Nächstes** – hat dein Team dort etwas zu tun, heißt es **„Achtung · Standby“** und ist orange. Mit Dauer steht dort, in wie vielen Minuten und Sekunden es losgeht. Dazu **„Dein nächster Einsatz“** (auch mit „ca. …“, wenn alle Dauern davor bekannt sind) und die Bausteine **danach**.
   - Unten der ganze **Ablauf** als Liste mit Uhrzeit, Dauer, den beteiligten Teams und deinen Anweisungen. Erledigte Bausteine werden zugeklappt.
+  - **Vollbild** (Knopf oben rechts neben der Uhr): blendet Kopfzeile und Menü der App aus und schaltet das Vollbild des Browsers ein. Auf Laptop und iPad quer passt dann alles Wichtige auf einen Bildschirm – Uhr, Laufzeit, Fortschritt, JETZT mit Anweisungen und Textbuch, Als Nächstes und Danach –, lange Texte scrollen in ihrer Karte. Geht auch in der Regie. Beenden: Knopf „Beenden“ oder Esc. Auf dem iPhone gibt es kein Browser-Vollbild; als App auf dem Home-Bildschirm läuft sie aber ohnehin ohne Browserleiste.
 - Läuft ein Live-Script, steht es auch ganz oben auf der Startseite und als roter **● Live**-Knopf in der Kopfzeile. Der Bildschirm bleibt in der Live-Ansicht an.
 
 > Damit alle Geräte live mitlesen, muss die App über den **gemeinsamen Server** geöffnet sein. Ohne Server läuft das Live-Script nur auf diesem einen Gerät.
@@ -200,11 +203,11 @@ Das Format im Überblick:
 \`\`\`
 
 - **type:** abschnitt (Akt / Abschnitt), szene, programm, moderation, musik, rede, video, umbau, pause, einlass, ende.
-- **time** (HH:MM) und **duration** (Minuten) sind freiwillig. **notes** = Hinweis für alle.
+- **time** (HH:MM) und **duration** (Minuten) sind freiwillig; sekundengenau (z. B. ein Song mit 3:42) zusätzlich **durationSec** in Sekunden (222). **notes** = Hinweis für alle.
 - **blocks** = Anweisungen an die Teams zu Beginn, mit **ref** = Cue-Nummer am Pult.
 - **lines** = Textbuch: **dialog** (mit **speaker**), **direction** (Regieanweisung), **tech** (Technik-Einsatz an dieser Stelle, mit **team**).
 
-Der **Ablauf-Text** ist dasselbe zum Lesen und Abtippen: \`# 1. Akt\` für einen Abschnitt, \`## Szene 1 – Auf dem Schiff\` für einen Baustein, darunter \`Art: Szene\`, \`Zeit: 19:05\`, \`Dauer: 9\`, \`Hinweis: …\`, Anweisungen als \`@Licht (LX 10): Blackout\` und nach \`Textbuch:\` der Text wie im Baustein.
+Der **Ablauf-Text** ist dasselbe zum Lesen und Abtippen: \`# 1. Akt\` für einen Abschnitt, \`## Szene 1 – Auf dem Schiff\` für einen Baustein, darunter \`Art: Szene\`, \`Zeit: 19:05\`, \`Dauer: 9\` (oder \`Dauer: 3:42\` = Minuten:Sekunden), \`Hinweis: …\`, Anweisungen als \`@Licht (LX 10): Blackout\` und nach \`Textbuch:\` der Text wie im Baustein.
 
 # Kanalbelegung
 

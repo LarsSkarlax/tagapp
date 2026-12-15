@@ -6,17 +6,30 @@
 //     darunter ein Fortschrittsbalken über alle Bausteine.
 //   - „Anweisungen für“: welche Teams man sehen will (Licht, Ton …).
 //     Angemeldete sehen zuerst ihre eigenen Team-Labels.
-//   - JETZT: der laufende Baustein groß, mit Laufzeit gegen geplante Dauer,
+//   - JETZT: der laufende Baustein groß, mit Restzeit (bei eingetragener Dauer,
+//     z. B. Song 3:42 – zählt herunter, danach Überzeit) bzw. Laufzeit,
 //     den Anweisungen fürs eigene Team und – falls vorhanden – dem Textbuch
 //     mit der Zeile, an der die Regie steht.
-//   - Daneben ACHTUNG / ALS NÄCHSTES (Standby), „Dein nächster Einsatz“ und
-//     die nächsten Bausteine; darunter der ganze Ablauf als kompakte Liste.
+//   - Daneben ACHTUNG / ALS NÄCHSTES (Standby, mit „beginnt in ca. …“, wenn
+//     die Dauer bekannt ist), „Dein nächster Einsatz“ und die nächsten
+//     Bausteine; darunter der ganze Ablauf als kompakte Liste.
+//   - Hat der laufende Baustein eine Dauer, steht die Restzeit auch oben in
+//     der Kopfleiste (auch im Vollbild sichtbar).
 //   Schauspielerinnen und Schauspieler benutzen die App nicht – es gibt
 //   deshalb keine Rollenauswahl, das Textbuch dient nur der Orientierung.
 //
 // Regie: wie die Live-Ansicht, dazu GO (nächster Baustein), Zurück, Springen,
 //   Beenden – und im Textbuch Zeile für Zeile mitgehen (Zeile antippen oder
 //   ↓/↑). Bedienbar auch mit Tastatur oder einer Presenter-Fernbedienung.
+//   „⟲ Zeit neu“ zählt die Restzeit ab jetzt, falls die Musik erst nach dem GO
+//   gestartet wurde.
+//
+// Vollbild (Knopf oben rechts in der Kopfleiste): blendet Kopfzeile, Menü und
+//   Hinweise der App aus, schaltet – wo das Gerät es kann – das echte Vollbild
+//   des Browsers ein und ordnet alles so an, dass Uhr, Laufzeit, Fortschritt,
+//   JETZT, ALS NÄCHSTES, der eigene nächste Einsatz und die folgenden Bausteine
+//   ohne Scrollen auf einen Blick zu sehen sind (lange Texte scrollen in ihrer
+//   Karte). Beenden: Knopf, Esc oder Seite verlassen.
 //
 // Echtzeit: Mit Server kommt jeder Klick der Regie sofort auf alle Geräte
 // (backend.onLive, Server-Sent Events). Ohne Server nur in anderen Tabs
@@ -25,10 +38,12 @@
 import {
   liveState, liveMarker, scriptTeams, nextCueFor, blocksFor, techLinesFor, cueHasTeam,
   plannedTimes, cueNumbers, groupBySection, isSection, LIVE_STATUS_LABEL,
+  cueSeconds, cueEndsAt, startsAt, durationText,
 } from '../../shared/script.js';
-import { $, $$, esc, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, today } from '../ui.js';
+import { $, $$, esc, icon, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, today } from '../ui.js';
 import { showFor, showAfter, sessionText, sessionTitle } from '../../shared/sessions.js';
 import { micsFor, micsInCue, wearerLabel, micName, micsEnabled, wantsMics, isMicTeam, MIC_TEAM } from '../../shared/mics.js';
+import { enterFullscreen, exitFullscreen, isFullscreen, onFullscreenChange } from '../fullscreen.js';
 import { cueBlocksHtml, cueIcon, cueTimeText, teamStyle, teamPill, scriptLinesHtml, linesSummary } from './script.js';
 
 let ctx;
@@ -41,6 +56,34 @@ export function initLive(context) {
   setInterval(tick, 1000);
   document.addEventListener('keydown', onKey);
   document.addEventListener('visibilitychange', () => { wakeLock = null; syncWakeLock(); });
+  // Mit Esc aus dem Browser-Vollbild: auch die Vollbild-Ansicht beenden.
+  onFullscreenChange((on) => { if (!on && fullMode.browser) setFullMode(false); });
+  // Live-Seite verlassen (z. B. über ←): Vollbild beenden.
+  window.addEventListener('hashchange', () => { if (fullMode.on && !location.hash.startsWith('#/live/')) setFullMode(false); });
+  // Esc beendet die Vollbild-Ansicht auch dort, wo es kein Browser-Vollbild gibt (iPhone).
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && fullMode.on && !$('dialog[open]')) setFullMode(false);
+  });
+}
+
+// ---------- Vollbild-Ansicht ----------
+
+const fullMode = { on: false, browser: false };
+
+async function setFullMode(on) {
+  fullMode.on = on;
+  document.documentElement.classList.toggle('lv-full', on);
+  if (on) {
+    // Vor jedem await aufrufen: Vollbild nur direkt aus dem Klick heraus erlaubt.
+    const ok = await enterFullscreen();
+    fullMode.browser = ok && fullMode.on;
+    if (ok && !fullMode.on) exitFullscreen();
+  } else {
+    const wasBrowser = fullMode.browser;
+    fullMode.browser = false;
+    if (wasBrowser && isFullscreen()) exitFullscreen();
+  }
+  if (document.body.dataset.page === 'live') ctx.render();
 }
 
 // ---------- Welche Teams will diese Person sehen? ----------
@@ -97,6 +140,8 @@ export async function viewLive(id, mode) {
         <select data-change="live-session">${shows.map((x) => `<option value="${esc(x.id)}" ${x.id === show?.id ? 'selected' : ''}>${esc(sessionText(event, x))}${x.liveAt ? ' ✓' : ''}</option>`).join('')}</select>
       </label>` : show ? `<span class="lv-show">⭐ ${esc(sessionText(event, show))}${shows.length > 1 ? ` <span class="muted">(${shows.indexOf(show) + 1} von ${shows.length})</span>` : ''}</span>` : '';
 
+  const endsAt = cueEndsAt(event);
+  const isoAt = (ms) => esc(new Date(ms).toISOString());
   const statusPill = `<span class="live-status ${st.status}">${running ? '<span class="live-dot"></span>' : ''}${st.status === 'off' ? 'Bereit' : LIVE_STATUS_LABEL[st.status]}</span>`;
   const head = `
     <div class="lv-bar">
@@ -108,8 +153,10 @@ export async function viewLive(id, mode) {
         </div>
       </div>
       <div class="lv-clocks">
+        ${endsAt !== null ? `<div class="lv-clock lv-left" data-until="${esc(new Date(endsAt).toISOString())}" data-total="${cueSeconds(st.current)}"><span class="lv-k">${cueIcon(st.current)} Restzeit</span><span class="mono" data-until-text></span></div>` : ''}
         <div class="lv-clock"><span class="lv-k">Uhrzeit</span><span class="mono" data-clock></span></div>
         ${st.live.startedAt && st.status !== 'off' ? `<div class="lv-clock lv-runtime"><span class="lv-k">${running ? 'Show läuft' : 'Dauer'}</span><span class="mono" ${running ? `data-since="${esc(st.live.startedAt)}"` : ''}>${running ? '' : esc(fmtElapsed(Date.parse(st.live.endedAt) - Date.parse(st.live.startedAt)))}</span></div>` : ''}
+        <button class="lv-full-btn" type="button" data-action="live-fullscreen" title="${fullMode.on ? 'Vollbild beenden (Esc)' : 'Vollbild: alles Wichtige auf einen Blick'}" aria-pressed="${fullMode.on}">${icon(fullMode.on ? 'shrink' : 'expand')}<span>${fullMode.on ? 'Beenden' : 'Vollbild'}</span></button>
       </div>
     </div>
     ${ctx.canRegie() ? `<div class="lv-switch">
@@ -148,11 +195,22 @@ export async function viewLive(id, mode) {
     const sec = groupSection(event.cues, index);
     return sec ? `<span class="lv-crumb">${esc(sec.title)}</span>` : '';
   };
-  const timer = (iso, cue) => (iso ? `
-    <div class="lv-timer" data-since="${esc(iso)}" data-dur="${cue?.duration ?? ''}">
+  // Mit Dauer: Restzeit (zählt herunter, danach Überzeit), sonst wie lange der Baustein schon läuft.
+  const timer = (iso, cue) => {
+    if (!iso) return '';
+    const sec = cueSeconds(cue);
+    return sec ? `
+    <div class="lv-timer has-dur" data-since="${esc(iso)}" data-dur="${sec}">
+      <span class="lv-k" data-timer-label>Noch</span>
       <span class="mono lv-timer-text" data-timer-text></span>
-      ${cue?.duration ? '<span class="lv-timer-bar"><span data-timer-bar></span></span>' : ''}
-    </div>` : '');
+      <span class="lv-timer-bar"><span data-timer-bar></span></span>
+      <span class="mono muted small lv-timer-sub" data-timer-sub></span>
+    </div>` : `
+    <div class="lv-timer" data-since="${esc(iso)}">
+      <span class="lv-k">Läuft seit</span>
+      <span class="mono lv-timer-text" data-timer-text></span>
+    </div>`;
+  };
 
   // Was kommt für meine Teams als Nächstes in dieser Szene (Technik im Text)?
   const techAhead = cur && teams.length ? techLinesFor(cur, teams).find((l) => cur.lines.indexOf(l) > st.lineIndex) : null;
@@ -221,6 +279,7 @@ export async function viewLive(id, mode) {
   const upcoming = st.next;
   const upIndex = st.nextIndex;
   const upMine = upcoming && cueHasTeam(upcoming, teams);
+  const upAt = upcoming && running ? startsAt(event, upIndex) : null;
   const nextCard = upcoming ? `
     <section class="lv-card lv-next ${upMine ? 'mine' : ''}">
       <div class="lv-card-head">
@@ -229,6 +288,7 @@ export async function viewLive(id, mode) {
         ${cueTimeText(upcoming, times[upIndex]) ? `<span class="muted small lv-count">${esc(cueTimeText(upcoming, times[upIndex]))}</span>` : ''}
       </div>
       <h3><span class="lv-num small">${numbers.get(upcoming.id)}</span> ${cueIcon(upcoming)} ${esc(upcoming.title)}</h3>
+      ${upAt !== null ? `<p class="lv-eta" data-until="${isoAt(upAt)}" data-total="${cueSeconds(cur) ?? ''}" data-late="jeden Moment"><span class="lv-k" data-until-label="Beginnt in ca." data-late-label="Beginnt">Beginnt in ca.</span> <strong class="mono" data-until-text></strong></p>` : ''}
       ${upcoming.notes ? `<p class="lv-notes small">ℹ︎ ${esc(upcoming.notes)}</p>` : ''}
       ${micLine(upcoming, { small: true })}
       ${cueBlocksHtml(upcoming, { teams })}
@@ -245,8 +305,9 @@ export async function viewLive(id, mode) {
   if (teams.length && st.status !== 'ended') {
     const myNext = nextCueFor(event, st.status === 'off' ? -1 : st.index, teams);
     if (myNext && myNext.index > upIndex) {
+      const myAt = running ? startsAt(event, myNext.index) : null;
       myNextHtml = `<section class="lv-card lv-mine" ${teamStyle(teams[0])}>
-        <div class="lv-card-head"><span class="lv-tag">Dein nächster Einsatz</span><span class="lv-count">in ${plural(myNext.distance, 'Baustein', 'Bausteinen')}</span></div>
+        <div class="lv-card-head"><span class="lv-tag">Dein nächster Einsatz</span><span class="lv-count">in ${plural(myNext.distance, 'Baustein', 'Bausteinen')}${myAt !== null ? ` · <span data-until="${isoAt(myAt)}" data-late="gleich"><span data-until-label="ca." data-late-label="">ca.</span> <span class="mono" data-until-text></span></span>` : ''}</span></div>
         <p><strong>${numbers.get(myNext.cue.id)}. ${esc(myNext.cue.title)}</strong>${cueTimeText(myNext.cue, times[myNext.index]) ? ` <span class="muted small">· ${esc(cueTimeText(myNext.cue, times[myNext.index]))}</span>` : ''}</p>
         ${cueBlocksHtml(myNext.cue, { teams })}
       </section>`;
@@ -274,6 +335,7 @@ export async function viewLive(id, mode) {
         ${st.status !== 'ended' ? `<span class="go-sub">${st.next ? `${numbers.get(st.next.id)}. ${esc(st.next.title)}` : 'letzter Baustein'}</span>` : ''}
       </button>
       <div class="regie-more">
+        ${running && cueSeconds(cur) ? '<button class="btn small" data-action="live-timer" title="Restzeit ab jetzt neu zählen – z. B. wenn die Musik erst nach dem GO gestartet wurde">⟲ Zeit neu</button>' : ''}
         ${running ? '<button class="btn small" data-action="live-stop">Beenden</button>' : ''}
         ${st.status !== 'off' ? '<button class="btn small" data-action="live-reset">Zurücksetzen</button>' : ''}
       </div>
@@ -340,7 +402,7 @@ function rowHtml(cue, i, { numbers, times, teams, done = false, current = false,
         ${!compact && cue.notes && !done ? `<span class="lv-row-notes muted small">${esc(cue.notes)}</span>` : ''}
       </span>
       <span class="lv-row-teams">${teamDots(cue, teams)}</span>
-      <span class="lv-row-dur muted small">${cue.duration !== null && cue.duration !== undefined ? `${cue.duration}′` : ''}</span>
+      <span class="lv-row-dur muted small mono">${esc(durationText(cueSeconds(cue), { short: true }))}</span>
       ${regie && !current && !compact ? '<button class="btn small lv-row-go" data-action="live-goto" title="Hierhin springen">▶</button>' : ''}
     </li>`;
 }
@@ -366,20 +428,39 @@ function fmtElapsed(ms) {
   return h ? `${h}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${two(Math.floor(s / 60))}:${two(s % 60)}`;
 }
 
+/** Ab wann die Restzeit gelb wird: letzte Minute, bei kurzen Stücken früher (mind. 10 s). */
+const warnBefore = (durMs) => (durMs ? Math.min(60000, Math.max(10000, durMs * 0.2)) : 60000);
+
 function tick() {
   if (document.body.dataset.page !== 'live') { syncWakeLock(); return; }
   const now = ctx.backend.serverNow();
   for (const el of $$('[data-clock]')) el.textContent = new Date(now).toLocaleTimeString('de-DE');
   for (const el of $$('[data-since]')) {
     const ms = now - Date.parse(el.dataset.since);
-    const dur = el.dataset.dur ? Number(el.dataset.dur) * 60000 : null;
-    const text = dur ? `${fmtElapsed(ms)} / ${fmtElapsed(dur)}` : fmtElapsed(ms);
-    const target = $('[data-timer-text]', el) ?? el;
-    target.textContent = dur && ms > dur ? `${text} · +${fmtElapsed(ms - dur)}` : text;
-    el.classList.toggle('over', Boolean(dur) && ms > dur);
-    el.classList.toggle('soon', Boolean(dur) && ms <= dur && dur - ms < 60000);
+    const dur = el.dataset.dur ? Number(el.dataset.dur) * 1000 : 0;
+    const text = $('[data-timer-text]', el) ?? el;
+    if (!dur) { text.textContent = fmtElapsed(ms); continue; }
+    // Restzeit: aufgerundet, damit 0:00 erst am Ende dasteht; danach Überzeit.
+    const left = dur - ms;
+    text.textContent = left >= 0 ? fmtElapsed(left + 999) : `+${fmtElapsed(-left)}`;
+    const label = $('[data-timer-label]', el);
+    if (label) label.textContent = left >= 0 ? 'Noch' : 'Überzeit';
+    const sub = $('[data-timer-sub]', el);
+    if (sub) sub.textContent = `${fmtElapsed(Math.min(ms, dur))} von ${fmtElapsed(dur)}`;
+    el.classList.toggle('over', left < 0);
+    el.classList.toggle('soon', left >= 0 && left < warnBefore(dur));
     const bar = $('[data-timer-bar]', el);
     if (bar) bar.style.width = `${Math.min(100, Math.max(0, (ms / dur) * 100)).toFixed(1)}%`;
+  }
+  // Countdowns: Restzeit oben, „beginnt in ca. …“ bei Als Nächstes / Dein nächster Einsatz.
+  for (const el of $$('[data-until]')) {
+    const left = Date.parse(el.dataset.until) - now;
+    const text = $('[data-until-text]', el) ?? el;
+    text.textContent = left >= 0 ? fmtElapsed(left + 999) : el.dataset.late ?? `+${fmtElapsed(-left)}`;
+    const label = $('[data-until-label]', el);
+    if (label) label.textContent = left >= 0 ? label.dataset.untilLabel : label.dataset.lateLabel;
+    el.classList.toggle('over', left < 0);
+    el.classList.toggle('soon', left >= 0 && left < warnBefore(Number(el.dataset.total || 0) * 1000));
   }
   syncWakeLock();
 }
@@ -448,6 +529,7 @@ registerActions({
     ctx.render();
   },
   'live-toggle-done': () => { showDone = !showDone; ctx.render(); },
+  'live-fullscreen': () => setFullMode(!fullMode.on),
   'live-next': () => control('next'),
   'live-prev': () => control('prev'),
   'live-next-line': () => control('nextLine'),
@@ -463,6 +545,8 @@ registerActions({
   },
   // Nach einer Show: Live-Script zurück auf Anfang, für die nächste Show.
   'live-next-show': (el) => control('reset', { sessionId: el.dataset.session }),
+  // Musik/Video wurde erst nach dem GO gestartet: Restzeit ab jetzt zählen.
+  'live-timer': () => control('timer'),
   'live-reset': async () => {
     if (!(await confirmDialog('Live-Script zurücksetzen? Danach steht es wieder auf „Noch nicht gestartet“.', 'Zurücksetzen', true))) return;
     await control('reset');
