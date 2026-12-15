@@ -1036,6 +1036,24 @@ dialog.wide#cue-dialog textarea.script-text { min-height: 34vh; font-family: ui-
 .lv-timer.soon .lv-timer-text { color: var(--warn); }
 .lv-timer.over .lv-timer-bar > span { background: var(--bad-solid); }
 .lv-timer.over .lv-timer-text { color: var(--bad); }
+/* Restzeit (Baustein mit Dauer, z. B. Song 3:42) */
+.lv-timer .lv-k { line-height: 1; }
+.lv-timer.has-dur .lv-timer-text { font-size: clamp(1.6rem, 3.4vw, 2.4rem); line-height: 1.05; }
+.lv-timer-sub { font-size: .8rem; }
+.lv-timer.soon .lv-timer-text { animation: lv-pulse 1s steps(2, jump-none) infinite; }
+@keyframes lv-pulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .lv-timer.soon .lv-timer-text, .lv-left.soon .mono { animation: none; } }
+.lv-left { padding: 3px 10px 4px; margin: -4px 0; border-radius: 10px; background: rgba(74, 222, 128, .14); box-shadow: inset 0 0 0 1px rgba(74, 222, 128, .35); }
+.lv-left .mono { color: #86efac; }
+.lv-left.soon { background: rgba(251, 191, 36, .16); box-shadow: inset 0 0 0 1px rgba(251, 191, 36, .5); }
+.lv-left.soon .mono { color: #fcd34d; animation: lv-pulse 1s steps(2, jump-none) infinite; }
+.lv-left.over { background: rgba(248, 113, 113, .18); box-shadow: inset 0 0 0 1px rgba(248, 113, 113, .55); }
+.lv-left.over .mono { color: #fca5a5; }
+.lv-eta { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 8px; }
+.lv-eta strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.lv-eta.soon strong { color: var(--warn); }
+.lv-eta.over strong { color: var(--bad); font-family: inherit; }
+.field-error { color: var(--bad); }
 .lv-notes { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--text); font-size: 1.05rem; white-space: pre-wrap; }
 .lv-notes.small { font-size: .92rem; padding: 8px 12px; margin: 6px 0 0; }
 .lv-actions { margin: 4px 0 12px; }
@@ -1099,6 +1117,12 @@ dialog.wide#cue-dialog textarea.script-text { min-height: 34vh; font-family: ui-
   .lv-now-title { grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
   .lv-num { min-width: 44px; height: 44px; font-size: 1.25rem; border-radius: 11px; }
   .lv-timer { grid-column: 1 / -1; justify-items: stretch; min-width: 0; grid-template-columns: auto 1fr; align-items: center; }
+  .lv-timer.has-dur { grid-template-columns: auto auto 1fr; column-gap: 10px; }
+  .lv-timer.has-dur .lv-timer-sub { grid-column: 1 / -1; justify-self: end; }
+  .lv-clocks { flex-wrap: wrap; row-gap: 6px; }
+  .lv-left { margin: 0; order: -2; }
+  /* Mit Restzeit: der Vollbild-Knopf (falls vorhanden) rückt in deren Zeile. */
+  .lv-clocks:has(.lv-left) .lv-full-btn { order: -1; margin-left: auto; }
   .lv-row { grid-template-columns: 30px 46px minmax(0, 1fr) auto; gap: 8px; padding: 9px 10px; }
   .lv-row-teams { display: none; }
   .lv-row .lv-row-go { grid-column: auto; }

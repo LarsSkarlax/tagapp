@@ -171,3 +171,29 @@ test('Ablauf: Kopieren aus anderer Veranstaltung nutzt das Austauschformat', asy
   assert.deepEqual(exportAblauf(e, { withIds: false }).cues, exportAblauf(event, { withIds: false }).cues);
   assert.equal(liveState(e).status, 'off');
 });
+
+test('Ablauf-Format: sekundengenaue Dauer (Song 3:42) hin und zurück', async () => {
+  const store = new MemoryStore();
+  const s = new InventoryService(store, { actor: () => LARS });
+  const ev = await s.createEvent({ title: 'Weihnachtsfeier' });
+  const event = await s.addCue(ev.id, { type: 'musik', title: 'Tanz-AG', duration: '3:42' });
+  const doc = exportAblauf(event, { withIds: false });
+  assert.equal(doc.cues[0].duration, 4);
+  assert.equal(doc.cues[0].durationSec, 222);
+  const text = ablaufToText(doc);
+  assert.match(text, /\nDauer: 3:42 Min\.\n/);
+  assert.equal(parseAblaufText(text).cues[0].duration, '3:42 Min.');
+  const back = readAblauf(text);
+  assert.equal(back.cues[0].durationSec, 222);
+  assert.equal(back.cues[0].duration, 4);
+
+  const ai = readAblauf({ cues: [
+    { type: 'musik', title: 'Song', durationSec: 185 },
+    { type: 'video', title: 'Film', duration: '2:30' },
+    { type: 'musik', title: 'Kaputt', durationSec: 'lang', duration: 3 },
+  ] });
+  assert.deepEqual(ai.cues.map((c) => [c.duration, c.durationSec]), [[4, 185], [3, 150], [3, undefined]]);
+  assert.equal(ai.warnings.length, 1);
+  const r = await s.importScript(ev.id, { cues: [{ type: 'musik', title: 'Song', durationSec: 185 }] });
+  assert.equal(r.event.cues[1].durationSec, 185);
+});

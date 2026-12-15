@@ -11,6 +11,7 @@
 // Ein Cue ist ein Baustein im Ablauf, z. B. „Begrüßung“ (Moderation) oder
 // „Szene 3 – Der Balkon“:
 //   { id, type, title, time: '19:05', duration: 5 (Minuten), notes (für alle),
+//     durationSec: 222 (nur bei sekundengenauer Dauer, z. B. Song 3:42; duration ist dann 4),
 //     blocks: [ { id, team: 'Licht', ref: 'LX 12', text: 'Bühne warm' }, … ],   zu Beginn
 //     lines:  [ Zeile, … ],                                                     Textbuch
 //     version, createdAt, updatedAt, updatedBy }
@@ -54,7 +55,7 @@ export const LINE_KINDS = ['dialog', 'direction', 'tech'];
 
 export const LIVE_STATUSES = ['off', 'running', 'ended'];
 export const LIVE_STATUS_LABEL = { off: 'Noch nicht gestartet', running: 'Live', ended: 'Beendet' };
-export const LIVE_ACTIONS = ['start', 'next', 'prev', 'goto', 'stop', 'reset', 'line', 'nextLine', 'prevLine', 'session'];
+export const LIVE_ACTIONS = ['start', 'next', 'prev', 'goto', 'stop', 'reset', 'line', 'nextLine', 'prevLine', 'session', 'timer'];
 
 class ScriptValidationError extends Error {
   constructor(message) { super(message); this.name = 'ValidationError'; this.status = 400; }
@@ -76,11 +77,95 @@ function clockTime(value) {
   return `${m[1].padStart(2, '0')}:${m[2]}`;
 }
 
-function minutes(value) {
-  if (value === undefined || value === null || value === '') return null;
-  const n = Number(value);
-  if (!Number.isInteger(n) || n < 0 || n > 1440) throw new ScriptValidationError('Die Dauer muss eine ganze Zahl an Minuten sein (0–1440).');
-  return n;
+// ---------- Dauer ----------
+// Gespeichert wird die Dauer in ganzen Minuten (`duration`, für die Planung
+// und ältere App-Versionen). Ist sie sekundengenau – z. B. ein Song mit
+// 3:42 –, steht zusätzlich `durationSec` (222) am Baustein. Live zählt die
+// App dann die Restzeit herunter.
+
+export const MAX_DURATION_SEC = 1440 * 60;
+
+const MIN_UNIT = '(?:min\\.?|minuten|m|′|\')';
+const SEC_UNIT = '(?:s|sek\\.?|sekunden|″|")';
+const DURATION_FORMS = [
+  // „5“, „5 Min.“, „1,5“ (Minuten mit Komma)
+  [new RegExp(`^(\\d{1,4})(?:[.,](\\d))?\\s*${MIN_UNIT}?$`), (m) => Number(m[1]) * 60 + (m[2] ? Number(m[2]) * 6 : 0)],
+  // „3:42“, „3.42“, „3,42“, „3'42“ = Minuten:Sekunden
+  [new RegExp(`^(\\d{1,4})\\s*[:.,′']\\s*([0-5]\\d)\\s*(?:${MIN_UNIT}|${SEC_UNIT})?$`), (m) => Number(m[1]) * 60 + Number(m[2])],
+  // „1:05:30“ = Stunden:Minuten:Sekunden
+  [/^(\d{1,2}):([0-5]\d):([0-5]\d)$/, (m) => Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])],
+  // „1:30 h“, „1:30 Std.“
+  [/^(\d{1,2})\s*[:.]\s*([0-5]\d)\s*(?:h|std\.?|stunden?)$/, (m) => Number(m[1]) * 3600 + Number(m[2]) * 60],
+  // „2 h“, „1 Std. 30“, „1h30m“
+  [new RegExp(`^(\\d{1,2})\\s*(?:h|std\\.?|stunden?)\\s*(?:(\\d{1,2})\\s*${MIN_UNIT}?)?$`), (m) => Number(m[1]) * 3600 + Number(m[2] ?? 0) * 60],
+  // „45 s“, „90 Sek.“
+  [new RegExp(`^(\\d{1,5})\\s*${SEC_UNIT}$`), (m) => Number(m[1])],
+  // „3 Min. 42 s“, „3m42s“
+  [new RegExp(`^(\\d{1,4})\\s*${MIN_UNIT}\\s*(\\d{1,2})\\s*${SEC_UNIT}?$`), (m) => (Number(m[2]) < 60 ? Number(m[1]) * 60 + Number(m[2]) : NaN)],
+];
+
+/**
+ * Dauer aus einer Eingabe in Sekunden:
+ *   5 / „5“ / „5 Min.“ -> 300   „3:42“ / „3.42“ -> 222   „1,5“ -> 90   „1:05:00“ -> 3900   „90 s“ -> 90
+ * Zahlen gelten als Minuten. Leer -> null, nicht verstanden -> undefined.
+ */
+export function parseDuration(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 && value <= 1440 ? Math.round(value * 60) : undefined;
+  }
+  const s = String(value).trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!s) return null;
+  for (const [re, toSec] of DURATION_FORMS) {
+    const m = re.exec(s);
+    if (!m) continue;
+    const sec = toSec(m);
+    return Number.isFinite(sec) && sec <= MAX_DURATION_SEC ? sec : undefined;
+  }
+  return undefined;
+}
+
+const DURATION_HELP = 'Die Dauer bitte in Minuten (z. B. 5) oder Minuten:Sekunden (z. B. 3:42) angeben – höchstens 24 Stunden.';
+
+/** Sekunden aus den Feldern einer Eingabe: `durationSec` (Sekunden) geht vor `duration` (Minuten oder Text). */
+function durationInput(input) {
+  const raw = input.durationSec;
+  if (raw !== undefined && raw !== null && raw !== '') {
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 0 || n > MAX_DURATION_SEC) throw new ScriptValidationError(DURATION_HELP);
+    return n;
+  }
+  const sec = parseDuration(input.duration);
+  if (sec === undefined) throw new ScriptValidationError(DURATION_HELP);
+  return sec;
+}
+
+/** Dauer eines Bausteins in Sekunden (oder null, wenn keine eingetragen ist). */
+export function cueSeconds(cue) {
+  if (!cue) return null;
+  if (Number.isInteger(cue.durationSec)) return cue.durationSec;
+  return cue.duration === null || cue.duration === undefined ? null : cue.duration * 60;
+}
+
+/** Ist die Dauer sekundengenau angegeben (z. B. ein Song mit 3:42)? */
+export const hasExactDuration = (cue) => Number.isInteger(cue?.durationSec);
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/** Zum Bearbeiten: ganze Minuten als „5“, sonst „3:42“. */
+export function formatDurationInput(sec) {
+  if (sec === null || sec === undefined) return '';
+  return sec % 60 ? `${Math.floor(sec / 60)}:${pad2(sec % 60)}` : String(sec / 60);
+}
+
+/** Zum Lesen: „5 Min.“, „3:42 Min.“, „45 Sek.“ (kurz: „5′“, „3:42“, „0:45“). */
+export function durationText(sec, { short = false } = {}) {
+  if (sec === null || sec === undefined) return '';
+  if (sec % 60) {
+    if (!short && sec < 60) return `${sec} Sek.`;
+    return `${Math.floor(sec / 60)}:${pad2(sec % 60)}${short ? '' : ' Min.'}`;
+  }
+  return short ? `${sec / 60}′` : `${sec / 60} Min.`;
 }
 
 const validId = (id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
@@ -196,11 +281,13 @@ export function sanitizeCue(input = {}, newId = () => globalThis.crypto.randomUU
   const rawLines = section ? []
     : typeof input.scriptText === 'string' ? parseScript(input.scriptText)
       : Array.isArray(input.lines) ? input.lines : [];
+  const seconds = section ? null : durationInput(input);
   return {
     type,
     title: str(input.title, 'Titel', { required: true, max: 120 }),
     time: section ? '' : clockTime(input.time),
-    duration: section ? null : minutes(input.duration),
+    duration: seconds === null ? null : Math.ceil(seconds / 60),
+    durationSec: seconds !== null && seconds % 60 ? seconds : null,
     notes: str(input.notes, 'Hinweis für alle', { max: 2000 }),
     blocks,
     lines: sanitizeLines(rawLines, oldLines, newId),
@@ -360,6 +447,8 @@ const stale = () => {
  *   next / prev                nächster / voriger Baustein (Akte werden übersprungen)
  *   line (cueId?, lineId)      an diese Stelle im Textbuch
  *   nextLine / prevLine        eine Zeile weiter / zurück
+ *   timer                      Zeit im laufenden Baustein ab jetzt neu zählen
+ *                              (z. B. wenn die Musik erst später gestartet wurde)
  *   stop / reset
  * `from` (Cue) bzw. `fromLine` (Zeile) ist der Stand, den die Regie beim
  * Klicken gesehen hat: Hat inzwischen jemand anderes geschaltet, wird nicht
@@ -438,6 +527,9 @@ export function applyLiveAction(event, { action, cueId, lineId, from, fromLine }
     case 'reset':
       Object.assign(live, emptyLive(), { seq: live.seq });
       break;
+    case 'timer':
+      if (state.status === 'running') live.cueStartedAt = ts;
+      break;
     case 'session':
       // Nur die Show wählen (mehrtägige Veranstaltungen), siehe liveControl.
       break;
@@ -460,30 +552,66 @@ export function teamHue(team = '') {
 }
 
 const toMin = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
-const fromMin = (n) => `${String(Math.floor(n / 60) % 24).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+const fromSec = (n) => { const m = Math.round(n / 60); return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 
 /**
  * Geplante Uhrzeiten aller Cues. Fehlt bei einem Cue die Uhrzeit, wird sie
- * aus dem vorigen Cue (Uhrzeit + Dauer) geschätzt. Abschnitte zählen nicht mit.
+ * aus dem vorigen Cue (Uhrzeit + Dauer, sekundengenau) geschätzt. Abschnitte zählen nicht mit.
  * -> [{ time: '19:05' | '', estimated: true|false }, …]
  */
 export function plannedTimes(cues = []) {
-  let prev = null; // { start (Minuten), duration }
+  let prev = null; // { start (Sekunden), seconds }
   return cues.map((c) => {
     if (isSection(c)) return { time: '', estimated: false };
-    if (c.time) { prev = { start: toMin(c.time), duration: c.duration }; return { time: c.time, estimated: false }; }
-    if (prev && prev.duration !== null && prev.duration !== undefined) {
-      const start = prev.start + prev.duration;
-      prev = { start, duration: c.duration };
-      return { time: fromMin(start), estimated: true };
+    if (c.time) { prev = { start: toMin(c.time) * 60, seconds: cueSeconds(c) }; return { time: c.time, estimated: false }; }
+    if (prev && prev.seconds !== null) {
+      const start = prev.start + prev.seconds;
+      prev = { start, seconds: cueSeconds(c) };
+      return { time: fromSec(start), estimated: true };
     }
     prev = null;
     return { time: '', estimated: false };
   });
 }
 
-/** Summe der eingetragenen Dauern in Minuten (Cues ohne Dauer zählen nicht). */
-export const totalMinutes = (cues = []) => cues.reduce((sum, c) => sum + (c.duration ?? 0), 0);
+/** Summe der eingetragenen Dauern in Sekunden (Cues ohne Dauer zählen nicht). */
+export const totalSeconds = (cues = []) => cues.reduce((sum, c) => sum + (cueSeconds(c) ?? 0), 0);
+
+/** Summe der eingetragenen Dauern in Minuten (gerundet). */
+export const totalMinutes = (cues = []) => Math.round(totalSeconds(cues) / 60);
+
+// ---------- Restzeit (live) ----------
+
+/**
+ * Wann endet der laufende Baustein? -> Zeitpunkt in ms, oder null, wenn nichts
+ * läuft oder er keine Dauer hat. Gezählt wird ab `live.cueStartedAt`
+ * (GO der Regie bzw. „Zeit neu starten“).
+ */
+export function cueEndsAt(event) {
+  const st = liveState(event);
+  if (st.status !== 'running' || !st.current || !st.live.cueStartedAt) return null;
+  const sec = cueSeconds(st.current);
+  const start = Date.parse(st.live.cueStartedAt);
+  return sec === null || Number.isNaN(start) ? null : start + sec * 1000;
+}
+
+/**
+ * Wann beginnt voraussichtlich der Baustein an `index`? Nur ausrechenbar, wenn
+ * der laufende Baustein und alle dazwischen eine Dauer haben. -> ms oder null
+ */
+export function startsAt(event, index) {
+  const st = liveState(event);
+  const cues = event.cues ?? [];
+  let at = cueEndsAt(event);
+  if (at === null || index <= st.index || index >= cues.length) return null;
+  for (let i = st.index + 1; i < index; i++) {
+    if (isSection(cues[i])) continue;
+    const sec = cueSeconds(cues[i]);
+    if (sec === null) return null;
+    at += sec * 1000;
+  }
+  return at;
+}
 
 /** Text für die Suche im Ablauf (klein geschrieben). */
 export function cueSearchText(cue) {

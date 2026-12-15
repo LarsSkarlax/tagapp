@@ -15,6 +15,7 @@
 //        { "type": "abschnitt", "title": "1. Akt" },
 //        { "type": "szene", "title": "Szene 1 – Marktplatz", "time": "19:05", "duration": 12,
 //          "notes": "Hinweis für alle",
+//          (sekundengenau, z. B. ein Song mit 3:42: zusätzlich "durationSec": 222)
 //          "blocks": [ { "team": "Licht", "ref": "LX 1", "text": "Bühne warm" } ],   zu Beginn
 //          "lines":  [ { "kind": "dialog", "speaker": "ROMEO", "text": "…" },
 //                      { "kind": "direction", "text": "Er geht ab." },
@@ -30,7 +31,7 @@
 //      # 1. Akt                              -> Akt / Abschnitt
 //      ## Szene 1 – Marktplatz               -> Baustein
 //      Art: Szene                            (optional, sonst Programmpunkt)
-//      Zeit: 19:05 · Dauer: 12               (je eine Zeile, beides optional)
+//      Zeit: 19:05 · Dauer: 12               (je eine Zeile, beides optional; Dauer auch 3:42 = Min:Sek)
 //      Hinweis: Nebel vorher an
 //      @Licht (LX 1): Bühne warm             -> Anweisung zu Beginn
 //      Textbuch:                             ab hier das Textbuch (wie im Baustein-Dialog)
@@ -38,7 +39,10 @@
 //      (Er geht ab.)
 //      @Licht (LX 2): Blackout
 
-import { CUE_TYPES, CUE_TYPE, LINE_KINDS, MAX_CUES, sanitizeCue, parseScript, formatScript, isSection } from './script.js';
+import {
+  CUE_TYPES, CUE_TYPE, LINE_KINDS, MAX_CUES, MAX_DURATION_SEC, sanitizeCue, parseScript, formatScript, isSection,
+  parseDuration, cueSeconds, durationText,
+} from './script.js';
 
 export const ABLAUF_FORMAT = 'technik-ag-ablauf';
 export const ABLAUF_VERSION = 1;
@@ -59,6 +63,7 @@ export function cueToExchange(cue, { withIds = true } = {}) {
   if (!isSection(cue)) {
     if (cue.time) out.time = cue.time;
     if (cue.duration !== null && cue.duration !== undefined) out.duration = cue.duration;
+    if (Number.isInteger(cue.durationSec)) out.durationSec = cue.durationSec;
   }
   if (cue.notes) out.notes = cue.notes;
   if (cue.blocks?.length) out.blocks = cue.blocks.map((b) => ({ ...(withIds ? { id: b.id } : {}), team: b.team, ...(b.ref ? { ref: b.ref } : {}), text: b.text }));
@@ -108,7 +113,8 @@ export function ablaufToText(doc) {
     out.push(`## ${oneLine(cue.title)}`);
     out.push(`Art: ${CUE_TYPE[cue.type]?.label ?? cue.type}`);
     if (cue.time) out.push(`Zeit: ${cue.time}`);
-    if (cue.duration !== null && cue.duration !== undefined) out.push(`Dauer: ${cue.duration} Min.`);
+    const seconds = cueSeconds(cue);
+    if (seconds !== null) out.push(`Dauer: ${durationText(seconds)}`);
     if (cue.notes) notes(cue.notes);
     for (const b of cue.blocks ?? []) out.push(`@${oneLine(b.team)}${b.ref ? ` (${oneLine(b.ref)})` : ''}: ${oneLine(b.text)}`);
     if (cue.lines?.length) out.push('Textbuch:', formatScript(cue.lines));
@@ -212,14 +218,17 @@ function normTime(value) {
 }
 
 /** 5, „5“, „5 Min.“, „1:30“ (Stunden) -> Minuten; Unsinn -> undefined */
+/** Dauer -> Sekunden: Zahl = Minuten, Text auch „3:42“ (Min:Sek), „1:30 h“, „12 Min.“. null = leer, undefined = Unsinn */
 function normDuration(value) {
+  if (typeof value === 'number' && !Number.isInteger(value)) return undefined;
+  return parseDuration(value);
+}
+
+/** `durationSec` aus JSON: ganze Sekunden, sonst undefined. */
+function normSeconds(value) {
   if (value === undefined || value === null || value === '') return null;
-  if (typeof value === 'number') return Number.isInteger(value) && value >= 0 && value <= 1440 ? value : undefined;
-  const s = String(value).trim().toLowerCase();
-  let m;
-  if ((m = /^(\d{1,4})\s*(min\.?|minuten|m)?$/.exec(s))) return Number(m[1]) <= 1440 ? Number(m[1]) : undefined;
-  if ((m = /^(\d{1,2}):(\d{2})\s*(h|std\.?)?$/.exec(s))) return Number(m[1]) * 60 + Number(m[2]);
-  return undefined;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 && n <= MAX_DURATION_SEC ? n : undefined;
 }
 
 /** Text von KI-Chats: ```json … ``` herausschälen. */
@@ -270,8 +279,12 @@ export function readAblauf(input) {
     }
     const time = normTime(c.time);
     if (time === null) warnings.push(`${where(i, c)}: Uhrzeit „${c.time}“ nicht verstanden – weggelassen.`);
-    const duration = normDuration(c.duration);
-    if (duration === undefined) warnings.push(`${where(i, c)}: Dauer „${c.duration}“ nicht verstanden – weggelassen.`);
+    let seconds = normSeconds(c.durationSec);
+    if (seconds === undefined) warnings.push(`${where(i, c)}: Dauer „${c.durationSec}“ Sekunden nicht verstanden – weggelassen.`);
+    if (seconds === null || seconds === undefined) {
+      seconds = normDuration(c.duration);
+      if (seconds === undefined) warnings.push(`${where(i, c)}: Dauer „${c.duration}“ nicht verstanden – weggelassen.`);
+    }
     const blocks = Array.isArray(c.blocks) ? c.blocks.filter((b) => b && typeof b === 'object').map((b) => ({ id: b.id, team: b.team, ref: b.ref, text: b.text })) : [];
     let lines;
     if (typeof c.scriptText === 'string') lines = parseScript(c.scriptText);
@@ -290,7 +303,9 @@ export function readAblauf(input) {
       type,
       title: String(c.title ?? '').trim() || CUE_TYPE[type].label,
       time: time ?? '',
-      duration: duration ?? null,
+      // wie im Export: ganze Minuten, sekundengenau zusätzlich in Sekunden
+      duration: seconds === null || seconds === undefined ? null : Math.ceil(seconds / 60),
+      ...(seconds % 60 ? { durationSec: seconds } : {}),
       notes: c.notes ?? '',
       blocks,
       lines,
@@ -350,6 +365,7 @@ export const ABLAUF_SCHEMA = {
         title: text(120),
         time: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', description: 'Geplante Uhrzeit HH:MM (optional).' },
         duration: { type: 'integer', minimum: 0, maximum: 1440, description: 'Dauer in Minuten (optional).' },
+        durationSec: { type: 'integer', minimum: 0, maximum: MAX_DURATION_SEC, description: 'Genaue Dauer in Sekunden (optional, z. B. 222 für einen Song mit 3:42). Geht vor duration.' },
         notes: text(2000, 'Hinweis für alle.'),
         blocks: { type: 'array', maxItems: 20, items: { $ref: '#/$defs/block' }, description: 'Anweisungen an die Teams zu Beginn des Bausteins.' },
         lines: { type: 'array', maxItems: 1500, items: { $ref: '#/$defs/line' }, description: 'Textbuch: Zeile für Zeile.' },
@@ -415,6 +431,7 @@ Regeln:
 - "blocks" sind Anweisungen an die Teams zu Beginn des Bausteins (Licht-Stimmung, Mikrofone, Requisiten, Umbau).
 - Teams: ${teams.join(', ')} (weitere nur, wenn nötig). "ref" (Cue-Nummer wie "LX 4" oder "SQ 2") nur, wenn sie im Skript steht oder fortlaufend vergeben werden soll.
 - "time" (HH:MM) und "duration" (Minuten) nur angeben, wenn sie bekannt oder gut geschätzt sind.
+- Steht bei Musik, Tanz oder Video die genaue Länge im Skript (z. B. „Song 3:42“), sie als "durationSec" in Sekunden angeben (3:42 = 222).
 - Nichts erfinden, was nicht im Skript steht oder sich direkt daraus ergibt (z. B. Blackout am Szenenende, Musik, die im Text vorkommt).
 
 Hier das Skript:
