@@ -124,3 +124,17 @@ test('PUBLIC_READ: Lesen ohne Anmeldung wie früher im Schul-WLAN', async () => 
   assert.equal((await api('GET', '/api/articles')).status, 200);
   assert.equal((await api('POST', '/api/items', { name: 'X' })).status, 401);
 });
+
+test('Systemstatus des Servers nur für Angemeldete, auch bei PUBLIC_READ', async () => {
+  const api = await start('system', { publicRead: true, setupCode: null });
+  assert.equal((await api('GET', '/api/system')).status, 401);
+  const { body } = await api('POST', '/api/auth/setup', { displayName: 'Lars', username: 'lars', password: 'geheim123' });
+  await api('POST', '/api/locations', { name: 'Technikraum' }, { token: body.token });
+  const sys = await api('GET', '/api/system', undefined, { token: body.token });
+  assert.equal(sys.status, 200);
+  assert.ok(sys.body.uptimeSec >= 0);
+  assert.match(sys.body.node, /^v\d+/);
+  assert.equal(typeof sys.body.liveClients, 'number');
+  assert.ok(sys.body.dataBytes > 0);
+  assert.equal(sys.body.pushDevices, 0);
+});

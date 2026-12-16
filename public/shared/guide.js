@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 17;
+export const GUIDE_REVISION = 18;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -21,7 +21,7 @@ Die App hat vier Bereiche. Jeder hat oben eigene Reiter, so findet man alles an 
 - **Inventar** (Reiter *Geräte & Material · Lagerorte*): was die AG besitzt und wo es hingehört.
 - **Wissen:** Anleitungen, Handbücher und Tipps.
 
-Dazu oben rechts: **Einstellungen (⚙︎)** für dieses Gerät, Daten, Benutzer und Verlauf.
+Dazu oben rechts: **Einstellungen (⚙︎)** für dieses Gerät, Daten, Benutzer, Verlauf und Systemstatus.
 
 Eine Veranstaltung hat ihre Reiter in der Reihenfolge, in der man arbeitet: **Übersicht** · *Vorbereiten:* **Team, Geräte, Bühne, Kanäle, Mikrofone** (nur wenn eingeschaltet)**, Ablauf** · *Danach:* **Rückkontrolle**. Am Tag selbst führen **Live-Ansicht** und **Regie** oben rechts durch den Ablauf.
 
@@ -271,6 +271,8 @@ Unter [Einstellungen](#/einstellungen) (⚙︎):
 - **Benutzer:** Admins legen Benutzer an, vergeben Rollen (Admin/Mitglied/Gast) und das Regie-Recht, setzen Passwörter zurück und deaktivieren Benutzer. Alle können Namen und Passwort selbst ändern.
 - **Team-Labels** wie Licht, Ton, Stage zeigen, wer was macht. Im Live-Script bestimmen sie, welche Anweisungen jemand sieht. Rechte ändern sie nicht.
 - **Verlauf:** alle Änderungen mit Name und Zeit.
+- **Systemstatus:** Läuft die App auf diesem Gerät rund? Oben eine Ampel, darunter Version, Verbindung zum Server, Echtzeit, Uhrzeit, Benachrichtigungen, Speicherplatz, letzte Sicherung und Fehler seit dem Start. Praktisch **vor jeder Show** einmal ansehen. „Auf Updates prüfen“ holt die neueste Version, „Fehlerbericht kopieren“ fasst alles als Text zusammen – einfach in eine Nachricht an die Leitung einfügen.
+- **Was ist neu:** Nach einem Update erscheint einmal ein kurzer Hinweis mit den Neuigkeiten (nicht während Live oder Regie). Alle Neuigkeiten stehen unten im Systemstatus und in der Schnellsuche unter „Was ist neu“.
 
 # Anmeldung und Rechte
 

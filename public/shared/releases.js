@@ -1,0 +1,82 @@
+// Versionen der App und was jeweils neu ist („Was ist neu“, Systemstatus).
+//
+// Bei jeder neuen Version für die AG:
+//   1. APP_VERSION um eins hochzählen (gleiche Zahl wie VERSION in sw.js, also v24 → 24),
+//   2. oben in RELEASES einen Eintrag mit Datum und 2–5 kurzen Punkten ergänzen.
+// Geschrieben für Mitglieder, nicht für Programmierer: was kann man jetzt, wo findet man es.
+// Links im Text (Markdown-artig [Text](#/pfad)) werden im Hinweis anklickbar.
+// Ein Test prüft, dass APP_VERSION, der neueste Eintrag und sw.js zusammenpassen.
+
+export const APP_VERSION = 24;
+
+/** Neueste zuerst. */
+export const RELEASES = [
+  {
+    version: 24,
+    date: '2026-12-16',
+    title: 'Systemstatus und „Was ist neu“',
+    items: [
+      'Neu unter [Einstellungen › Systemstatus](#/einstellungen/status): Version, Verbindung zum Server, Echtzeit, Uhrzeit-Abweichung, Push, Speicherplatz und letzte Sicherung auf einen Blick – mit Ampel oben.',
+      '„Auf Updates prüfen“ lädt die neueste Version, „Fehlerbericht kopieren“ fasst alles für eine Fehlermeldung zusammen.',
+      'Nach einem Update erscheint einmal dieser Hinweis mit den Neuigkeiten. Alle Neuigkeiten stehen auch im Systemstatus und in der Schnellsuche („Was ist neu“).',
+    ],
+  },
+  {
+    version: 23,
+    date: '2026-12-15',
+    title: 'Mikrofon-Belegung',
+    items: [
+      'Für größere Theater-Shows: Haken „Mikrofone“ im Dialog der Veranstaltung, dann gibt es den Reiter „Mikrofone“ (wer trägt welches Mikro in welcher Szene).',
+      'In der Live-Ansicht sieht das Team „Mikros“ die Mikros der aktuellen Szene.',
+    ],
+  },
+  {
+    version: 22,
+    date: '2026-12-15',
+    title: 'Restzeit in der Live-Ansicht',
+    items: [
+      'Dauer eines Bausteins auch sekundengenau, z. B. „3:42“ für Musik und Videos.',
+      'Live und Regie zeigen die Restzeit des laufenden Bausteins, die Regie kann die Zeit mit „⟲ Zeit neu“ neu starten.',
+    ],
+  },
+  {
+    version: 21,
+    date: '2026-12-15',
+    title: 'Vollbild',
+    items: [
+      'Uhr-Knopf oben in der Kopfzeile öffnet die Studio-Uhr im Vollbild.',
+      'Live-Ansicht und Regie haben einen Knopf „Vollbild“ – alles passt auf eine Bildschirmhöhe.',
+    ],
+  },
+  {
+    version: 20,
+    date: '2026-12-15',
+    title: 'PDF-Mappe',
+    items: [
+      'Drucker-Knopf bei jeder Veranstaltung: Termine, Team, Geräte, Kanäle, Bühne und auf Wunsch der Ablauf als PDF zum Drucken.',
+    ],
+  },
+  {
+    version: 19,
+    date: '2026-12-08',
+    title: 'Live-Ansicht als Show-Monitor',
+    items: [
+      'Die Live-Ansicht ist jetzt ein Show-Monitor: groß „Jetzt“ und „Als Nächstes“, gefiltert nach Team.',
+      'Abläufe lassen sich als Text oder Datei einlesen und ausgeben (auch mit Hilfe einer KI).',
+    ],
+  },
+  {
+    version: 18,
+    date: '2026-12-08',
+    title: 'Studio-Uhr',
+    items: [
+      'Wird die App eine Weile nicht bedient, erscheint eine große Uhr mit Countdown bis zur nächsten Show. Einstellbar unter Einstellungen › Dieses Gerät.',
+    ],
+  },
+];
+
+/** Alle Einträge, die neuer sind als `seen` (neueste zuerst). */
+export const releasesSince = (seen) => RELEASES.filter((r) => r.version > seen);
+
+/** „16.12.2026“ */
+export const releaseDate = (r) => (r?.date ? new Date(`${r.date}T12:00:00`).toLocaleDateString('de-DE') : '');

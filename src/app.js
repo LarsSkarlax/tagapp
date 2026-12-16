@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'node:path';
+import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { InventoryService, MAX_ATTACHMENT_BYTES, attachmentInfo, canEditData } from '../public/shared/inventory.js';
 import { inventoryToXlsx } from '../public/shared/excel-export.js';
@@ -104,6 +105,23 @@ export function createApp(store, {
   const ver = (req) => req.body?.version ?? req.query.version;
 
   app.get('/api/health', route(async () => ({ ok: true, mode: 'server' })));
+  // Für Einstellungen › Systemstatus: läuft der Server rund? Nur für Angemeldete,
+  // auch wenn Lesen ohne Anmeldung erlaubt ist (PUBLIC_READ).
+  const startedAt = new Date();
+  app.get('/api/system', route(async (s, req) => {
+    if (!req.user) throw Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 });
+    const stat = store.filePath ? await fs.stat(store.filePath).catch(() => null) : null;
+    return {
+      startedAt: startedAt.toISOString(),
+      uptimeSec: Math.round((Date.now() - startedAt) / 1000),
+      node: process.version,
+      revision: await s.revision(),
+      liveClients: hub.size,
+      dataBytes: stat?.size ?? null,
+      dataSavedAt: stat?.mtime?.toISOString() ?? null,
+      pushDevices: await pushService.countFor(req.user.id).catch(() => null),
+    };
+  }));
   app.get('/api/revision', route(async (s) => ({ revision: await s.revision() })));
   app.get('/api/stream', async (req, res, next) => {
     try { hub.attach(req, res, { revision: await base.revision() }); } catch (err) { next(err); }
