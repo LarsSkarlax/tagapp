@@ -16,7 +16,9 @@
 //     Geräte & Material -> views/inventory.js (#/inventar/<id> = Detailseite)
 //     Lagerorte       -> views/storage.js     (#/lager/<id> = Wagen/Box)
 //   Wissen            -> views/knowledge.js   (#/wissen/<id> = Anleitung)
-//   Einstellungen (⚙︎) -> views/settings.js    (Dieses Gerät, Daten & Sicherung, Benutzer, Verlauf)
+//   Einstellungen (⚙︎) -> views/settings.js    (Dieses Gerät, Daten & Sicherung, Benutzer, Verlauf,
+//                                               Systemstatus = views/status.js)
+//   Was ist neu       -> whatsnew.js          (Hinweis nach Updates, Texte in shared/releases.js)
 //   Schnellsuche      -> views/palette.js     (Lupe oben, Strg+K oder „/“ – überall)
 //   Studio-Uhr        -> screensaver.js       (Bildschirmschoner nach x Minuten ohne Bedienung)
 // Ein neuer Bereich = neue Datei in views/ + Eintrag in PAGES + Link in index.html (nav.tabs).
@@ -45,6 +47,9 @@ import { initMappe, viewMappe } from './views/mappe.js';
 import { initPalette, rememberVisit } from './views/palette.js';
 import { initSettings, viewSettings, linkedFile, syncFile } from './views/settings.js';
 import { initScreensaver, openScreensaver } from './screensaver.js';
+import { initStatus } from './views/status.js';
+import { initDiagnostics, noteError } from './diagnostics.js';
+import { initWhatsNew, maybeShowWhatsNew } from './whatsnew.js';
 
 const PAGES = {
   start: () => viewHome(),
@@ -115,10 +120,12 @@ async function render() {
     if (id && !['einstellungen', 'mappe'].includes(page)) rememberVisit(page, decodeURIComponent(id), $('h1', main)?.textContent.trim());
     centerActiveTab(main);
   } catch (err) {
+    noteError(err.message, `Seite ${page}`);
     main.innerHTML = `<p class="empty">${esc(err.message)}</p><p><a href="#/${page}">Zurück</a></p>`;
   }
   renderStatus();
   renderLiveLink();
+  maybeShowWhatsNew(page);
 }
 
 /** Reiter-Leisten, die seitlich scrollen: den aktiven Reiter sichtbar machen. */
@@ -283,6 +290,8 @@ async function onDataChanged(source) {
 }
 
 async function start() {
+  initDiagnostics();
+  initWhatsNew(); // vor allem anderen, was localStorage beschreibt
   applyTheme();
   backend = await createBackend();
   const context = {
@@ -294,7 +303,7 @@ async function start() {
     canRegie: () => canRunRegie(backend.session.user),
   };
   setHintUser(context.user);
-  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initMics, initStage, initMappe, initLive, initKnowledge, initSettings, initPalette]) init(context);
+  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initMics, initStage, initMappe, initLive, initKnowledge, initSettings, initStatus, initPalette]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.

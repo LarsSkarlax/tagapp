@@ -1916,3 +1916,43 @@ html.lv-full .live.regie .regie-bar { top: 0; }
   html.lv-full .lv-card h2 { font-size: clamp(1.7rem, 3vw, 2.6rem); }
   html.lv-full .lv-timer-text { font-size: clamp(1.5rem, 2.6vw, 2.2rem); }
 }
+
+/* ---------- Systemstatus (views/status.js) und „Was ist neu“ (whatsnew.js) ---------- */
+.st-dot { display: inline-block; width: .8em; height: .8em; border-radius: 50%; background: var(--ok); vertical-align: baseline; margin-right: 4px; }
+.st-dot.warn { background: var(--warn); }
+.st-dot.bad { background: var(--bad); }
+.st-summary { border-left: 6px solid var(--ok); }
+.st-summary.st-warn { border-left-color: var(--warn); }
+.st-summary.st-bad { border-left-color: var(--bad); }
+.st-summary h2 { margin-top: 0; }
+.st-problems { margin: 6px 0 10px; padding-left: 1.2em; }
+.st-problems li { margin: 4px 0; }
+.st-problems li.bad { color: var(--bad); font-weight: 600; }
+.st-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.kv { margin: 0; }
+.kv-row { display: grid; grid-template-columns: minmax(150px, 34%) 1fr; gap: 4px 14px; padding: 7px 0; border-top: 1px solid var(--line); }
+.kv-row:first-child { border-top: 0; }
+.kv-row dt { color: var(--muted); }
+.kv-row dd { margin: 0; overflow-wrap: anywhere; }
+.kv-row.ok dd::before, .kv-row.warn dd::before, .kv-row.bad dd::before { content: ''; display: inline-block; width: .65em; height: .65em; border-radius: 50%; margin-right: 6px; background: var(--ok); }
+.kv-row.warn dd::before { background: var(--warn); }
+.kv-row.bad dd::before { background: var(--bad); }
+.kv-row.warn dd { color: var(--warn); }
+.kv-row.bad dd { color: var(--bad); font-weight: 600; }
+@media (max-width: 600px) {
+  .kv-row { grid-template-columns: 1fr; gap: 0; }
+  .kv-row dt { font-size: .85em; }
+}
+.st-errors { list-style: none; padding: 0; margin: 0 0 8px; }
+.st-errors li { padding: 6px 0; border-top: 1px solid var(--line); }
+.st-errors li:first-child { border-top: 0; }
+.st-report summary { cursor: pointer; color: var(--muted); }
+.st-report pre { white-space: pre-wrap; font-size: .82em; background: var(--sunken); border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; user-select: text; }
+.release { padding: 10px 0; border-top: 1px solid var(--line); }
+.release:first-of-type { border-top: 0; padding-top: 0; }
+.release h3 { margin: 0 0 4px; font-size: 1.02rem; text-transform: none; letter-spacing: normal; color: var(--text); }
+.st-card > h2 { margin-top: 0; }
+.release h3 .muted { font-weight: 400; margin-left: 4px; }
+.release ul { margin: 4px 0 0; padding-left: 1.2em; }
+.release li { margin: 3px 0; }
+.whatsnew-body { max-height: min(60vh, 520px); overflow: auto; }

@@ -3,6 +3,7 @@
 //   Daten & Sicherung – Speicherort, Datei, Sicherung (gilt für alle)
 //   Benutzer          – Benutzer anlegen/ändern, eigenes Passwort, Team-Labels (Licht, Ton …)
 //   Verlauf           – alle Änderungen, neueste zuerst
+//   Systemstatus      – läuft alles? Version, Verbindung, Speicher, Fehlerbericht, Neuigkeiten (views/status.js)
 // Vorlagen für Veranstaltungen (Kanalbelegung, Bühnen-Bausteine) stehen unter
 // Veranstaltungen › Vorlagen (views/templates.js).
 
@@ -10,6 +11,8 @@ import { ROLES, ROLE_LABEL, ROLE_INFO, SUGGESTED_TEAMS } from '../../shared/inve
 import { getStorageMode, setStorageMode } from '../backend.js';
 import { getTheme, setTheme, getContrast, setContrast } from '../theme.js';
 import { IDLE_CHOICES, getIdleMinutes, setIdleMinutes, getKeepAwake, setKeepAwake, idleLabel, openScreensaver } from '../screensaver.js';
+import { sectionStatus } from './status.js';
+import { noteBackup } from '../diagnostics.js';
 import { LinkedFile, canLinkFile, downloadJson, pickJsonFile } from '../storage/file-sync.js';
 import {
   $, actions, esc, today, toast, confirmDialog, registerActions, registerChanges, historyHtml, loginHint, fmtDateTime, labelPills, areaHead, icon,
@@ -25,6 +28,7 @@ const SECTIONS = [
   { id: 'daten', label: 'Daten & Sicherung', icon: 'shelf', render: sectionData },
   { id: 'benutzer', label: 'Benutzer', icon: 'users', render: sectionUsers },
   { id: 'verlauf', label: 'Verlauf', icon: 'clock', render: sectionHistory },
+  { id: 'status', label: 'Systemstatus', icon: 'info', render: sectionStatus },
 ];
 const OLD_SECTIONS = { allgemein: 'geraet' }; // alte Lesezeichen
 
@@ -340,7 +344,7 @@ registerActions({
   },
   'edit-user': (el) => openUserDialog(el.dataset.id),
   'more-history': () => { historyState.limit += 300; ctx.render(); },
-  'export-json': async () => downloadJson(await svc().exportData(), `Inventar-Sicherung-${today()}.json`),
+  'export-json': async () => { downloadJson(await svc().exportData(), `Inventar-Sicherung-${today()}.json`); noteBackup(); },
   'import-json': async () => {
     const data = await pickJsonFile();
     if (!data) return;

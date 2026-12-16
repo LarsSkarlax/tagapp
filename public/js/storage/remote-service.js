@@ -151,6 +151,8 @@ export class RemoteService {
   deleteLocation(id, version) { return this.#call('DELETE', `/locations/${id}?version=${encodeURIComponent(version ?? '')}`); }
 
   listItems() { return this.#call('GET', '/items'); }
+  /** Zustand des Servers für Einstellungen › Systemstatus. */
+  systemInfo() { return this.#call('GET', '/system'); }
   getItem(id) { return this.#call('GET', `/items/${id}`); }
   createItem(input) { return this.#call('POST', '/items', input); }
   updateItem(id, input, version) { return this.#call('PUT', `/items/${id}`, { ...input, version }); }
