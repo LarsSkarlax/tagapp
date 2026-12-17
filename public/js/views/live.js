@@ -38,7 +38,7 @@
 import {
   liveState, liveMarker, scriptTeams, nextCueFor, blocksFor, techLinesFor, cueHasTeam,
   plannedTimes, cueNumbers, groupBySection, isSection, LIVE_STATUS_LABEL,
-  cueSeconds, cueEndsAt, startsAt, durationText,
+  cueSeconds, cueEndsAt, startsAt, durationText, cueColors,
 } from '../../shared/script.js';
 import { $, $$, esc, icon, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, today } from '../ui.js';
 import { showFor, showAfter, sessionText, sessionTitle } from '../../shared/sessions.js';
@@ -55,6 +55,9 @@ export function initLive(context) {
   ctx = context;
   setInterval(tick, 1000);
   document.addEventListener('keydown', onKey);
+  document.addEventListener('tag:rendered', (e) => {
+    if (e.detail?.page === 'live') scrollScriptToLine(); else { lastScroll = null; stopGlide(); }
+  });
   document.addEventListener('visibilitychange', () => { wakeLock = null; syncWakeLock(); });
   // Mit Esc aus dem Browser-Vollbild: auch die Vollbild-Ansicht beenden.
   onFullscreenChange((on) => { if (!on && fullMode.browser) setFullMode(false); });
@@ -116,6 +119,7 @@ const teamDots = (cue, teams) => cueTeams(cue).map((t) => `<span class="lv-dot $
 // ---------- Ansicht ----------
 
 export async function viewLive(id, mode) {
+  rememberScriptScroll();
   const event = await svc().getEvent(id);
   const wantsRegie = mode === 'regie';
   const regie = wantsRegie && ctx.canRegie();
@@ -173,11 +177,12 @@ export async function viewLive(id, mode) {
       <a href="#/veranstaltungen/${esc(event.id)}/ablauf">Ablauf planen</a></p></div>`;
   }
 
-  // Fortschritt über alle Bausteine (Akte als Trenner).
+  // Fortschritt über alle Bausteine (Akte als Trenner), in den Farben der Bausteine.
+  const colors = cueColors(event.cues);
   const progress = `
     <div class="lv-progress" role="img" aria-label="${running ? `Baustein ${st.number} von ${st.total}` : LIVE_STATUS_LABEL[st.status]}">
       ${event.cues.map((c, i) => (isSection(c) ? '<span class="lv-seg-gap"></span>'
-    : `<span class="lv-seg ${st.status === 'ended' || i < st.index ? 'done' : i === st.index && running ? 'now' : ''} ${cueHasTeam(c, teams) ? 'mine' : ''}" title="${numbers.get(c.id)}. ${esc(c.title)}"></span>`)).join('')}
+    : `<span class="lv-seg ${st.status === 'ended' || i < st.index ? 'done' : i === st.index && running ? 'now' : ''} ${cueHasTeam(c, teams) ? 'mine' : ''} ${colors.has(c.id) ? 'has-color' : ''}" ${colors.has(c.id) ? `style="--cue-color: ${esc(colors.get(c.id))}"` : ''} title="${numbers.get(c.id)}. ${esc(c.title)}"></span>`)).join('')}
     </div>`;
 
   const teamBar = availableTeams.length ? `
@@ -254,7 +259,7 @@ export async function viewLive(id, mode) {
       ${cur.lines.length ? `
         <div class="lv-script">
           <div class="lv-script-head"><span class="lv-k">Textbuch</span><span class="muted small">${st.lineIndex >= 0 ? `Zeile ${st.lineIndex + 1} von ${cur.lines.length}` : linesSummary(cur.lines)}</span></div>
-          <div class="script-scroll" data-script-scroll>
+          <div class="script-scroll" data-script-scroll data-cue="${esc(cur.id)}">
             ${st.lineIndex < 0 ? '<p class="muted small script-start">▸ Szene beginnt</p>' : ''}
             ${scriptLinesHtml(cur.lines, { teams, current: st.lineIndex, clickable: regie, big: true, micOf })}
           </div>
@@ -324,7 +329,7 @@ export async function viewLive(id, mode) {
   const laterHtml = upcoming && later.length ? `
     <section class="lv-card lv-later">
       <div class="lv-card-head"><span class="lv-tag">Danach</span></div>
-      <ol class="lv-rows">${later.map((i) => rowHtml(event.cues[i], i, { numbers, times, teams, compact: true })).join('')}</ol>
+      <ol class="lv-rows">${later.map((i) => rowHtml(event.cues[i], i, { numbers, times, teams, colors, compact: true })).join('')}</ol>
     </section>` : '';
 
   const controls = regie ? `
@@ -356,7 +361,7 @@ export async function viewLive(id, mode) {
     const items = g.cues.map(({ cue, index: i }) => {
       const done = st.status === 'ended' || i < st.index;
       if (done && foldDone) return '';
-      return rowHtml(cue, i, { numbers, times, teams, done, current: i === st.index && running, regie });
+      return rowHtml(cue, i, { numbers, times, teams, colors, done, current: i === st.index && running, regie });
     }).join('');
     if (!g.section) return items;
     const allDone = g.cues.length && g.cues.every(({ index }) => st.status === 'ended' || index < st.index);
@@ -364,8 +369,8 @@ export async function viewLive(id, mode) {
     return `<li class="lv-section ${st.section?.id === g.section.id ? 'is-here' : ''}"><strong>${esc(g.section.title)}</strong> <span class="muted small">${plural(g.cues.length, 'Baustein', 'Bausteine')}</span></li>${items}`;
   }).join('');
 
-  // Nach dem Zeichnen: im Textbuch zur aktuellen Zeile scrollen (nur im Kasten).
-  setTimeout(() => { scrollScriptToLine(); tick(); }, 0);
+  // Nach dem Einsetzen scrollt der Textbuch-Kasten (Ereignis „tag:rendered“, siehe initLive).
+  setTimeout(tick, 0);
 
   return `
     <div class="live ${regie ? 'regie' : ''} ${teams.length ? 'lv-teams-on' : ''}" id="live-view" data-event="${esc(event.id)}" data-marker="${esc(liveMarker(event))}" data-line="${esc(st.line?.id ?? '')}" data-has-lines="${cur?.lines.length ? 'yes' : ''}">
@@ -388,12 +393,12 @@ export async function viewLive(id, mode) {
 }
 
 /** Eine Zeile im Ablauf: Nr · Zeit · Titel (+ eigene Anweisungen) · Teams · Dauer */
-function rowHtml(cue, i, { numbers, times, teams, done = false, current = false, regie = false, compact = false }) {
+function rowHtml(cue, i, { numbers, times, teams, colors, done = false, current = false, regie = false, compact = false }) {
   const mine = cueHasTeam(cue, teams);
   const myBlocks = teams.length ? blocksFor(cue, teams) : [];
   const t = times[i];
   return `
-    <li class="lv-row ${done ? 'is-done' : ''} ${current ? 'is-current' : ''} ${mine ? 'mine' : ''}" data-cue="${esc(cue.id)}">
+    <li class="lv-row ${done ? 'is-done' : ''} ${current ? 'is-current' : ''} ${mine ? 'mine' : ''} ${colors?.has(cue.id) ? 'has-color' : ''}" ${colors?.has(cue.id) ? `style="--cue-color: ${esc(colors.get(cue.id))}"` : ''} data-cue="${esc(cue.id)}">
       <span class="lv-row-num">${numbers.get(cue.id)}</span>
       <span class="lv-row-time mono">${t?.time ? `${t.estimated ? '~' : ''}${esc(t.time)}` : ''}</span>
       <span class="lv-row-main">
@@ -412,11 +417,65 @@ function groupSection(cues, index) {
   return null;
 }
 
-function scrollScriptToLine() {
+// Textbuch-Kasten: Beim Neuzeichnen (z. B. „nächste Zeile“) entsteht der Kasten
+// neu und stünde wieder oben. Darum merken wir uns vorher, wie weit er gescrollt
+// war, setzen ihn genau dorthin zurück und gleiten erst dann zur neuen Zeile –
+// so läuft der Text ruhig weiter statt jedes Mal von ganz oben.
+// Die Animation machen wir selbst (nicht scroll-behavior: smooth): Kommt mitten
+// darin ein weiteres Neuzeichnen (z. B. die Echtzeit-Meldung vom Server), läuft
+// sie im neuen Kasten einfach weiter.
+let lastScroll = null; // { cueId, top } – Stand vor dem Neuzeichnen
+let glide = null;      // { cueId, from, to, t0, ms } – laufende Animation
+let glideFrame = 0;
+
+const ease = (t) => 1 - (1 - t) ** 3; // sanft abbremsen
+const glidePos = (g, now) => g.from + (g.to - g.from) * ease(Math.min(1, Math.max(0, (now - g.t0) / g.ms)));
+
+function rememberScriptScroll() {
   const box = $('[data-script-scroll]');
-  if (!box) return;
+  if (box) lastScroll = { cueId: box.dataset.cue, top: box.scrollTop };
+}
+
+function stopGlide() {
+  cancelAnimationFrame(glideFrame);
+  glide = null;
+}
+
+function scrollScriptToLine() {
+  cancelAnimationFrame(glideFrame);
+  const box = $('[data-script-scroll]');
+  if (!box) { stopGlide(); lastScroll = null; return; }
+  box.style.scrollBehavior = 'auto';
+  const cueId = box.dataset.cue;
   const line = $('.is-line', box);
-  box.scrollTop = line ? Math.max(0, line.offsetTop - box.clientHeight / 3) : 0;
+  const target = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, line ? line.offsetTop - box.clientHeight / 3 : 0));
+  const now = performance.now();
+
+  // Wo steht der Text gerade (aus Sicht der Leute)?
+  let from = null;
+  if (glide?.cueId === cueId && now < glide.t0 + glide.ms) from = glidePos(glide, now);
+  else if (lastScroll?.cueId === cueId) from = lastScroll.top;
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (from === null || reduced || Math.abs(target - from) < 2) {
+    // Andere Szene oder kein Weg: gleich an die richtige Stelle.
+    stopGlide();
+    box.scrollTop = target;
+    return;
+  }
+  // Gleiches Ziel wie die laufende Animation: einfach weiterlaufen lassen.
+  if (!(glide?.cueId === cueId && Math.abs(glide.to - target) < 2 && now < glide.t0 + glide.ms)) {
+    glide = { cueId, from, to: target, t0: now, ms: Math.min(450, 220 + Math.abs(target - from) * 0.4) };
+  }
+  box.scrollTop = glidePos(glide, now);
+  const step = () => {
+    if (!glide || !box.isConnected) return;
+    const t = performance.now(); // gleiche Zeitbasis wie t0
+    box.scrollTop = glidePos(glide, t);
+    if (t < glide.t0 + glide.ms) glideFrame = requestAnimationFrame(step);
+    else glide = null;
+  };
+  glideFrame = requestAnimationFrame(step);
 }
 
 // ---------- Uhr, Zeit im Cue, Bildschirm wach halten ----------

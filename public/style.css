@@ -962,6 +962,23 @@ dialog .chips { margin: -4px 0 0; }
 .cue-tools .seg:disabled { opacity: .3; cursor: default; }
 .cue.is-current { border-color: var(--bad-solid); box-shadow: 0 0 0 2px color-mix(in srgb, var(--bad-solid) 35%, transparent); }
 .cue.is-current .cue-num { background: var(--bad-solid); color: #fff; }
+.cue.has-color { border-left: 5px solid var(--cue-color); }
+.cue-section.has-color { border-bottom-color: var(--cue-color); }
+/* Farbauswahl im Baustein-Dialog */
+.cue-color-field { border: 0; padding: 0; margin: 10px 0 0; }
+.cue-color-field legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+.cue-color-field p { margin: 6px 0 0; }
+.cue-colors { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cue-swatch { position: relative; width: 34px; height: 34px; border-radius: 50%; background: var(--sw, var(--card)); border: 2px solid var(--line-strong); display: grid; place-items: center; cursor: pointer; margin: 0; }
+.cue-swatch > input[type=radio] { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.cue-swatch:has(input[type=radio]:checked) { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--text); }
+.cue-swatch:has(input[type=radio]:focus-visible) { outline: 2px solid var(--brand); outline-offset: 4px; }
+.cue-swatch.none span { color: var(--muted); font-weight: 700; }
+.cue-swatch.custom { background: conic-gradient(#e11d48, #eab308, #22c55e, #3b82f6, #8b5cf6, #e11d48); overflow: hidden; }
+.cue-swatch.custom input[type=color] { position: relative; z-index: 1; width: 22px; height: 22px; padding: 0; border: 2px solid var(--card); border-radius: 50%; cursor: pointer; background: none; }
+.cue-swatch.custom input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.cue-swatch.custom input[type=color]::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.cue-swatch.custom input[type=color]::-moz-color-swatch { border: 0; border-radius: 50%; }
 .cue.is-done { opacity: .5; }
 .palette .chips { margin-bottom: 0; }
 
@@ -1083,6 +1100,10 @@ dialog.wide#cue-dialog textarea.script-text { min-height: 34vh; font-family: ui-
 .lv-seg.now { background: var(--bad-solid); height: 12px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--bad-solid) 30%, transparent); }
 .lv-seg.mine:not(.done)::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 3px; border-radius: 2px; background: var(--brand); }
 .lv-seg-gap { width: 8px; flex-shrink: 0; }
+/* Eigene Farbe des Bausteins (Dialog „Farbe“): kommend kräftig, erledigt blass, jetzt groß mit Rahmen. */
+.lv-seg.has-color { background: var(--cue-color); }
+.lv-seg.has-color.done { background: color-mix(in srgb, var(--cue-color) 35%, var(--card)); }
+.lv-seg.has-color.now { background: var(--cue-color); height: 14px; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--text); }
 .lv-teams { display: flex; align-items: center; gap: 6px 12px; margin: 0 0 14px; }
 .lv-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
 .lv-chips::-webkit-scrollbar { display: none; }
@@ -1169,6 +1190,7 @@ dialog.wide#cue-dialog textarea.script-text { min-height: 34vh; font-family: ui-
 .lv-row.is-done { opacity: .5; }
 .lv-row.is-current { background: color-mix(in srgb, var(--bad-solid) 9%, var(--card)); box-shadow: inset 4px 0 0 var(--bad-solid); }
 .lv-row.is-current .lv-row-num { background: var(--bad-solid); color: #fff; }
+.lv-row.has-color .lv-row-num { box-shadow: inset 0 -3px 0 var(--cue-color); }
 .lv-row.mine:not(.is-done) .lv-row-num { box-shadow: 0 0 0 2px var(--brand); }
 .lv-section { list-style: none; padding: 10px 14px 6px; border-top: 1px solid var(--line); background: var(--sunken); font-size: .9rem; }
 .lv-section.is-here strong { color: var(--bad); }

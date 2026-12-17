@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 18;
+export const GUIDE_REVISION = 19;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -133,7 +133,7 @@ Beim Anlegen einer Veranstaltung legt man unter **„Wer wird gebraucht?“** fe
 Im Reiter **Ablauf** einer Veranstaltung plant ihr vorab, was wann passiert – wie ein Baukasten.
 
 1. Unten bei „Baustein hinzufügen“ eine Art wählen: Akt / Abschnitt, Szene, Programmpunkt, Moderation, Musik / Auftritt, Rede, Video, Umbau, Pause, Einlass oder Ende.
-2. Titel, geplante **Uhrzeit** und **Dauer** eintragen. Fehlt die Uhrzeit, rechnet die App sie aus dem Baustein davor aus („ca. 19:10“). Die Dauer geht in Minuten („5“) oder sekundengenau als Minuten:Sekunden („3:42“) – ideal für **Songs, Tänze und Videos**: Dann sehen live alle, wie lange das Stück noch läuft.
+2. Titel, geplante **Uhrzeit** und **Dauer** eintragen. Fehlt die Uhrzeit, rechnet die App sie aus dem Baustein davor aus („ca. 19:10“). Die Dauer geht in Minuten („5“) oder sekundengenau als Minuten:Sekunden („3:42“) – ideal für **Songs, Tänze und Videos**: Dann sehen live alle, wie lange das Stück noch läuft. Unter **Farbe** kannst du dem Baustein eine Farbe geben – so erscheint er oben im Fortschrittsbalken der Live-Ansicht. Gibst du einem Akt eine Farbe, gilt sie für alle Bausteine darin ohne eigene Farbe.
 3. Einen **Hinweis für alle** schreiben, z. B. „Schulleitung kommt von links“.
 4. Unter **Anweisungen je Team** mit „+ Licht“, „+ Ton“, „+ Stage“ … festlegen, was jedes Team tun muss. „Cue-Nr.“ ist z. B. die Nummer am Lichtpult oder der Track.
 5. Mit ↑ ↓ sortieren, mit ＋ einen Baustein dahinter einfügen, mit ⧉ kopieren. Mehrere Leute können gleichzeitig an verschiedenen Bausteinen arbeiten.
@@ -157,7 +157,7 @@ So schreibt man das Textbuch – eine Zeile pro Einsatz:
 - Wurde die Musik oder das Video erst nach dem GO gestartet, zählt **⟲ Zeit neu** die Restzeit ab jetzt.
 - Hat ein Baustein ein Textbuch, geht die Regie darin **Zeile für Zeile** weiter: mit ▼ / ▲, den Pfeiltasten ↓ / ↑ oder durch Antippen einer Zeile. Alle Geräte scrollen mit.
 - **Live-Ansicht** für die Crew (auch für Gäste), aufgebaut wie ein Show-Monitor:
-  - **Kopfleiste** mit Uhrzeit und wie lange die Show schon läuft – hat der laufende Baustein eine Dauer, steht dort auch groß die **Restzeit** (auch im Vollbild), darunter ein **Fortschrittsbalken** über alle Bausteine (rot = jetzt, orange unterstrichen = da hat dein Team etwas zu tun).
+  - **Kopfleiste** mit Uhrzeit und wie lange die Show schon läuft – hat der laufende Baustein eine Dauer, steht dort auch groß die **Restzeit** (auch im Vollbild), darunter ein **Fortschrittsbalken** über alle Bausteine (rot bzw. groß mit Rahmen = jetzt, blass = erledigt, orange unterstrichen = da hat dein Team etwas zu tun; Bausteine mit eigener Farbe erscheinen in dieser Farbe).
   - **Anweisungen für:** Teams antippen (Licht, Ton …). Angemeldete sehen automatisch die Anweisungen ihrer **Team-Labels** (siehe Einstellungen › Benutzer). „Alle Teams“ zeigt alles.
   - **JETZT**: der laufende Baustein mit Nummer und **Restzeit** („Noch 2:19“, darunter „1:23 von 3:42“; wird zum Schluss gelb und blinkt, bei Überzeit rot) – ohne Dauer steht dort, wie lange er schon läuft, Hinweis für alle, **deine Anweisungen**, **„Gleich für dich“** (z. B. der nächste Lichtwechsel im Text) und das Textbuch mit der Zeile, an der die Regie steht.
   - Rechts daneben (auf dem Handy darunter): **Als Nächstes** – hat dein Team dort etwas zu tun, heißt es **„Achtung · Standby“** und ist orange. Mit Dauer steht dort, in wie vielen Minuten und Sekunden es losgeht. Dazu **„Dein nächster Einsatz“** (auch mit „ca. …“, wenn alle Dauern davor bekannt sind) und die Bausteine **danach**.
@@ -207,7 +207,7 @@ Das Format im Überblick:
 - **blocks** = Anweisungen an die Teams zu Beginn, mit **ref** = Cue-Nummer am Pult.
 - **lines** = Textbuch: **dialog** (mit **speaker**), **direction** (Regieanweisung), **tech** (Technik-Einsatz an dieser Stelle, mit **team**).
 
-Der **Ablauf-Text** ist dasselbe zum Lesen und Abtippen: \`# 1. Akt\` für einen Abschnitt, \`## Szene 1 – Auf dem Schiff\` für einen Baustein, darunter \`Art: Szene\`, \`Zeit: 19:05\`, \`Dauer: 9\` (oder \`Dauer: 3:42\` = Minuten:Sekunden), \`Hinweis: …\`, Anweisungen als \`@Licht (LX 10): Blackout\` und nach \`Textbuch:\` der Text wie im Baustein.
+Der **Ablauf-Text** ist dasselbe zum Lesen und Abtippen: \`# 1. Akt\` für einen Abschnitt, \`## Szene 1 – Auf dem Schiff\` für einen Baustein, darunter \`Art: Szene\`, \`Zeit: 19:05\`, \`Dauer: 9\` (oder \`Dauer: 3:42\` = Minuten:Sekunden), \`Farbe: #3b82f6\`, \`Hinweis: …\`, Anweisungen als \`@Licht (LX 10): Blackout\` und nach \`Textbuch:\` der Text wie im Baustein.
 
 # Kanalbelegung
 

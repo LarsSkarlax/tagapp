@@ -115,6 +115,9 @@ async function render() {
     // Felder mit data-focus-key (z. B. in der Kanalbelegung) behalten beim
     // Neuzeichnen Fokus und noch nicht gespeicherte Eingaben.
     keepFocus(main, () => { main.innerHTML = html; });
+    // Ansichten können direkt nach dem Einsetzen noch etwas tun (vor dem Zeichnen),
+    // z. B. die Live-Ansicht den Textbuch-Kasten an die alte Stelle scrollen.
+    document.dispatchEvent(new CustomEvent('tag:rendered', { detail: { page } }));
     hydrateImages(main, backend.images);
     hydrateAttachments(main, backend.attachments);
     if (id && !['einstellungen', 'mappe'].includes(page)) rememberVisit(page, decodeURIComponent(id), $('h1', main)?.textContent.trim());

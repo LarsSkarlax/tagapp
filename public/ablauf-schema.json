@@ -92,6 +92,11 @@
           "maxLength": 2000,
           "description": "Hinweis für alle."
         },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Farbe im Fortschrittsbalken der Live-Ansicht, z. B. #3b82f6 (optional). Bei einem Akt gilt sie für alle Bausteine darin ohne eigene Farbe."
+        },
         "blocks": {
           "type": "array",
           "maxItems": 20,

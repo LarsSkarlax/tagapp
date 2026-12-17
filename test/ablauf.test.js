@@ -197,3 +197,25 @@ test('Ablauf-Format: sekundengenaue Dauer (Song 3:42) hin und zurück', async ()
   const r = await s.importScript(ev.id, { cues: [{ type: 'musik', title: 'Song', durationSec: 185 }] });
   assert.equal(r.event.cues[1].durationSec, 185);
 });
+
+test('Ablauf-Format: Farbe in JSON und Ablauf-Text', () => {
+  const doc = exportAblauf({ title: 'Show', cues: [
+    { id: 's1', type: 'abschnitt', title: '1. Akt', color: '#22c55e', notes: '', blocks: [], lines: [] },
+    { id: 'c1', type: 'szene', title: 'Szene 1', time: '', duration: 5, color: '#e11d48', notes: '', blocks: [], lines: [] },
+    { id: 'c2', type: 'szene', title: 'Szene 2', time: '', duration: 5, color: '', notes: '', blocks: [], lines: [] },
+  ] });
+  assert.equal(doc.cues[0].color, '#22c55e');
+  assert.equal(doc.cues[1].color, '#e11d48');
+  assert.equal('color' in doc.cues[2], false, 'leere Farbe wird weggelassen');
+  const text = ablaufToText(doc);
+  assert.match(text, /# 1\. Akt\nFarbe: #22c55e/);
+  assert.match(text, /Farbe: #e11d48/);
+  const back = readAblauf(text);
+  assert.equal(back.cues[0].color, '#22c55e');
+  assert.equal(back.cues[1].color, '#e11d48');
+  assert.equal(back.cues[2].color, undefined);
+
+  const bad = readAblauf(JSON.stringify({ cues: [{ type: 'szene', title: 'X', color: 'knallrot' }] }));
+  assert.equal(bad.cues[0].color, undefined);
+  assert.match(bad.warnings.join(' '), /Farbe „knallrot“/);
+});
