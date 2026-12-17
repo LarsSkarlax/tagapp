@@ -15,7 +15,7 @@ import { SUGGESTED_TEAMS } from '../../shared/inventory.js';
 import {
   CUE_TYPES, CUE_TYPE, liveState, scriptTeams, scriptRoles, plannedTimes, totalMinutes, teamHue, blockMatches,
   isSection, cueNumbers, groupBySection, parseScript, formatScript, cueSearchText,
-  cueSeconds, durationText, parseDuration, formatDurationInput,
+  cueSeconds, durationText, parseDuration, formatDurationInput, CUE_COLORS, cueColors,
 } from '../../shared/script.js';
 import { readAblauf, exportAblauf, ablaufToText, ablaufSummary, aiPrompt } from '../../shared/ablauf.js';
 import { saveFile } from '../storage/file-sync.js';
@@ -116,6 +116,8 @@ export function sectionScript(event) {
   const collapsed = new Set(pref.get('collapsedSections', []));
   const playable = event.cues.filter((c) => !isSection(c)).length;
   searchIndex = new Map(event.cues.map((c) => [c.id, cueSearchText(c)]));
+  const colors = cueColors(event.cues);
+  const colorAttr = (cue) => (colors.get(cue.id) ? `style="--cue-color: ${esc(colors.get(cue.id))}"` : '');
 
   const liveLinks = `
     <button class="btn" data-action="ablauf-open" title="Ablauf als Datei exportieren oder z. B. aus einem KI-Ablaufplan importieren">⇅ Import / Export</button>
@@ -134,7 +136,7 @@ export function sectionScript(event) {
   const cueHtml = ({ cue, index: i }, hidden) => {
     const live = i === st.index && st.status === 'running';
     return `
-    <li class="card cue ${live ? 'is-current' : ''}" data-cue="${esc(cue.id)}" data-version="${cue.version}" ${hidden ? 'hidden data-collapsed' : ''}>
+    <li class="card cue ${live ? 'is-current' : ''} ${colors.has(cue.id) ? 'has-color' : ''}" ${colorAttr(cue)} data-cue="${esc(cue.id)}" data-version="${cue.version}" ${hidden ? 'hidden data-collapsed' : ''}>
       <span class="cue-num">${numbers.get(cue.id)}</span>
       <div class="cue-body">
         <div class="cue-head">
@@ -157,7 +159,7 @@ export function sectionScript(event) {
     const closed = collapsed.has(s.id);
     const here = st.status === 'running' && st.section?.id === s.id;
     return `
-    <li class="cue-section ${here ? 'is-here' : ''}" data-cue="${esc(s.id)}" data-version="${s.version}" data-section>
+    <li class="cue-section ${here ? 'is-here' : ''} ${s.color ? 'has-color' : ''}" ${colorAttr(s)} data-cue="${esc(s.id)}" data-version="${s.version}" data-section>
       <button class="section-toggle" data-action="toggle-section" aria-expanded="${!closed}" title="${closed ? 'Aufklappen' : 'Zuklappen'}">${closed ? '▸' : '▾'}</button>
       <div class="cue-body">
         <div class="cue-head">
@@ -282,6 +284,26 @@ function setDialogType(type) {
   const form = $('#cue-form');
   form.dataset.section = CUE_TYPE[type]?.section ? 'yes' : '';
   form.dataset.type = type;
+  $('#cue-color-info').textContent = CUE_TYPE[type]?.section
+    ? 'Gilt oben im Fortschrittsbalken der Live-Ansicht für alle Bausteine in diesem Akt, die keine eigene Farbe haben.'
+    : 'So erscheint der Baustein oben im Fortschrittsbalken der Live-Ansicht. Ohne eigene Farbe gilt die des Akts darüber.';
+}
+
+/** Farbauswahl im Baustein-Dialog: keine · Vorschläge · eigene Farbe. */
+function colorPickerHtml(current = '') {
+  const preset = CUE_COLORS.some((c) => c.value === current);
+  const custom = current && !preset;
+  const swatch = (value, label, inner = '') => `
+    <label class="cue-swatch ${value ? '' : 'none'}" title="${esc(label)}" ${value && value !== 'custom' ? `style="--sw: ${esc(value)}"` : ''}>
+      <input type="radio" name="color" value="${esc(value)}" ${(value === current && !custom) || (value === 'custom' && custom) ? 'checked' : ''} aria-label="${esc(label)}">
+      ${inner}
+    </label>`;
+  return swatch('', 'Keine Farbe', '<span>–</span>')
+    + CUE_COLORS.map((c) => swatch(c.value, c.label)).join('')
+    + `<label class="cue-swatch custom" title="Eigene Farbe">
+        <input type="radio" name="color" value="custom" ${custom ? 'checked' : ''} aria-label="Eigene Farbe">
+        <input type="color" name="colorCustom" value="${esc(custom ? current : '#64748b')}" data-change="cue-color-custom" aria-label="Eigene Farbe wählen">
+      </label>`;
 }
 
 async function openCueDialog({ eventId, cueId = null, type = 'programm', afterId = null }) {
@@ -305,6 +327,7 @@ async function openCueDialog({ eventId, cueId = null, type = 'programm', afterId
   form.elements.duration.value = formatDurationInput(cueSeconds(cue));
   updateDurationInfo();
   form.elements.notes.value = cue?.notes ?? '';
+  $('#cue-colors', dlg).innerHTML = colorPickerHtml(cue?.color ?? '');
   form.elements.scriptText.value = formatScript(cue?.lines ?? []);
   // Bei Szenen ist das Textbuch gleich offen, sonst eingeklappt (wenn leer).
   $('#cue-script-box', dlg).open = Boolean(cue?.lines?.length) || t === 'szene';
@@ -332,6 +355,7 @@ async function saveCue(e) {
   }));
   const input = {
     type: f.type.value, title: f.title.value, time: f.time.value, duration: f.duration.value, notes: f.notes.value,
+    color: f.color.value === 'custom' ? f.colorCustom.value : f.color.value,
     blocks, scriptText: f.scriptText.value,
   };
   try {
@@ -534,6 +558,8 @@ registerChanges({
   'cue-script': () => updateScriptInfo(),
   'cue-duration': () => updateDurationInfo(),
   'cue-type': (el) => setDialogType(el.value),
+  // Eigene Farbe gewählt → auch „eigene Farbe“ ankreuzen.
+  'cue-color-custom': (el) => { const r = el.closest('.cue-swatch').querySelector('input[type=radio]'); r.checked = true; },
   'script-search': (el) => filterScript(el.value),
   'ablauf-preview': () => updateImportPreview(),
   'script-compact': (el) => { pref.set('scriptCompact', el.checked); ctx.render(); },

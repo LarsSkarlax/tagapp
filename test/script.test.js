@@ -5,6 +5,7 @@ import {
   sanitizeCue, liveState, liveMarker, blocksFor, nextCueFor, scriptTeams, plannedTimes, totalMinutes, teamHue,
   parseScript, formatScript, cueNumbers, scriptRoles, groupBySection,
   parseDuration, durationText, formatDurationInput, cueSeconds, cueEndsAt, startsAt, totalSeconds,
+  cueColorValue, cueColors,
 } from '../public/shared/script.js';
 import { MemoryStore } from './memory-store.js';
 
@@ -319,4 +320,44 @@ test('Dauer: sekundengenau in Planung, Restzeit und „beginnt in“', async () 
   assert.equal(cueSeconds(event.cues.find((c) => c.id === film.id)), 120, 'Andere Änderungen behalten die Dauer');
   event = await s.updateCue(event.id, tanz.id, { title: 'Tanz 1 – Jazzdance' }, tanz.version);
   assert.equal(cueSeconds(event.cues.find((c) => c.id === tanz.id)), 222);
+});
+
+test('Farbe: wird geprüft und vereinheitlicht, Akte vererben ihre Farbe', () => {
+  assert.equal(cueColorValue(''), '');
+  assert.equal(cueColorValue(undefined), '');
+  assert.equal(cueColorValue('#ABC'), '#aabbcc');
+  assert.equal(cueColorValue('3B82F6'), '#3b82f6');
+  assert.throws(() => cueColorValue('rot'), /Farbe/);
+  assert.throws(() => cueColorValue('#12345g'), /Farbe/);
+  assert.equal(sanitizeCue({ title: 'A', color: '#E11D48' }).color, '#e11d48');
+  assert.equal(sanitizeCue({ title: 'A' }).color, '');
+  assert.equal(sanitizeCue({ type: 'abschnitt', title: '1. Akt', color: '#22c55e' }).color, '#22c55e');
+
+  const cues = [
+    { id: 'a', type: 'programm', title: 'Einlass', color: '' },
+    { id: 's1', type: 'abschnitt', title: '1. Akt', color: '#22c55e' },
+    { id: 'b', type: 'szene', title: 'Szene 1', color: '' },
+    { id: 'c', type: 'szene', title: 'Szene 2', color: '#e11d48' },
+    { id: 's2', type: 'abschnitt', title: '2. Akt', color: '' },
+    { id: 'd', type: 'szene', title: 'Szene 3' },
+  ];
+  const colors = cueColors(cues);
+  assert.equal(colors.has('a'), false);
+  assert.equal(colors.get('b'), '#22c55e', 'erbt vom Akt');
+  assert.equal(colors.get('c'), '#e11d48', 'eigene Farbe geht vor');
+  assert.equal(colors.has('d'), false, 'neuer Akt ohne Farbe beendet die Vererbung');
+});
+
+test('Farbe: bleibt beim Bearbeiten ohne Farbfeld erhalten und lässt sich entfernen', async () => {
+  const svc = new InventoryService(new MemoryStore(), { actor: () => LARS });
+  const ev = await svc.createEvent({ title: 'Show' });
+  let event = await svc.addCue(ev.id, { title: 'Tanz', color: '#8b5cf6' });
+  let cue = event.cues[0];
+  assert.equal(cue.color, '#8b5cf6');
+  event = await svc.updateCue(ev.id, cue.id, { notes: 'Nebel' }, cue.version);
+  cue = event.cues[0];
+  assert.equal(cue.color, '#8b5cf6');
+  event = await svc.updateCue(ev.id, cue.id, { color: '' }, cue.version);
+  assert.equal(event.cues[0].color, '');
+  await assert.rejects(svc.addCue(ev.id, { title: 'X', color: 'blau' }), ValidationError);
 });

@@ -12,6 +12,8 @@
 // „Szene 3 – Der Balkon“:
 //   { id, type, title, time: '19:05', duration: 5 (Minuten), notes (für alle),
 //     durationSec: 222 (nur bei sekundengenauer Dauer, z. B. Song 3:42; duration ist dann 4),
+//     color: '#e11d48' (optional, Farbe im Fortschrittsbalken der Live-Ansicht; bei Akten erben
+//            die Bausteine darin die Farbe, wenn sie selbst keine haben – siehe cueColors),
 //     blocks: [ { id, team: 'Licht', ref: 'LX 12', text: 'Bühne warm' }, … ],   zu Beginn
 //     lines:  [ Zeile, … ],                                                     Textbuch
 //     version, createdAt, updatedAt, updatedBy }
@@ -289,9 +291,47 @@ export function sanitizeCue(input = {}, newId = () => globalThis.crypto.randomUU
     duration: seconds === null ? null : Math.ceil(seconds / 60),
     durationSec: seconds !== null && seconds % 60 ? seconds : null,
     notes: str(input.notes, 'Hinweis für alle', { max: 2000 }),
+    color: cueColorValue(input.color),
     blocks,
     lines: sanitizeLines(rawLines, oldLines, newId),
   };
+}
+
+// ---------- Farben ----------
+
+/** Vorschläge im Baustein-Dialog (gut unterscheidbar, hell und dunkel lesbar). */
+export const CUE_COLORS = [
+  { value: '#e11d48', label: 'Rot' },
+  { value: '#f97316', label: 'Orange' },
+  { value: '#eab308', label: 'Gelb' },
+  { value: '#22c55e', label: 'Grün' },
+  { value: '#14b8a6', label: 'Türkis' },
+  { value: '#3b82f6', label: 'Blau' },
+  { value: '#8b5cf6', label: 'Lila' },
+  { value: '#ec4899', label: 'Pink' },
+];
+
+/** „#ABC“, „#aabbcc“, „aabbcc“ -> „#aabbcc“; leer -> ''; Unsinn -> Fehler. */
+export function cueColorValue(value) {
+  if (value === undefined || value === null) return '';
+  const v = String(value).trim().toLowerCase();
+  if (!v) return '';
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/.exec(v);
+  if (!m) throw new ScriptValidationError(`Farbe „${String(value).slice(0, 20)}“ nicht verstanden – bitte z. B. #e11d48.`);
+  const hex = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1];
+  return `#${hex}`;
+}
+
+/** Farbe je Baustein-id: eigene Farbe, sonst die des Akts darüber, sonst keine. */
+export function cueColors(cues = []) {
+  const out = new Map();
+  let sectionColor = '';
+  for (const cue of cues) {
+    if (isSection(cue)) { sectionColor = cue.color || ''; if (cue.color) out.set(cue.id, cue.color); continue; }
+    const color = cue.color || sectionColor;
+    if (color) out.set(cue.id, color);
+  }
+  return out;
 }
 
 export function emptyLive() {

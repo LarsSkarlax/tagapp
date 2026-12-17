@@ -7,10 +7,19 @@
 // Links im Text (Markdown-artig [Text](#/pfad)) werden im Hinweis anklickbar.
 // Ein Test prüft, dass APP_VERSION, der neueste Eintrag und sw.js zusammenpassen.
 
-export const APP_VERSION = 24;
+export const APP_VERSION = 25;
 
 /** Neueste zuerst. */
 export const RELEASES = [
+  {
+    version: 25,
+    date: '2026-12-17',
+    title: 'Ruhigeres Textbuch und Farben im Ablauf',
+    items: [
+      'Live und Regie: Schaltet die Regie zur nächsten Zeile, scrollt das Textbuch jetzt ruhig von der aktuellen Stelle weiter – nicht mehr jedes Mal von ganz oben.',
+      'Neu im Baustein-Dialog: „Farbe“. Der Baustein erscheint dann in dieser Farbe im Fortschrittsbalken oben in der Live-Ansicht. Eine Farbe am Akt gilt für alle Bausteine darin.',
+    ],
+  },
   {
     version: 24,
     date: '2026-12-16',
