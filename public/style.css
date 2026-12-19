@@ -1947,40 +1947,48 @@ html.lv-full .live.regie .regie-bar { top: 0; }
 .lv-groups-line { margin: 0 0 10px; }
 .lv-groups-line.small { margin: 6px 0 0; font-size: .92rem; }
 .lv-row-groups { display: block; margin-top: 2px; }
-.lv-groups .lv-k { white-space: nowrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.lv-group-screen {
-  --lvg: var(--accent);
-  margin-top: 4px; padding: clamp(18px, 4vw, 40px); border-radius: calc(var(--radius) + 6px);
-  background: color-mix(in srgb, var(--lvg) 10%, var(--card)); border: 2px solid color-mix(in srgb, var(--lvg) 45%, var(--line));
-  text-align: center; display: grid; gap: 14px; justify-items: center;
+/* Kleines Auswahlfeld „👯 Für Gruppe …“ rechts neben „Anweisungen für“. */
+.lv-group-pick { margin: 0 0 0 auto; flex-shrink: 0; }
+.lv-group-pick select { width: auto; min-height: 32px; padding: 4px 28px 4px 10px; font-size: .85rem; border-radius: 999px; background-color: var(--chip); color: var(--chip-text); border-color: transparent; }
+
+/* Gerät für eine Gruppe: dauerhafter Hinweis, wann sie dran ist. */
+.lv-gbanner {
+  --gb: var(--accent);
+  position: sticky; top: calc(var(--head-h, 0px) + 6px); z-index: 5;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
+  margin: 0 0 14px; padding: 12px 16px; border-radius: var(--radius);
+  background: color-mix(in srgb, var(--gb) 12%, var(--card)); border: 2px solid color-mix(in srgb, var(--gb) 55%, var(--line));
+  box-shadow: var(--shadow-sm);
 }
-.lvg-now { --lvg: var(--ok-solid); }
-.lvg-next { --lvg: var(--bad-solid); }
-.lvg-soon { --lvg: var(--warn-solid); }
-.lvg-done, .lvg-off { --lvg: var(--muted); }
-.lvg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
-.lvg-name { font-weight: 800; font-size: clamp(1.1rem, 2.4vw, 1.5rem); }
-.lvg-title { margin: 0; font-size: clamp(1.7rem, 5vw, 3.2rem); line-height: 1.1; color: color-mix(in srgb, var(--lvg) 70%, var(--text)); }
-.lvg-big { display: grid; justify-items: center; gap: 2px; }
-.lvg-num { font-size: clamp(4rem, 16vw, 10rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--lvg); }
-.lvg-big.soon .lvg-num { color: var(--warn-solid); }
-.lvg-big.over .lvg-num { color: var(--bad-solid); }
-.lvg-big.lvg-eta.over .lvg-num { font-size: clamp(2.4rem, 8vw, 4.5rem); }
-.lvg-unit { font-size: 1.2rem; font-weight: 700; color: var(--muted); }
-.lvg-cue { margin: 0; font-size: clamp(1.1rem, 2.6vw, 1.6rem); font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
-.lvg-cue .lv-k { width: 100%; }
-.lvg-before { width: min(100%, 560px); text-align: left; }
-.lvg-before ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
-.lvg-before li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
-.lvg-before li .mono { margin-left: auto; }
-.lvg-before li.is-now { border-color: var(--bad-solid); }
-.lv-group-screen > p { margin: 0; }
-.lvg-next .lvg-title { animation: lvg-pulse 1.6s ease-in-out infinite; }
-@keyframes lvg-pulse { 50% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { .lvg-next .lvg-title { animation: none; } }
-@media (min-width: 981px) {
-  html.lv-full .lv-group-screen { flex: 1 1 auto; min-height: 0; overflow: auto; align-content: center; }
+html.lv-full .lv-gbanner { top: 6px; }
+.lv-gb-now { --gb: var(--ok-solid); }
+.lv-gb-next { --gb: var(--bad-solid); }
+.lv-gb-soon { --gb: var(--warn-solid); }
+.lv-gb-done { --gb: var(--muted); }
+.lv-gb-name { font-weight: 800; padding: 3px 10px; border-radius: 999px; background: var(--gb); color: #fff; white-space: nowrap; }
+.lv-gb-main { margin: 0; flex: 1 1 260px; font-size: clamp(1.05rem, 2vw, 1.3rem); font-weight: 700; }
+.lv-gb-cue { font-weight: 500; white-space: nowrap; }
+.lv-gb-side { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+.lv-gb-count, .lv-gb-time { white-space: nowrap; font-weight: 600; color: var(--muted); }
+.lv-gb-count .mono { font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 800; color: var(--gb); }
+.lv-gb-time .mono { font-size: clamp(1.3rem, 2.4vw, 1.8rem); font-weight: 800; color: var(--text); }
+.lv-gb-time.soon .mono { color: var(--warn); }
+.lv-gb-time.over .mono { color: var(--bad); }
+.lv-gb-next .lv-gb-main { color: var(--bad); }
+.lv-gb-now .lv-gb-main { color: var(--ok); }
+.lv-gbanner .lv-group-pick { margin-left: 0; }
+.lv-gbanner .lv-group-pick select { max-width: 190px; }
+.lv-gb-later { display: block; font-weight: 600; margin-top: 2px; }
+.lv-group-on .lv-row-teams { visibility: hidden; }
+@media (max-width: 600px) {
+  /* Handy: Name und Auswahl in einer Zeile, darunter der Hinweis; nicht klebend (zu viel Platz). */
+  .lv-gbanner { position: static; padding: 10px 12px; gap: 6px 10px; }
+  .lv-gbanner .lv-group-pick { order: 1; margin-left: auto; }
+  .lv-gbanner .lv-group-pick select { max-width: 150px; }
+  .lv-gb-main { order: 2; flex-basis: 100%; }
+  .lv-gb-side { order: 3; }
 }
 
 /* ---------- Systemstatus (views/status.js) und „Was ist neu“ (whatsnew.js) ---------- */

@@ -18,7 +18,7 @@ export const RELEASES = [
     items: [
       'Live und Regie: Das Textbuch springt beim Weiterschalten nicht mehr manchmal nach oben und läuft neu herunter, sondern scrollt ruhig von der aktuellen Stelle weiter.',
       'Regie: Mit ▼ / ▲ und ↓ / ↑ geht es im Textbuch nur noch durch Text und Regieanweisungen – die Technik-Zeilen werden übersprungen.',
-      'Neu im Baustein-Dialog: „Wer tritt auf?“ (z. B. Tanz 5b, Chor). In der Live-Ansicht lässt sich dann ein Gerät auf eine Gruppe stellen: Es zeigt groß, wann die Gruppe dran ist – mit Countdown.',
+      'Neu im Baustein-Dialog: „Wer tritt auf?“ (z. B. Tanz 5b, Chor). In der Live-Ansicht lässt sich ein Gerät dann über das kleine Feld „👯 Für Gruppe …“ auf eine Gruppe stellen: Oben steht dauerhaft, wann sie dran ist.',
     ],
   },
   {

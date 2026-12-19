@@ -18,12 +18,13 @@
 //   Schauspielerinnen und Schauspieler benutzen die App nicht – es gibt
 //   deshalb keine Rollenauswahl, das Textbuch dient nur der Orientierung.
 //
-// Bildschirm für eine Gruppe: Stehen bei Bausteinen Auftritts-Gruppen („Wer
-//   tritt auf?“, z. B. Tanz 5b, Chor), kann man ein Gerät auf eine Gruppe
-//   stellen (je Gerät gemerkt). Es zeigt dann nur noch groß, wann die Gruppe
-//   dran ist: Countdown (wenn die Dauern bekannt sind) bzw. wie viele Bausteine
-//   davor kommen, „bereit machen“, „Ihr seid dran!“. Gedacht für ein iPad hinter
-//   der Bühne – Tänzerinnen und Tänzer brauchen dafür keine Rollen im Textbuch.
+// Für eine Gruppe: Stehen bei Bausteinen Auftritts-Gruppen („Wer tritt auf?“,
+//   z. B. Tanz 5b, Chor), gibt es neben „Anweisungen für“ ein kleines
+//   Auswahlfeld 👯. Ist ein Gerät (z. B. ein iPad hinter der Bühne) auf eine
+//   Gruppe gestellt (je Gerät gemerkt), bleibt die Live-Ansicht wie sonst, nur
+//   ohne Technik-Anweisungen; oben steht dauerhaft, wann die Gruppe dran ist
+//   („Euer Auftritt: 6. … · 3 Bausteine davor“, „bereit machen!“, „Ihr seid
+//   dran!“). Tänzerinnen und Tänzer brauchen dafür keine Rollen im Textbuch.
 //
 // Regie: wie die Live-Ansicht, dazu GO (nächster Baustein), Zurück, Springen,
 //   Beenden – und im Textbuch Zeile für Zeile mitgehen (Zeile antippen oder
@@ -148,14 +149,16 @@ export async function viewLive(id, mode) {
   const wantsRegie = mode === 'regie';
   const regie = wantsRegie && ctx.canRegie();
   const st = liveState(event);
-  const teams = chosenTeams();
+  // Auftritts-Gruppen (Tanz, Chor …): ein Gerät kann auf eine Gruppe gestellt werden.
+  const groups = scriptGroups(event);
+  const group = wantsRegie ? null : chosenGroup(event.id, groups);
+  // Für eine Gruppe keine Technik-Anweisungen – die braucht dort niemand.
+  const teams = group ? [] : chosenTeams();
+  const isMine = (c) => (group ? cueHasGroup(c, group) : cueHasTeam(c, teams));
   const times = plannedTimes(event.cues);
   const numbers = cueNumbers(event.cues);
   const availableTeams = [...scriptTeams(event)];
   for (const t of [...(ctx.user()?.teams ?? []), ...teams]) if (!availableTeams.some((x) => same(x, t))) availableTeams.push(t);
-  // Auftritts-Gruppen (Tanz, Chor …): ein Gerät kann ganz für eine Gruppe da sein.
-  const groups = scriptGroups(event);
-  const group = wantsRegie ? null : chosenGroup(event.id, groups);
   // Mikrofon-Belegung eingeschaltet → eigenes Team „Mikros“ zur Auswahl.
   if (micsEnabled(event) && !availableTeams.some(isMicTeam)) availableTeams.push(MIC_TEAM);
   const offline = ctx.backend.kind === 'server' && !ctx.backend.isConnected();
@@ -209,38 +212,32 @@ export async function viewLive(id, mode) {
   const progress = `
     <div class="lv-progress" role="img" aria-label="${running ? `Baustein ${st.number} von ${st.total}` : LIVE_STATUS_LABEL[st.status]}">
       ${event.cues.map((c, i) => (isSection(c) ? '<span class="lv-seg-gap"></span>'
-    : `<span class="lv-seg ${st.status === 'ended' || i < st.index ? 'done' : i === st.index && running ? 'now' : ''} ${(group ? cueHasGroup(c, group) : cueHasTeam(c, teams)) ? 'mine' : ''} ${colors.has(c.id) ? 'has-color' : ''}" ${colors.has(c.id) ? `style="--cue-color: ${esc(colors.get(c.id))}"` : ''} title="${numbers.get(c.id)}. ${esc(c.title)}"></span>`)).join('')}
+    : `<span class="lv-seg ${st.status === 'ended' || i < st.index ? 'done' : i === st.index && running ? 'now' : ''} ${isMine(c) ? 'mine' : ''} ${colors.has(c.id) ? 'has-color' : ''}" ${colors.has(c.id) ? `style="--cue-color: ${esc(colors.get(c.id))}"` : ''} title="${numbers.get(c.id)}. ${esc(c.title)}"></span>`)).join('')}
     </div>`;
 
-  if (group) {
-    setTimeout(tick, 0);
-    return `
-    <div class="live lv-group-mode" id="live-view" data-event="${esc(event.id)}" data-marker="${esc(liveMarker(event))}">
-      ${head}
-      ${progress}
-      ${groupScreen(event, group, st, { numbers, times })}
-    </div>`;
-  }
+  // Kleines Auswahlfeld statt einer ganzen Leiste – nimmt den anderen Monitoren keinen Platz weg.
+  const groupPick = groups.length && !wantsRegie ? `
+    <label class="lv-group-pick" title="Dieses Gerät für eine Gruppe (Tanz, Chor …) einstellen: Sie sieht dann immer, wann sie dran ist">
+      <span class="sr-only">Gerät für eine Gruppe</span>
+      <select data-change="live-group">
+        <option value="">👯 ${group ? 'Keine Gruppe (alle)' : 'Für Gruppe …'}</option>
+        ${groups.map((g) => `<option value="${esc(g)}" ${g === group ? 'selected' : ''}>${esc(g)}</option>`).join('')}
+      </select>
+    </label>` : '';
 
-  const groupBar = groups.length && !wantsRegie ? `
-    <div class="lv-teams lv-groups" role="group" aria-label="Gerät für eine Gruppe">
-      <span class="lv-k">👯 Bildschirm für</span>
-      <div class="lv-chips">
-        ${groups.map((g) => `<button class="chip" data-action="live-group" data-value="${esc(g)}" title="Dieses Gerät zeigt dann groß, wann ${esc(g)} dran ist">${esc(g)}</button>`).join('')}
-      </div>
-    </div>` : '';
-
-  const teamBar = availableTeams.length ? `
+  const teamBar = group ? groupBanner(event, group, st, { numbers, times, groupPick })
+    : availableTeams.length || groupPick ? `
     <div class="lv-teams" role="group" aria-label="Anweisungen für">
-      <span class="lv-k">Anweisungen für</span>
+      ${availableTeams.length ? `<span class="lv-k">Anweisungen für</span>
       <div class="lv-chips">
         <button class="chip ${teams.length ? '' : 'on'}" data-action="live-filter" data-value="">Alle Teams</button>
         ${availableTeams.map((t) => `<button class="chip team-chip ${teams.some((x) => same(x, t)) ? 'on' : ''}" ${teamStyle(t)} data-action="live-filter" data-value="${esc(t)}">${esc(t)}</button>`).join('')}
-      </div>
+      </div>` : ''}
+      ${groupPick}
     </div>` : '';
 
   const cur = st.current;
-  const mineNow = cur && cueHasTeam(cur, teams);
+  const mineNow = cur && isMine(cur);
   const crumbOf = (index) => {
     const sec = groupSection(event.cues, index);
     return sec ? `<span class="lv-crumb">${esc(sec.title)}</span>` : '';
@@ -299,7 +296,7 @@ export async function viewLive(id, mode) {
       ${cur.notes ? `<p class="lv-notes">ℹ︎ ${esc(cur.notes)}</p>` : ''}
       ${groupsHtml(cur) ? `<p class="lv-groups-line">${groupsHtml(cur)}</p>` : ''}
       ${micLine(cur)}
-      ${cur.blocks.length ? `
+      ${cur.blocks.length && !group ? `
         <div class="lv-actions">
           ${teams.length ? `<p class="lv-k">${myBlocksNow.length ? `Deine Anweisungen · ${esc(teams.join(', '))}` : `Nichts für ${esc(teams.join(', '))} zu Beginn`}</p>` : '<p class="lv-k">Anweisungen</p>'}
           ${cueBlocksHtml(cur, { teams, big: true })}
@@ -310,7 +307,7 @@ export async function viewLive(id, mode) {
           <div class="lv-script-head"><span class="lv-k">Textbuch</span><span class="muted small">${posText || linesSummary(cur.lines)}</span></div>
           <div class="script-scroll" data-script-scroll data-cue="${esc(cur.id)}">
             ${st.lineIndex < 0 ? '<p class="muted small script-start">▸ Szene beginnt</p>' : ''}
-            ${scriptLinesHtml(cur.lines, { teams, current: st.lineIndex, clickable: regie, big: true, micOf })}
+            ${scriptLinesHtml(cur.lines, { teams: group ? ['\u0000'] : teams, current: st.lineIndex, clickable: regie, big: true, micOf })}
           </div>
         </div>` : ''}
     </section>` : st.status === 'ended' ? `
@@ -332,12 +329,12 @@ export async function viewLive(id, mode) {
 
   const upcoming = st.next;
   const upIndex = st.nextIndex;
-  const upMine = upcoming && cueHasTeam(upcoming, teams);
+  const upMine = upcoming && isMine(upcoming);
   const upAt = upcoming && running ? startsAt(event, upIndex) : null;
   const nextCard = upcoming ? `
     <section class="lv-card lv-next ${upMine ? 'mine' : ''}">
       <div class="lv-card-head">
-        <span class="lv-tag ${upMine ? 'lv-tag-standby' : ''}">${upMine ? 'Achtung · Standby' : st.status === 'off' ? 'Als Erstes' : 'Als Nächstes'}</span>
+        <span class="lv-tag ${upMine ? 'lv-tag-standby' : ''}">${upMine ? (group ? 'Achtung · Gleich ihr' : 'Achtung · Standby') : st.status === 'off' ? 'Als Erstes' : 'Als Nächstes'}</span>
         ${crumbOf(upIndex)}
         ${cueTimeText(upcoming, times[upIndex]) ? `<span class="muted small lv-count">${esc(cueTimeText(upcoming, times[upIndex]))}</span>` : ''}
       </div>
@@ -346,7 +343,7 @@ export async function viewLive(id, mode) {
       ${upcoming.notes ? `<p class="lv-notes small">ℹ︎ ${esc(upcoming.notes)}</p>` : ''}
       ${groupsHtml(upcoming) ? `<p class="lv-groups-line small">${groupsHtml(upcoming)}</p>` : ''}
       ${micLine(upcoming, { small: true })}
-      ${cueBlocksHtml(upcoming, { teams })}
+      ${group ? '' : cueBlocksHtml(upcoming, { teams })}
       ${upcoming.lines.length ? `<p class="muted small">📜 ${esc(linesSummary(upcoming.lines))}${teams.length && techLinesFor(upcoming, teams).length ? ` · ${plural(techLinesFor(upcoming, teams).length, 'Einsatz', 'Einsätze')} für dich im Text` : ''}</p>` : ''}
     </section>` : running ? `
     <section class="lv-card lv-next">
@@ -379,7 +376,7 @@ export async function viewLive(id, mode) {
   const laterHtml = upcoming && later.length ? `
     <section class="lv-card lv-later">
       <div class="lv-card-head"><span class="lv-tag">Danach</span></div>
-      <ol class="lv-rows">${later.map((i) => rowHtml(event.cues[i], i, { numbers, times, teams, colors, compact: true })).join('')}</ol>
+      <ol class="lv-rows">${later.map((i) => rowHtml(event.cues[i], i, { numbers, times, teams, colors, isMine, compact: true })).join('')}</ol>
     </section>` : '';
 
   const controls = regie ? `
@@ -411,7 +408,7 @@ export async function viewLive(id, mode) {
     const items = g.cues.map(({ cue, index: i }) => {
       const done = st.status === 'ended' || i < st.index;
       if (done && foldDone) return '';
-      return rowHtml(cue, i, { numbers, times, teams, colors, done, current: i === st.index && running, regie });
+      return rowHtml(cue, i, { numbers, times, teams, colors, isMine, done, current: i === st.index && running, regie });
     }).join('');
     if (!g.section) return items;
     const allDone = g.cues.length && g.cues.every(({ index }) => st.status === 'ended' || index < st.index);
@@ -423,12 +420,11 @@ export async function viewLive(id, mode) {
   setTimeout(tick, 0);
 
   return `
-    <div class="live ${regie ? 'regie' : ''} ${teams.length ? 'lv-teams-on' : ''}" id="live-view" data-event="${esc(event.id)}" data-marker="${esc(liveMarker(event))}" data-line="${esc(st.line?.id ?? '')}" data-has-lines="${cur?.lines.some(isStageLine) ? 'yes' : ''}">
+    <div class="live ${regie ? 'regie' : ''} ${teams.length ? 'lv-teams-on' : ''} ${group ? 'lv-group-on' : ''}" id="live-view" data-event="${esc(event.id)}" data-marker="${esc(liveMarker(event))}" data-line="${esc(st.line?.id ?? '')}" data-has-lines="${cur?.lines.some(isStageLine) ? 'yes' : ''}">
       ${head}
       ${progress}
       ${controls}
       ${teamBar}
-      ${groupBar}
       <div class="lv-grid">
         <div class="lv-col-main">${nowCard}</div>
         <div class="lv-col-side">${nextCard}${myNextHtml}${laterHtml}</div>
@@ -444,8 +440,8 @@ export async function viewLive(id, mode) {
 }
 
 /** Eine Zeile im Ablauf: Nr · Zeit · Titel (+ eigene Anweisungen) · Teams · Dauer */
-function rowHtml(cue, i, { numbers, times, teams, colors, done = false, current = false, regie = false, compact = false }) {
-  const mine = cueHasTeam(cue, teams);
+function rowHtml(cue, i, { numbers, times, teams, colors, isMine, done = false, current = false, regie = false, compact = false }) {
+  const mine = isMine(cue);
   const myBlocks = teams.length ? blocksFor(cue, teams) : [];
   const t = times[i];
   return `
@@ -465,75 +461,47 @@ function rowHtml(cue, i, { numbers, times, teams, colors, done = false, current 
 }
 
 /**
- * Bildschirm für eine Gruppe (Tanz, Chor …): groß, wann sie dran ist.
- * Countdown in Minuten, wenn die Dauer der Bausteine davor bekannt ist,
- * sonst wie viele Bausteine noch davor kommen.
+ * Hinweis für eine Gruppe (Tanz, Chor …), steht dauerhaft über der normalen
+ * Live-Ansicht: wann ist die Gruppe dran? Zeiten gibt es meist nicht – darum
+ * vor allem „noch N Bausteine davor“, ein „ca. 3:20“ nur, wenn alle Dauern
+ * davor bekannt sind.
  */
-function groupScreen(event, group, st, { numbers, times }) {
+function groupBanner(event, group, st, { numbers, times, groupPick }) {
   const g = nextGroupCue(event, group);
   const running = st.status === 'running';
-  const now = ctx.backend.serverNow();
   const iso = (ms) => esc(new Date(ms).toISOString());
-  const cueName = (cue) => `<span class="lv-num small">${numbers.get(cue.id)}</span> ${cueIcon(cue)} ${esc(cue.title)}`;
+  const cueName = (cue) => `<strong>${numbers.get(cue.id)}. ${esc(cue.title)}</strong>`;
   let state;
-  let title;
-  let big = '';
-  const lines = [];
-
+  let main;
+  let side = '';
   if (!g) {
     state = 'done';
-    title = st.status === 'ended' ? 'Die Show ist vorbei' : 'Geschafft!';
-    lines.push(st.status === 'ended' ? 'Danke an alle!' : `Für ${esc(group)} steht kein Auftritt mehr an. Danke!`);
+    main = st.status === 'ended' ? 'Die Show ist vorbei – danke!' : 'Kein Auftritt mehr – danke!';
   } else if (g.now) {
     state = 'now';
-    title = 'Ihr seid dran!';
+    main = `Ihr seid dran! <span class="lv-gb-cue">${cueName(g.cue)}</span>`;
     const end = cueEndsAt(event);
-    if (end !== null) {
-      big = `<div class="lvg-big" data-until="${iso(end)}" data-total="${cueSeconds(g.cue)}"><span class="lv-k" data-until-label="Noch" data-late-label="Überzeit">Noch</span><span class="mono lvg-num" data-until-text></span></div>`;
-    }
-  } else if (running) {
-    const at = startsAt(event, g.index);
-    const soon = g.distance === 2 || (at !== null && at - now < 5 * 60000);
-    state = g.distance <= 1 ? 'next' : soon ? 'soon' : 'wait';
-    title = g.distance <= 1 ? 'Gleich seid ihr dran – bereit machen!' : soon ? 'Bald seid ihr dran' : 'Noch etwas Zeit';
-    big = at !== null
-      ? `<div class="lvg-big lvg-eta" data-until="${iso(at)}" data-late="jeden Moment"><span class="lv-k" data-until-label="Euer Auftritt in ca." data-late-label="Euer Auftritt">Euer Auftritt in ca.</span><span class="mono lvg-num" data-until-text></span></div>`
-      : `<div class="lvg-big"><span class="lv-k">Davor noch</span><span class="mono lvg-num">${g.distance}</span><span class="lvg-unit">${g.distance === 1 ? 'Baustein' : 'Bausteine'}</span></div>`;
-    if (at !== null) lines.push(`Davor noch ${plural(g.distance, 'Baustein', 'Bausteine')}.`);
+    if (end !== null) side = `<span class="lv-gb-time" data-until="${iso(end)}" data-total="${cueSeconds(g.cue)}"><span data-until-label="noch" data-late-label="Überzeit">noch</span> <span class="mono" data-until-text></span></span>`;
   } else {
-    state = 'off';
-    title = 'Die Show hat noch nicht begonnen';
-    const planned = times[g.index]?.time;
-    big = planned
-      ? `<div class="lvg-big"><span class="lv-k">Euer Auftritt geplant${times[g.index].estimated ? ' ca.' : ''}</span><span class="mono lvg-num">${esc(planned)}</span></div>`
-      : `<div class="lvg-big"><span class="lv-k">${g.distance ? 'Davor noch' : 'Ihr eröffnet die Show'}</span>${g.distance ? `<span class="mono lvg-num">${g.distance}</span><span class="lvg-unit">${g.distance === 1 ? 'Baustein' : 'Bausteine'}</span>` : ''}</div>`;
+    const at = running ? startsAt(event, g.index) : null;
+    const next = running ? g.distance <= 1 : g.distance === 0;
+    state = next ? 'next' : g.distance === 2 ? 'soon' : 'wait';
+    main = next
+      ? `Als Nächstes seid ihr dran – bereit machen! <span class="lv-gb-cue">${cueName(g.cue)}</span>`
+      : `${running ? 'Euer Auftritt' : 'Euer erster Auftritt'}: <span class="lv-gb-cue">${cueName(g.cue)}</span>`;
+    const planned = !running && times[g.index]?.time ? `geplant ${times[g.index].estimated ? 'ca. ' : ''}${esc(times[g.index].time)}` : '';
+    side = [
+      next ? '' : `<span class="lv-gb-count"><span class="mono">${g.distance}</span> ${g.distance === 1 ? 'Baustein' : 'Bausteine'} davor</span>`,
+      at !== null ? `<span class="lv-gb-time" data-until="${iso(at)}" data-late="jeden Moment"><span data-until-label="ca." data-late-label="">ca.</span> <span class="mono" data-until-text></span></span>` : '',
+      planned ? `<span class="lv-gb-time">${planned}</span>` : '',
+    ].filter(Boolean).join('');
   }
-
-  // Was kommt bis dahin? (höchstens 6 Bausteine, damit man es abschätzen kann)
-  const before = [];
-  if (g && !g.now) {
-    for (let i = running ? st.index : 0; i < g.index && before.length < 6; i++) if (!isSection(event.cues[i])) before.push(i);
-  }
-  const dur = (cue) => (cueSeconds(cue) ? `<span class="muted small mono">${esc(durationText(cueSeconds(cue), { short: true }))}</span>` : '');
-
   return `
-    <section class="lv-group-screen lvg-${state}" aria-live="polite">
-      <div class="lvg-head">
-        <span class="lvg-name">👯 ${esc(group)}</span>
-        <button class="btn small" data-action="live-group" data-value="" title="Wieder die normale Live-Ansicht zeigen">Normale Ansicht</button>
-      </div>
-      <h2 class="lvg-title">${title}</h2>
-      ${big}
-      ${g ? `<p class="lvg-cue"><span class="lv-k">${g.now ? 'Jetzt' : 'Euer Auftritt'}</span> ${cueName(g.cue)} ${dur(g.cue)}</p>` : ''}
-      ${g?.now && g.cue.notes ? `<p class="lv-notes">ℹ︎ ${esc(g.cue.notes)}</p>` : ''}
-      ${before.length ? `
-      <div class="lvg-before">
-        <span class="lv-k">${running ? 'Bis dahin' : 'Davor'}</span>
-        <ol>${before.map((i) => `<li class="${running && i === st.index ? 'is-now' : ''}">${cueName(event.cues[i])} ${running && i === st.index ? '<span class="pill pill-live">Jetzt</span>' : ''} ${dur(event.cues[i])}</li>`).join('')}</ol>
-        ${g.distance > before.length ? `<p class="muted small">… und ${plural(g.distance - before.length, 'weiterer', 'weitere')}</p>` : ''}
-      </div>` : ''}
-      ${lines.map((l) => `<p class="muted">${l}</p>`).join('')}
-      ${g?.later ? `<p class="muted small">Danach habt ihr noch ${plural(g.later, 'Auftritt', 'Auftritte')}.</p>` : ''}
+    <section class="lv-gbanner lv-gb-${state}" aria-live="polite">
+      <span class="lv-gb-name">👯 ${esc(group)}</span>
+      <p class="lv-gb-main">${main}${g?.later ? `<span class="lv-gb-later muted small">Danach noch ${plural(g.later, 'Auftritt', 'Auftritte')}</span>` : ''}</p>
+      ${side ? `<div class="lv-gb-side">${side}</div>` : ''}
+      ${groupPick}
     </section>`;
 }
 
@@ -721,13 +689,6 @@ registerActions({
     ctx.render();
   },
   'live-toggle-done': () => { showDone = !showDone; ctx.render(); },
-  'live-group': (el) => {
-    const view = $('#live-view');
-    if (!view) return;
-    saveGroup(view.dataset.event, el.dataset.value);
-    window.scrollTo(0, 0);
-    ctx.render();
-  },
   'live-fullscreen': () => setFullMode(!fullMode.on),
   'live-next': () => control('next'),
   'live-prev': () => control('prev'),
@@ -754,4 +715,10 @@ registerActions({
 
 registerChanges({
   'live-session': (el) => control('session', { sessionId: el.value }),
+  'live-group': (el) => {
+    const view = $('#live-view');
+    if (!view) return;
+    saveGroup(view.dataset.event, el.value);
+    ctx.render();
+  },
 });
