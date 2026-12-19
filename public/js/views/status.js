@@ -35,16 +35,17 @@ async function collect() {
   const { backend } = ctx;
   const svc = backend.service;
   const server = backend.kind === 'server';
-  const [ping, sys, storage, offline, push, counts] = await Promise.all([
+  const [ping, sys, storage, offline, push, counts, serverBackups] = await Promise.all([
     server ? pingServer() : null,
     server && ctx.user() ? withTimeout(svc.systemInfo?.(), 4000) : null,
     storageInfo(),
     offlineInfo(),
     withTimeout(backend.push.state(), 4000, 'unsupported'),
     withTimeout(Promise.all([svc.listItems(), svc.listEvents(), svc.listLocations(), svc.listArticles()]), 5000),
+    server && ctx.user()?.role === 'admin' ? withTimeout(svc.backupStatus?.(), 4000) : null,
   ]);
   return {
-    server, ping, sys, storage, offline, push, counts,
+    server, ping, sys, storage, offline, push, counts, serverBackups,
     connected: backend.isConnected(),
     offsetSec: server ? Math.round((backend.serverNow() - Date.now()) / 1000) : 0,
     backup: lastBackup(),
@@ -66,6 +67,13 @@ function problems(s) {
   const isAdmin = s.user?.role === 'admin' || (!s.server && !ctx.backend.session.hasUsers);
   if (isAdmin && !s.server && (!s.backup || Date.now() - Date.parse(s.backup) > BACKUP_WARN_DAYS * 86400000)) {
     list.push({ level: 'warn', text: s.backup ? `Die letzte Sicherung von diesem Gerät ist ${ago(s.backup)} gespeichert worden.` : 'Von diesem Gerät wurde noch keine Sicherung gespeichert.' });
+  }
+  const sb = s.serverBackups;
+  if (sb && !sb.settings.enabled) list.push({ level: 'warn', text: 'Die automatische Sicherung des Servers ist ausgeschaltet.' });
+  if (sb?.lastError) list.push({ level: 'bad', text: `Die letzte automatische Sicherung ist fehlgeschlagen: ${sb.lastError.message}` });
+  if (sb?.settings.enabled && !sb.lastError && (!sb.backups[0] || Date.now() - Date.parse(sb.backups[0].createdAt) > (sb.settings.frequency === 'weekly' ? 15 : BACKUP_WARN_DAYS) * 86400000)
+    && Date.parse(sb.nextAt) < Date.now()) {
+    list.push({ level: 'warn', text: sb.backups[0] ? `Die letzte Sicherung des Servers ist ${ago(sb.backups[0].createdAt)} angelegt worden.` : 'Der Server hat noch keine Sicherung angelegt.' });
   }
   if (updateCheck?.newer) list.push({ level: 'warn', text: `Version ${updateCheck.latest} ist verfügbar – bitte neu laden.` });
   if (s.errors.length) list.push({ level: 'warn', text: `${s.errors.length === 1 ? 'Ein Fehler ist' : `${s.errors.length} Fehler sind`} seit dem Start aufgetreten (siehe unten).` });
@@ -136,9 +144,12 @@ export async function sectionStatus() {
         ${c ? row('Inhalt', `${c[0].length} Geräte/Material · ${c[1].length} Veranstaltungen · ${c[2].length} Lagerorte · ${c[3].length} Anleitungen`) : row('Inhalt', 'konnte nicht geladen werden', 'warn')}
         ${s.storage ? row('Speicher im Browser', `${esc(bytesText(s.storage.usage))} von ${esc(bytesText(s.storage.quota))} belegt${s.storage.persisted ? ' · dauerhaft' : s.storage.persisted === false ? ' · nicht dauerhaft' : ''}`,
     s.storage.quota && s.storage.usage / s.storage.quota > 0.8 ? 'warn' : '') : ''}
+        ${s.serverBackups ? row('Automatische Sicherung', s.serverBackups.settings.enabled
+    ? `an · ${s.serverBackups.backups[0] ? `letzte ${esc(fmtDateTime(s.serverBackups.backups[0].createdAt))} (${ago(s.serverBackups.backups[0].createdAt)}), ${s.serverBackups.backups.length} vorhanden` : 'noch keine'}`
+    : 'aus', s.serverBackups.lastError ? 'bad' : s.serverBackups.settings.enabled ? 'ok' : 'warn') : ''}
         ${row('Letzte Sicherung von hier', s.backup ? `${esc(fmtDateTime(s.backup))} (${ago(s.backup)})` : 'noch keine')}
       </dl>
-      <p class="muted small">Sicherungen speichert ein Admin unter <a href="#/einstellungen/daten">Daten &amp; Sicherung</a>.${s.server ? ' Auf dem Server liegt außerdem die Datendatei – die sichert, wer den Server betreut.' : ''}</p>
+      <p class="muted small">Sicherungen stellt ein Admin unter <a href="#/einstellungen/daten">Daten &amp; Sicherung</a> ein.${s.server ? ' Der Server sichert automatisch nach Zeitplan, mit Fotos und Anhängen.' : ''}</p>
     </section>`;
 
   const errs = `

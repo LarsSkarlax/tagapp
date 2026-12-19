@@ -13,6 +13,9 @@ const IMAGE_DIR = process.env.IMAGE_DIR ?? path.join(path.dirname(DATA_FILE), 'b
 // Datei-Anhänge der Anleitungen (PDFs …) ebenso.
 const ATTACHMENT_DIR = process.env.ATTACHMENT_DIR ?? path.join(path.dirname(DATA_FILE), 'anhaenge');
 
+// Automatische Sicherungen (Zeitplan stellen Admins in der App ein).
+const BACKUP_DIR = process.env.BACKUP_DIR ?? path.join(path.dirname(DATA_FILE), 'sicherungen');
+
 // Push-Abos der Geräte und der Schlüssel des Servers (nicht in der Sicherung).
 const PUSH_FILE = process.env.PUSH_FILE ?? path.join(path.dirname(DATA_FILE), 'push.json');
 
@@ -32,7 +35,7 @@ const SETUP_CODE = process.env.SETUP_CODE || randomBytes(5).toString('hex').toUp
 
 const store = new JsonFileStore(DATA_FILE);
 const app = createApp(store, {
-  imageDir: IMAGE_DIR, attachmentDir: ATTACHMENT_DIR, pushFile: PUSH_FILE,
+  imageDir: IMAGE_DIR, attachmentDir: ATTACHMENT_DIR, pushFile: PUSH_FILE, backupDir: BACKUP_DIR,
   publicRead: PUBLIC_READ, setupCode: SETUP_CODE, trustProxy: TRUST_PROXY,
 });
 const server = app.listen(PORT, HOST, async () => {
@@ -46,12 +49,16 @@ const server = app.listen(PORT, HOST, async () => {
   console.log(`Daten werden gespeichert in: ${store.filePath}`);
   console.log(`Fotos werden gespeichert in: ${path.resolve(IMAGE_DIR)}`);
   console.log(`Datei-Anhänge werden gespeichert in: ${path.resolve(ATTACHMENT_DIR)}`);
+  console.log(`Automatische Sicherungen liegen in: ${path.resolve(BACKUP_DIR)}`);
+  // Jede Minute: fällige Sicherung anlegen und abgelaufene Einträge im Papierkorb löschen.
+  app.locals.backups.start({ onTick: () => app.locals.purgeTrash() });
 });
 
 // Beim Beenden (Strg+C) die offenen Echtzeit-Verbindungen schließen.
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     app.locals.liveHub.close();
+    app.locals.backups.stop();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 2000).unref();
   });

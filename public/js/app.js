@@ -46,6 +46,8 @@ import { viewTemplates } from './views/templates.js';
 import { initMappe, viewMappe } from './views/mappe.js';
 import { initPalette, rememberVisit } from './views/palette.js';
 import { initSettings, viewSettings, linkedFile, syncFile } from './views/settings.js';
+import { initTrash } from './views/trash.js';
+import { initBackups } from './views/backups.js';
 import { initScreensaver, openScreensaver } from './screensaver.js';
 import { initStatus } from './views/status.js';
 import { initDiagnostics, noteError } from './diagnostics.js';
@@ -306,11 +308,16 @@ async function start() {
     canRegie: () => canRunRegie(backend.session.user),
   };
   setHintUser(context.user);
-  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initMics, initStage, initMappe, initLive, initKnowledge, initSettings, initStatus, initPalette]) init(context);
+  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initMics, initStage, initMappe, initLive, initKnowledge, initSettings, initTrash, initBackups, initStatus, initPalette]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.
     navigator.storage?.persist?.();
+    // Papierkorb: Was länger als 30 Tage drin liegt, endgültig löschen (mit Server macht das der Server).
+    backend.service.purgeExpiredTrash().then(async (res) => {
+      await backend.images.purge(res.images);
+      await backend.attachments.purge(res.attachments);
+    }).catch(() => {});
   } else {
     backend.service.onUnauthorized = () => { backend.refreshSession().then(render); };
   }

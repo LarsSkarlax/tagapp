@@ -1,8 +1,9 @@
 // Bereich „Einstellungen“ (⚙︎ oben) mit Unter-Reitern:
 //   Dieses Gerät      – Benachrichtigungen, Darstellung, Studio-Uhr, Als App installieren (gilt nur hier)
-//   Daten & Sicherung – Speicherort, Datei, Sicherung (gilt für alle)
+//   Daten & Sicherung – Speicherort, Datei, automatische Sicherung (views/backups.js), Sicherung (gilt für alle)
 //   Benutzer          – Benutzer anlegen/ändern, eigenes Passwort, Team-Labels (Licht, Ton …)
 //   Verlauf           – alle Änderungen, neueste zuerst
+//   Papierkorb        – Gelöschtes 30 Tage wiederherstellen (views/trash.js)
 //   Systemstatus      – läuft alles? Version, Verbindung, Speicher, Fehlerbericht, Neuigkeiten (views/status.js)
 // Vorlagen für Veranstaltungen (Kanalbelegung, Bühnen-Bausteine) stehen unter
 // Veranstaltungen › Vorlagen (views/templates.js).
@@ -12,6 +13,8 @@ import { getStorageMode, setStorageMode } from '../backend.js';
 import { getTheme, setTheme, getContrast, setContrast } from '../theme.js';
 import { IDLE_CHOICES, getIdleMinutes, setIdleMinutes, getKeepAwake, setKeepAwake, idleLabel, openScreensaver } from '../screensaver.js';
 import { sectionStatus } from './status.js';
+import { sectionTrash } from './trash.js';
+import { backupBlock } from './backups.js';
 import { noteBackup } from '../diagnostics.js';
 import { LinkedFile, canLinkFile, downloadJson, pickJsonFile } from '../storage/file-sync.js';
 import {
@@ -28,6 +31,7 @@ const SECTIONS = [
   { id: 'daten', label: 'Daten & Sicherung', icon: 'shelf', render: sectionData },
   { id: 'benutzer', label: 'Benutzer', icon: 'users', render: sectionUsers },
   { id: 'verlauf', label: 'Verlauf', icon: 'clock', render: sectionHistory },
+  { id: 'papierkorb', label: 'Papierkorb', icon: 'trash', render: sectionTrash },
   { id: 'status', label: 'Systemstatus', icon: 'info', render: sectionStatus },
 ];
 const OLD_SECTIONS = { allgemein: 'geraet' }; // alte Lesezeichen
@@ -129,9 +133,10 @@ async function sectionData() {
       <label class="radio"><input type="radio" name="mode" value="local" data-change="storage-mode" ${mode === 'local' ? 'checked' : ''}> Immer nur auf diesem Gerät</label>
     </section>
     ${fileBlock}
+    ${await backupBlock()}
     <section class="card pad">
-      <h2>Sicherung</h2>
-      <p class="muted small">Speichert alles (Inventar, Lager, Veranstaltungen, Benutzer, Verlauf) als JSON-Datei bzw. stellt eine Sicherung wieder her. Beim Einlesen wird der aktuelle Stand ersetzt. Fotos sind bewusst nicht enthalten, sie bleiben nur in der App. Für eine Tabelle zum Weitergeben gibt es den <a href="#/inventar">Excel-Export im Inventar</a>.</p>
+      <h2>Sicherung als Datei</h2>
+      <p class="muted small">Speichert alle Daten (Inventar, Lager, Veranstaltungen, Benutzer, Verlauf, Papierkorb) als JSON-Datei auf diesem Gerät bzw. stellt eine solche Sicherung wieder her. Beim Einlesen wird der aktuelle Stand ersetzt${backend.kind === 'server' ? ', der Server sichert ihn vorher automatisch' : ''}. Fotos und Datei-Anhänge sind in dieser Datei nicht enthalten${backend.kind === 'server' ? ', die stecken in den automatischen Sicherungen oben' : ''}. Für eine Tabelle zum Weitergeben gibt es den <a href="#/inventar">Excel-Export im Inventar</a>.</p>
       ${isAdmin || noUsers ? `
         ${isAdmin ? '<button class="btn" data-action="export-json">Sicherung speichern</button>' : ''}
         <button class="btn" data-action="import-json">Sicherung einlesen …</button>`
@@ -288,7 +293,7 @@ async function saveUser(e) {
       if (!$('#user-regie-row', dlg).hidden) input.regie = f.regie.checked;
       if (!$('#user-active-row', dlg).hidden) input.active = f.active.checked;
       if (f.password.value) { input.password = f.password.value; input.currentPassword = f.currentPassword.value; }
-      await svc().updateUser(dlg.dataset.id, input, Number(dlg.dataset.version));
+      await svc().updateUser(dlg.dataset.id, input, Number(dlg.dataset.version), { keepToken: ctx.backend.session.token });
       if (dlg.dataset.id === ctx.user().id) await ctx.backend.refreshSession();
     } else {
       await svc().createUser({ displayName: f.displayName.value, username: f.username.value, password: f.password.value, role: f.role.value || 'mitglied', regie: f.role.value === 'mitglied' && f.regie.checked, teams: parseTeams(f.teams.value) });

@@ -346,8 +346,11 @@ test('Fotos: Angaben am Gerät, Höchstzahl, Löschen liefert Liste zum Aufräum
   await assert.rejects(s.removeItemImage(item.id, first), NotFoundError);
   const [h] = await s.listHistory({ entityId: item.id });
   assert.equal(h.text, 'Foto gelöscht');
+  // Gelöscht liegt das Gerät im Papierkorb, die Fotos bleiben so lange.
   const res = await s.deleteItem(item.id);
-  assert.equal(res.images.length, 11);
+  assert.equal(res.images.length, 0);
+  const gone = await s.deleteFromTrash(res.trashId);
+  assert.equal(gone.images.length, 11, 'Erst endgültig gelöscht: Liste zum Aufräumen');
   await assert.rejects(setup(null).addItemImage('x', { id: id() }), AuthError);
 });
 
@@ -588,7 +591,9 @@ test('Wissen: Datei-Anhänge', async () => {
   assert.equal(fewer.attachments.length, 19);
   await assert.rejects(s.removeArticleAttachment(article.id, id), NotFoundError);
   const res = await s.deleteArticle(article.id);
-  assert.equal(res.attachments.length, 19, 'Aufrufer bekommt die Liste zum Aufräumen');
+  assert.equal(res.attachments.length, 0, 'Im Papierkorb bleiben die Dateien');
+  const gone = await s.deleteFromTrash(res.trashId);
+  assert.equal(gone.attachments.length, 19, 'Erst endgültig gelöscht: Liste zum Aufräumen');
 });
 
 test('Dateitypen und Dateinamen', () => {

@@ -14,7 +14,7 @@ import {
 } from '../../shared/inventory.js';
 import {
   $, $$, esc, fmtDate, fmtDateTime, today, groupBy, toast, confirmDialog, textDialog, registerActions, registerChanges,
-  changedBy, loginHint, historyHtml, amount, plural, icon, areaHead, AREA_TABS,
+  changedBy, loginHint, historyHtml, amount, plural, icon, areaHead, AREA_TABS, trashToast
 } from '../ui.js';
 import { sectionScript } from './script.js';
 import { sectionTeam, shiftPills, shiftEditor, readShiftEditor, setShiftSessions, notifyEvent } from './team.js';
@@ -665,8 +665,11 @@ registerActions({
   'new-event': () => openEventDialog(),
   'edit-event': () => openEventDialog(eventId()),
   'delete-event': async () => {
-    if (!(await confirmDialog('Diese Veranstaltung mit Geräteliste und Rückkontrolle löschen?', 'Löschen', true))) return;
-    await svc().deleteEvent(eventId());
+    if (!(await confirmDialog('Diese Veranstaltung mit allem Drum und Dran löschen? Sie liegt danach 30 Tage im Papierkorb.', 'Löschen', true))) return;
+    const id = eventId();
+    const { title } = await svc().getEvent(id);
+    const res = await svc().deleteEvent(id);
+    trashToast(svc(), title, res.trashId ?? id, { onRestore: () => { location.hash = `#/veranstaltungen/${id}`; } });
     location.hash = '#/veranstaltungen';
   },
   'choose-event-items': openEventItemsDialog,

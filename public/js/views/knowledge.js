@@ -10,7 +10,7 @@ import { renderMarkdown } from '../markdown.js';
 import { thumbHtml } from '../images.js';
 import { attachmentIcon, canPreview, fmtBytes } from '../attachments.js';
 import {
-  $, $$, esc, fmtDate, toast, confirmDialog, registerActions, registerChanges, groupBy, changedBy, historyHtml, loginHint, plural,
+  $, $$, esc, fmtDate, toast, confirmDialog, registerActions, registerChanges, groupBy, changedBy, historyHtml, loginHint, plural, trashToast
 } from '../ui.js';
 import { filterCheckList } from './inventory.js';
 
@@ -308,12 +308,13 @@ async function saveArticle(e) {
 
 async function deleteArticle() {
   const dlg = $('#article-dialog');
-  if (!(await confirmDialog('Diese Anleitung wirklich löschen?', 'Löschen', true))) return;
+  if (!(await confirmDialog('Diese Anleitung löschen? Sie liegt danach 30 Tage im Papierkorb.', 'Löschen', true))) return;
   try {
-    const res = await svc().deleteArticle(dlg.dataset.id, Number(dlg.dataset.version));
+    const id = dlg.dataset.id;
+    const res = await svc().deleteArticle(id, Number(dlg.dataset.version));
     await ctx.backend.attachments.purge(res.attachments);
     dlg.close();
-    toast('Gelöscht.');
+    trashToast(svc(), $('form', dlg).elements.title?.value ?? '', res.trashId ?? id, { onRestore: () => { location.hash = `#/wissen/${id}`; } });
     location.hash = '#/wissen';
   } catch (err) { dlg.close(); ctx.handleError(err); }
 }

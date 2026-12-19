@@ -122,11 +122,12 @@ function pages() {
     { group: 'Seiten', icon: 'book', title: 'Wissen', run: go('#/wissen'), keys: 'wissen anleitungen hilfe' },
     { group: 'Seiten', icon: 'alert', title: 'Nachkaufen', sub: 'Verbrauchsmaterial, das knapp ist', run: act('show-restock'), keys: 'nachkaufen einkaufen leer material' },
     { group: 'Seiten', icon: 'sliders', title: 'Einstellungen', sub: 'Dieses Gerät: Benachrichtigungen, Darstellung', run: go('#/einstellungen/geraet'), keys: 'einstellungen benachrichtigungen push darstellung dunkel installieren' },
-    { group: 'Seiten', icon: 'sliders', title: 'Daten & Sicherung', sub: 'Einstellungen › Speicherort, Datei, Sicherung', run: go('#/einstellungen/daten'), keys: 'daten sicherung backup speicher datei server' },
+    { group: 'Seiten', icon: 'sliders', title: 'Daten & Sicherung', sub: 'Einstellungen › Speicherort, Datei, Sicherung', run: go('#/einstellungen/daten'), keys: 'daten sicherung backup automatisch speicher datei server wiederherstellen' },
     { group: 'Seiten', icon: 'users', title: 'Benutzer', sub: 'Einstellungen › Benutzer und Team-Labels', run: go('#/einstellungen/benutzer'), keys: 'benutzer konto passwort team labels' },
     { group: 'Seiten', icon: 'info', title: 'Systemstatus', sub: 'Einstellungen › Version, Verbindung, Fehlerbericht', run: go('#/einstellungen/status'), keys: 'systemstatus status system version verbindung server fehler fehlerbericht update aktualisieren diagnose' },
     { group: 'Seiten', icon: 'info', title: 'Was ist neu?', sub: 'Neuigkeiten der letzten Versionen', run: act('whats-new'), keys: 'was ist neu neuigkeiten neues update version änderungen' },
     ...(edit ? [{ group: 'Seiten', icon: 'clock', title: 'Verlauf', sub: 'Wer hat was geändert?', run: go('#/einstellungen/verlauf'), keys: 'verlauf historie änderungen' }] : []),
+    ...(edit ? [{ group: 'Seiten', icon: 'trash', title: 'Papierkorb', sub: 'Gelöschtes wiederherstellen', run: go('#/einstellungen/papierkorb'), keys: 'papierkorb gelöscht löschen wiederherstellen rückgängig mülleimer trash' }] : []),
   ];
 }
 

@@ -128,9 +128,20 @@ test('API: Fotos hochladen, anzeigen, löschen – nicht in der Sicherung', asyn
   assert.equal(del.body.images.length, 0);
   assert.equal((await withCookie(`${base}/api/images/${img.id}`)).status, 404);
 
-  // Gerät löschen räumt seine Fotos weg
+  // Gerät löschen: Fotos bleiben, solange es im Papierkorb liegt …
   const again = await api('POST', `/api/items/${item.id}/images`, { full: dataUrl, thumb: dataUrl });
-  await api('DELETE', `/api/items/${item.id}?version=${again.body.version}`);
+  const gone = await api('DELETE', `/api/items/${item.id}?version=${again.body.version}`);
+  assert.equal((await readdir(path.join(dir, 'bilder'))).length, 2);
+  assert.equal((await withCookie(`${base}/api/images/${again.body.images[0].id}`)).status, 200);
+  // … wiederherstellen bringt das Gerät samt Foto zurück …
+  const back = await api('POST', `/api/trash/${gone.body.trashId}/restore`, {});
+  assert.equal(back.status, 200);
+  assert.equal((await api('GET', `/api/items/${item.id}`)).body.images.length, 1);
+  // … erst endgültig gelöscht verschwinden die Dateien.
+  const cur = (await api('GET', `/api/items/${item.id}`)).body;
+  const again2 = await api('DELETE', `/api/items/${item.id}?version=${cur.version}`);
+  const purge = await api('DELETE', `/api/trash/${again2.body.trashId}`);
+  assert.equal(purge.body.removed, 1);
   assert.deepEqual(await readdir(path.join(dir, 'bilder')), []);
 });
 
@@ -249,7 +260,9 @@ test('API: Datei-Anhänge im Wissen hochladen, ansehen, löschen', async () => {
 
   const current = (await api('GET', `/api/articles/${art.id}`)).body;
   await api('DELETE', `/api/articles/${art.id}?version=${current.version}`);
-  assert.deepEqual(await readdir(path.join(dir, 'anhaenge')), [], 'Beim Löschen der Anleitung verschwinden die Dateien');
+  assert.equal((await readdir(path.join(dir, 'anhaenge'))).length, 1, 'Im Papierkorb bleibt die Datei');
+  await api('DELETE', '/api/trash');
+  assert.deepEqual(await readdir(path.join(dir, 'anhaenge')), [], 'Papierkorb geleert: die Dateien verschwinden');
 });
 
 test('API: Live-Script und Echtzeit-Kanal', async () => {

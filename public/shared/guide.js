@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 19;
+export const GUIDE_REVISION = 20;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -267,7 +267,8 @@ Im [Wissen](#/wissen) stehen Anleitungen und Tipps der AG, z. B. „Mischpult ei
 Unter [Einstellungen](#/einstellungen) (⚙︎):
 
 - **Dieses Gerät:** Benachrichtigungen, Darstellung (hell/dunkel, hoher Kontrast), Studio-Uhr (Bildschirmschoner) und „Als App installieren“ – gilt nur für das Gerät, das man gerade in der Hand hat.
-- **Daten & Sicherung:** wo die Daten liegen, Datei verbinden, Sicherung speichern und einlesen – gilt für alle.
+- **Daten & Sicherung:** wo die Daten liegen, automatische Sicherung des Servers, Datei verbinden, Sicherung speichern und einlesen – gilt für alle.
+- **Papierkorb:** Gelöschtes 30 Tage lang wiederherstellen (siehe unten).
 - **Benutzer:** Admins legen Benutzer an, vergeben Rollen (Admin/Mitglied/Gast) und das Regie-Recht, setzen Passwörter zurück und deaktivieren Benutzer. Alle können Namen und Passwort selbst ändern.
 - **Team-Labels** wie Licht, Ton, Stage zeigen, wer was macht. Im Live-Script bestimmen sie, welche Anweisungen jemand sieht. Rechte ändern sie nicht.
 - **Verlauf:** alle Änderungen mit Name und Zeit.
@@ -280,8 +281,8 @@ Unter [Einstellungen](#/einstellungen) (⚙︎):
 - **Gäste** (z. B. Lehrkräfte) dürfen alles ansehen, aber nichts ändern.
 - **Mitglieder** dürfen Inventar, Lagerorte, Veranstaltungen, Bühnenpläne (auch Orte und Bausteine) und Wissen ändern und sich ins Team eintragen.
 - **Regie-Recht:** Im Live-Script weiterschalten dürfen nur Admins und Mitglieder, denen ein Admin das Häkchen „Darf Regie führen“ gegeben hat. Den Ablauf vorbereiten dürfen alle Mitglieder.
-- **Admins** dürfen zusätzlich Benutzer verwalten, Rechte vergeben, Sicherungen speichern/einlesen und die Vorlage der Kanalbelegung ändern.
-- Nach 5 falschen Passwörtern wartet die Anmeldung 15 Minuten. Setzt ein Admin ein Passwort neu, werden alle Geräte dieser Person abgemeldet.
+- **Admins** dürfen zusätzlich Benutzer verwalten, Rechte vergeben, Sicherungen speichern/einlesen/wiederherstellen, die automatische Sicherung einstellen, den Papierkorb endgültig leeren und die Vorlage der Kanalbelegung ändern.
+- Neue Passwörter brauchen **mindestens 8 Zeichen**. Nach 5 falschen Passwörtern wartet die Anmeldung 15 Minuten. Setzt ein Admin ein Passwort neu, werden alle Geräte dieser Person abgemeldet. Ändert man sein eigenes Passwort, werden alle **anderen** Geräte abgemeldet – praktisch, wenn ein Handy verloren gegangen ist.
 - **Benachrichtigungen** gehören immer zu einem Konto und gehen nur an Mitglieder und Admins, nicht an Gäste.
 - Jede Änderung landet im **Verlauf**: wer hat was angelegt, geändert, abgehakt oder Material entnommen.
 
@@ -289,9 +290,31 @@ Unter [Einstellungen](#/einstellungen) (⚙︎):
 
 - **Nur auf diesem Gerät:** Ohne Server speichert die App im Browser. Am Computer kann sie in Chrome/Edge zusätzlich direkt in eine **JSON-Datei** speichern. Auf iPad/Android geht das über „Sicherung speichern“ und „Sicherung einlesen“.
 - **Gemeinsamer Server:** Wird die App über den Server im WLAN geöffnet, sehen alle Geräte denselben Stand. Änderungen der anderen und das Weiterschalten der Regie erscheinen sofort.
-- **Fotos und Datei-Anhänge** liegen nur in der App (im Browser bzw. auf dem Server in den Ordnern \`data/bilder\` und \`data/anhaenge\`). Sie sind nicht in der JSON-Sicherung und nicht im Excel-Export.
+- **Fotos und Datei-Anhänge** liegen nur in der App (im Browser bzw. auf dem Server in den Ordnern \`data/bilder\` und \`data/anhaenge\`). Sie sind nicht in der JSON-Datei von „Sicherung speichern“ und nicht im Excel-Export, aber in den automatischen Sicherungen des Servers.
 
 > Ohne Server ist die Anmeldung nur eine Sperre in der App. Wirklich geschützt sind die Daten erst mit dem gemeinsamen Server hinter HTTPS.
+
+# Papierkorb
+
+Was man löscht, ist nicht sofort weg: Geräte und Material, Veranstaltungen, Wissen, Lagerorte, Orte, Ablauf-Bausteine, Bühnenpläne und Geräte aus der Kanalbelegung landen **30 Tage im Papierkorb**.
+
+- Direkt nach dem Löschen erscheint unten die Meldung „… liegt jetzt im Papierkorb“ mit dem Knopf **Rückgängig**.
+- Später: [Einstellungen › Papierkorb](#/einstellungen/papierkorb) (oder Schnellsuche „Papierkorb“) und **Wiederherstellen** tippen. Alles kommt mit Fotos, Datei-Anhängen, Ablauf, Kanälen usw. zurück, Geräte auch wieder in ihr Set oder ihren Lagerort.
+- Ein Baustein einer gelöschten Veranstaltung lässt sich erst zurückholen, wenn die Veranstaltung selbst wieder da ist.
+- Nach 30 Tagen wird automatisch endgültig gelöscht. **Admins** können einzelne Einträge oder den ganzen Papierkorb schon vorher endgültig löschen.
+- Den Papierkorb sehen alle, die ändern dürfen, Gäste nicht.
+
+# Automatische Sicherung
+
+Mit dem gemeinsamen Server sichert sich die App selbst – einstellbar von Admins unter [Einstellungen › Daten & Sicherung](#/einstellungen/daten).
+
+- **Was:** wirklich alles – Daten, Benutzer, Verlauf, Papierkorb, **Fotos und Datei-Anhänge**.
+- **Wann:** täglich (Standard 18:00 Uhr), wöchentlich an einem Wochentag, alle 12 oder alle 6 Stunden. War der Rechner zur geplanten Zeit aus, holt der Server die Sicherung beim nächsten Start nach. Hat sich nichts geändert, legt er keine neue an.
+- **Wie viele:** Standard sind die letzten 30, ältere werden automatisch gelöscht.
+- **Wo:** im Ordner \`sicherungen\` neben den Daten auf dem Server (steht in den Einstellungen). Diesen Ordner ab und zu zusätzlich auf einen USB-Stick oder in die Schul-Cloud kopieren.
+- **Jetzt sichern** legt sofort eine Sicherung an, z. B. vor einer großen Show.
+- **Wiederherstellen** setzt alles auf den Stand dieser Sicherung zurück. Vorher sichert der Server automatisch den jetzigen Stand – man kann also zurück. Auch vor dem Einlesen einer Sicherungs-Datei legt der Server vorher eine Sicherung an.
+- **Herunterladen** gibt die Daten einer Sicherung als JSON-Datei (ohne Fotos).
 
 # Tipps
 
