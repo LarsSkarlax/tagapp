@@ -75,7 +75,11 @@ export async function viewKnowledge(id) {
   if (id) return viewArticle(id);
   const articles = await svc().listArticles();
   const topics = [...new Set(articles.map((a) => a.topic).filter(Boolean))];
-  const shown = articles.filter((a) => (!state.topic || a.topic === state.topic) && articleMatches(a, state.search));
+  // „Allgemein“ = Anleitungen ohne Thema; als Chip, sobald es sie neben Themen gibt.
+  const NONE = '__allgemein';
+  const hasNone = topics.length && articles.some((a) => !a.topic);
+  const topicOk = (a) => !state.topic || (state.topic === NONE ? !a.topic : a.topic === state.topic);
+  const shown = articles.filter((a) => topicOk(a) && articleMatches(a, state.search));
   const groups = groupBy(shown, (a) => a.topic || 'Allgemein');
   return `
     <div class="toolbar">
@@ -92,6 +96,7 @@ export async function viewKnowledge(id) {
       ${topics.length ? `<div class="chips">
         <button class="chip ${state.topic ? '' : 'on'}" data-action="knowledge-topic" data-topic="">Alle</button>
         ${topics.map((t) => `<button class="chip ${t === state.topic ? 'on' : ''}" data-action="knowledge-topic" data-topic="${esc(t)}">${esc(t)}</button>`).join('')}
+        ${hasNone ? `<button class="chip ${state.topic === NONE ? 'on' : ''}" data-action="knowledge-topic" data-topic="${NONE}">Allgemein</button>` : ''}
       </div>` : ''}` : ''}
     ${!articles.length ? `<p class="empty">Noch keine Anleitungen.${ctx.canEdit() ? ' Schreib die erste, z. B. „Mischpult einschalten“ oder „Funkstrecken koppeln“.' : ''}</p>`
       : !shown.length ? '<p class="empty">Nichts gefunden.</p>'
@@ -248,7 +253,7 @@ function updateItemCount() {
 
 async function openArticleDialog(id, preset = {}) {
   const [article, items, articles] = await Promise.all([
-    id ? svc().getArticle(id) : { title: '', topic: state.topic, body: '', itemIds: [], ...preset },
+    id ? svc().getArticle(id) : { title: '', topic: state.topic === '__allgemein' ? '' : state.topic, body: '', itemIds: [], ...preset },
     svc().listItems(),
     svc().listArticles(),
   ]);

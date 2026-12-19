@@ -7,10 +7,21 @@
 // Links im Text (Markdown-artig [Text](#/pfad)) werden im Hinweis anklickbar.
 // Ein Test prüft, dass APP_VERSION, der neueste Eintrag und sw.js zusammenpassen.
 
-export const APP_VERSION = 25;
+export const APP_VERSION = 26;
 
 /** Neueste zuerst. */
 export const RELEASES = [
+  {
+    version: 26,
+    date: '2026-12-20',
+    title: 'Aufgeräumt: übersichtlicher auf Handy und Computer',
+    items: [
+      'Veranstaltung: Die Termine stehen jetzt ganz oben auf der Übersicht. Ist die Veranstaltung vorbei, kommt die Rückkontrolle zuerst und im Team kann man sich nicht mehr eintragen. „Löschen“ steht jetzt im Bearbeiten-Dialog (Stift oben rechts).',
+      'Inventar: Zwischenüberschriften je Kategorie. Am Handy stecken Art, Kategorie und Lagerort hinter dem Knopf „Filter“. Unter Lagerorte sind die Geräte ohne Lagerort eingeklappt.',
+      'Ablauf: Einfügen, Kopieren und Löschen eines Bausteins stehen im „⋯“-Menü. Live und Regie zeigen am Handy keine untere Leiste mehr, also mehr Platz für den Ablauf.',
+      'Hell/Dunkel findest du jetzt oben rechts in deinem Konto-Menü. Einstellungen haben ein Zahnrad.',
+    ],
+  },
   {
     version: 25,
     date: '2026-12-17',

@@ -60,6 +60,12 @@
     <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></symbol>
     <symbol id="i-printer" viewBox="0 0 24 24"><path d="M6.5 9V3.5h11V9"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6.5 14.5h11v6h-11z"/><path d="M17 12h.01"/></symbol>
     <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12z"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+    <symbol id="i-clapper" viewBox="0 0 24 24"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9M12.4 3.4l3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></symbol>
   </svg>
 
   <header>
@@ -79,7 +85,7 @@
       <button id="clock-button" class="icon-btn" type="button" data-action="open-clock" title="Studio-Uhr im Vollbild" aria-label="Studio-Uhr im Vollbild"><svg class="ico"><use href="#i-clock"/></svg></button>
       <button id="storage-status" class="badge" type="button" data-action="storage-status">…</button>
       <button id="theme-button" class="icon-btn" type="button" data-action="toggle-theme"><svg class="ico"><use href="#i-moon"/></svg></button>
-      <a href="#/einstellungen" class="icon-btn" data-page="einstellungen" title="Einstellungen" aria-label="Einstellungen"><svg class="ico"><use href="#i-sliders"/></svg></a>
+      <a href="#/einstellungen" class="icon-btn" data-page="einstellungen" title="Einstellungen" aria-label="Einstellungen"><svg class="ico"><use href="#i-gear"/></svg></a>
       <button id="user-button" class="user-btn" type="button" data-action="login">Anmelden</button>
     </div>
   </header>
@@ -295,6 +301,7 @@
       <label class="check-option" id="event-notify-row"><input type="checkbox" name="notify"> Alle per Push-Benachrichtigung informieren</label>
       <label>Notizen<textarea name="notes" rows="3" maxlength="4000" placeholder="Ansprechperson, Aufbauzeit, Besonderheiten …"></textarea></label>
       <div class="dialog-actions">
+        <button type="button" id="event-delete" class="btn danger" data-action="delete-event">Löschen</button>
         <span class="spacer"></span>
         <button type="button" class="btn" data-close>Abbrechen</button>
         <button type="submit" class="btn primary">Speichern</button>
@@ -460,6 +467,7 @@
       <p id="user-menu-role" class="muted small"></p>
       <div class="dialog-actions">
         <button type="button" class="btn" data-action="goto-account">Konto & Benutzer</button>
+        <button type="button" class="btn" data-action="menu-theme" id="user-menu-theme">Hell / Dunkel</button>
         <span class="spacer"></span>
         <button type="button" class="btn" data-close>Schließen</button>
         <button type="button" class="btn danger" data-action="logout">Abmelden</button>

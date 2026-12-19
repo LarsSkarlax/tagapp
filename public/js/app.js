@@ -26,7 +26,7 @@
 
 import { createBackend } from './backend.js';
 import { canEditData, canRunRegie, ROLE_LABEL } from '../shared/inventory.js';
-import { applyTheme, toggleTheme, toggleContrast } from './theme.js';
+import { applyTheme, toggleTheme, toggleContrast, isDark } from './theme.js';
 import { hydrateImages } from './images.js';
 import { hydrateAttachments } from './views/knowledge.js';
 import { $, $$, actions, changes, esc, toast, registerActions, initials, keepFocus, renderGate, icon, setHintUser } from './ui.js';
@@ -136,7 +136,16 @@ function centerActiveTab(root) {
   for (const nav of $$('.subnav', root)) {
     const a = $('a.active', nav);
     if (a && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2;
+    markScrollEdges(nav);
+    nav.addEventListener('scroll', () => markScrollEdges(nav), { passive: true });
   }
+}
+
+/** Passt eine Reiter-Leiste nicht ganz hin, blendet sie am Rand weich aus – dann sieht man, dass es weitergeht. */
+function markScrollEdges(nav) {
+  const more = nav.scrollWidth - nav.clientWidth > 2;
+  nav.classList.toggle('fade-end', more && nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2);
+  nav.classList.toggle('fade-start', more && nav.scrollLeft > 2);
 }
 
 /** Läuft gerade ein Live-Script? Dann oben auf jeder Seite ein roter „Live“-Knopf dorthin. */
@@ -243,6 +252,7 @@ registerActions({
     const dlg = $('#user-menu');
     const me = backend.session.user;
     $('#user-menu-name', dlg).textContent = me.displayName;
+    $('#user-menu-theme', dlg).textContent = isDark() ? 'Hell anzeigen' : 'Dunkel anzeigen';
     $('#user-menu-role', dlg).textContent = `${ROLE_LABEL[me.role] ?? me.role}${me.role === 'mitglied' && me.regie ? ' · darf Regie führen' : ''}${me.role === 'gast' ? ' · nur lesen' : ''}`;
     dlg.showModal();
   },
@@ -252,6 +262,8 @@ registerActions({
     toast('Abgemeldet.');
     render();
   },
+  // Hell/Dunkel steht im Konto-Menü (und unter Einstellungen), nicht mehr als eigener Knopf oben.
+  'menu-theme': () => { toggleTheme(); $('#user-menu').close(); },
   'goto-account': () => { $('#user-menu').close(); location.hash = '#/einstellungen/benutzer'; },
 });
 
@@ -327,6 +339,7 @@ async function start() {
   });
   wireEvents();
   trackHeaderHeight();
+  window.addEventListener('resize', () => { for (const nav of $$('main .subnav')) markScrollEdges(nav); });
   initScreensaver({ getEvents: () => (locked() ? [] : backend.service.listEvents()) });
   await render();
   if (!backend.session.hasUsers || locked()) openLogin();

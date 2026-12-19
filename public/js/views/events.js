@@ -18,7 +18,7 @@ import {
 } from '../ui.js';
 import { sectionScript } from './script.js';
 import { sectionTeam, shiftPills, shiftEditor, readShiftEditor, setShiftSessions, notifyEvent } from './team.js';
-import { shiftSummary, roleText } from '../../shared/shifts.js';
+import { shiftSummary } from '../../shared/shifts.js';
 import { sessionEditor, readSessionEditor, sessionPlan } from './sessions.js';
 import {
   hasSessions, lastDate, nextSession, isNow, sessionTitle, sessionsSummary, dateRangeText, timeRange,
@@ -257,11 +257,11 @@ function eventCta(event, t = today(), { section = '' } = {}) {
   if (section === 'ablauf') return ''; // dort stehen Live-Ansicht und Regie schon
   if (event.live?.status === 'running') {
     return `<a class="btn live-btn" href="#/live/${esc(event.id)}"><span class="live-dot"></span>Live</a>
-      ${canRegie ? `<a class="btn" href="#/live/${esc(event.id)}/regie">🎬 Regie</a>` : ''}`;
+      ${canRegie ? `<a class="btn" href="#/live/${esc(event.id)}/regie">${icon('clapper')} Regie</a>` : ''}`;
   }
   if (event.cues?.length && onDay(event, t)) {
     return `<a class="btn primary" href="#/live/${esc(event.id)}">${icon('play')} Live-Ansicht</a>
-      ${canRegie ? `<a class="btn" href="#/live/${esc(event.id)}/regie">🎬 Regie</a>` : ''}`;
+      ${canRegie ? `<a class="btn" href="#/live/${esc(event.id)}/regie">${icon('clapper')} Regie</a>` : ''}`;
   }
   const s = summarizeReturnCheck(event);
   if (section !== 'rueckkontrolle' && event.date && lastDate(event) < t && s.total && !event.returnCheck.completedAt) {
@@ -276,7 +276,7 @@ function teamSummary(event) {
   const t = shiftSummary(event);
   if (!t.needed) return { value: '–', sub: ctx.canEdit() ? 'Rollen festlegen' : 'Keine Rollen' };
   return t.open
-    ? { value: `${t.filled}/${t.needed}`, sub: t.roles.filter((r) => r.open).map((r) => roleText(r)).join(', ') + ' frei', tone: 'warn' }
+    ? { value: `${t.filled}/${t.needed}`, sub: `${plural(t.open, 'Platz', 'Plätze')} frei`, tone: 'warn' }
     : { value: `${t.filled}/${t.needed}`, sub: 'Alle Plätze besetzt', tone: 'ok' };
 }
 
@@ -321,7 +321,10 @@ function returnSummary(event) {
 
 /** Kacheln für alle Reiter, nach Phase gruppiert: Stand auf einen Blick, ein Tipp führt hin. */
 function overviewTiles(event) {
-  return Object.entries(GROUPS).map(([group, title]) => `
+  // Vorbei: zuerst „Nach der Veranstaltung“ (Rückkontrolle), dann die Vorbereitung.
+  const over = Boolean(event.date) && lastDate(event) < today();
+  const groups = Object.entries(GROUPS);
+  return (over ? groups.reverse() : groups).map(([group, title]) => `
     <h2 class="ov-group">${esc(title)}</h2>
     <div class="ov-grid">${groupTiles(event, group)}</div>`).join('');
 }
@@ -342,15 +345,17 @@ function groupTiles(event, group) {
 async function sectionOverview(event) {
   const used = consumptionText(event);
   const multi = hasSessions(event);
-  const history = ctx.canEdit() ? await svc().listHistory({ entityId: event.id, limit: 5 }).catch(() => []) : [];
+  const history = ctx.canEdit() ? await svc().listHistory({ entityId: event.id, limit: 3 }).catch(() => []) : [];
+  // Termine zuerst: am Tag selbst will man vor allem wissen, wann was ist.
+  // Bearbeiten (auch Löschen) geht über den Stift oben rechts.
   return `
-    ${overviewTiles(event)}
     ${multi ? `
     <div class="section-head"><h2 class="ov-group">Termine <span class="count">${event.sessions.length}</span></h2>
       ${ctx.canEdit() ? `<button class="btn small" data-action="edit-event">${icon('pencil')} Termine ändern</button>` : ''}</div>
     <section class="card pad sessions-card">
       ${sessionPlan(event)}
     </section>` : ''}
+    ${overviewTiles(event)}
     <h2 class="ov-group">Angaben</h2>
     <section class="card pad">
       <dl class="details">
@@ -361,9 +366,7 @@ async function sectionOverview(event) {
         ${used ? `<dt>Verbraucht</dt><dd>${esc(used)}</dd>` : ''}
         <dt>Notizen</dt><dd class="pre">${esc(event.notes) || '–'}</dd>
       </dl>
-      <p class="muted small">${changedBy(event)}</p>
-      ${ctx.canEdit() ? `<button class="btn" data-action="edit-event">${icon('pencil')} Bearbeiten</button>
-      <button class="btn danger" data-action="delete-event">Löschen</button>` : ''}
+      <p class="muted small details-foot">${changedBy(event)}</p>
     </section>
     ${history.length ? `
       <div class="section-head"><h2 class="ov-group">Zuletzt geändert</h2><a class="more" href="#/veranstaltungen/${esc(event.id)}/verlauf">Ganzer Verlauf ${icon('chevron')}</a></div>
@@ -582,6 +585,8 @@ async function openEventDialog(id) {
   form.elements.notify.checked = canPush;
   dlg.dataset.id = id ?? '';
   dlg.dataset.version = event.version ?? '';
+  // Löschen steht nur hier im Dialog (ganz links), nicht mehr auf der Übersicht.
+  $('#event-delete', dlg).hidden = !id;
   dlg.showModal();
   form.elements.title.focus();
 }
@@ -665,6 +670,8 @@ registerActions({
   'new-event': () => openEventDialog(),
   'edit-event': () => openEventDialog(eventId()),
   'delete-event': async () => {
+    const dlg = $('#event-dialog');
+    if (dlg.open) dlg.close();
     if (!(await confirmDialog('Diese Veranstaltung mit Geräteliste und Rückkontrolle löschen?', 'Löschen', true))) return;
     await svc().deleteEvent(eventId());
     location.hash = '#/veranstaltungen';

@@ -40,7 +40,7 @@ import {
   plannedTimes, cueNumbers, groupBySection, isSection, LIVE_STATUS_LABEL,
   cueSeconds, cueEndsAt, startsAt, durationText, cueColors,
 } from '../../shared/script.js';
-import { $, $$, esc, icon, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, today } from '../ui.js';
+import { $, $$, esc, icon, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, today, fmtDate } from '../ui.js';
 import { showFor, showAfter, sessionText, sessionTitle } from '../../shared/sessions.js';
 import { micsFor, micsInCue, wearerLabel, micName, micsEnabled, wantsMics, isMicTeam, MIC_TEAM } from '../../shared/mics.js';
 import { enterFullscreen, exitFullscreen, isFullscreen, onFullscreenChange } from '../fullscreen.js';
@@ -147,28 +147,37 @@ export async function viewLive(id, mode) {
   const endsAt = cueEndsAt(event);
   const isoAt = (ms) => esc(new Date(ms).toISOString());
   const statusPill = `<span class="live-status ${st.status}">${running ? '<span class="live-dot"></span>' : ''}${st.status === 'off' ? 'Bereit' : LIVE_STATUS_LABEL[st.status]}</span>`;
+  // Dauer der Show. Über 12 Stunden ist der Lauf fast sicher vergessen worden
+  // (z. B. nach einer Probe nicht beendet) – dann keine Riesenzahl, sondern ein Hinweis.
+  const startedMs = Date.parse(st.live.startedAt ?? '');
+  const elapsed = !startedMs || st.status === 'off' ? null : (running ? ctx.backend.serverNow() : Date.parse(st.live.endedAt ?? '')) - startedMs;
+  const stale = elapsed !== null && elapsed > STALE_RUN_MS;
+  const runtime = elapsed === null || (stale && !running) ? ''
+    : stale ? `<div class="lv-clock lv-runtime"><span class="lv-k">Läuft seit</span><span class="mono">${esc(fmtDate(st.live.startedAt))}</span></div>`
+      : `<div class="lv-clock lv-runtime"><span class="lv-k">${running ? 'Show läuft' : 'Dauer'}</span><span class="mono" ${running ? `data-since="${esc(st.live.startedAt)}"` : ''}>${running ? '' : esc(fmtElapsed(elapsed))}</span></div>`;
   const head = `
     <div class="lv-bar">
       <div class="lv-bar-main">
         <a class="lv-back" href="#/veranstaltungen/${esc(event.id)}/ablauf" title="Ablauf bearbeiten" aria-label="Zurück zum Ablauf">←</a>
         <div class="lv-titles">
           <h1>${esc(event.title)}</h1>
-          <div class="lv-sub">${statusPill}${showLine}${st.live.by && st.status !== 'off' ? `<span class="muted">Regie: ${esc(st.live.by.name)}</span>` : ''}</div>
+          <div class="lv-sub">${statusPill}${showLine}${st.live.by && st.status !== 'off' ? `<span class="muted lv-by">Regie: ${esc(st.live.by.name)}</span>` : ''}</div>
         </div>
       </div>
       <div class="lv-clocks">
         ${endsAt !== null ? `<div class="lv-clock lv-left" data-until="${esc(new Date(endsAt).toISOString())}" data-total="${cueSeconds(st.current)}"><span class="lv-k">${cueIcon(st.current)} Restzeit</span><span class="mono" data-until-text></span></div>` : ''}
         <div class="lv-clock"><span class="lv-k">Uhrzeit</span><span class="mono" data-clock></span></div>
-        ${st.live.startedAt && st.status !== 'off' ? `<div class="lv-clock lv-runtime"><span class="lv-k">${running ? 'Show läuft' : 'Dauer'}</span><span class="mono" ${running ? `data-since="${esc(st.live.startedAt)}"` : ''}>${running ? '' : esc(fmtElapsed(Date.parse(st.live.endedAt) - Date.parse(st.live.startedAt)))}</span></div>` : ''}
+        ${runtime}
         <button class="lv-full-btn" type="button" data-action="live-fullscreen" title="${fullMode.on ? 'Vollbild beenden (Esc)' : 'Vollbild: alles Wichtige auf einen Blick'}" aria-pressed="${fullMode.on}">${icon(fullMode.on ? 'shrink' : 'expand')}<span>${fullMode.on ? 'Beenden' : 'Vollbild'}</span></button>
       </div>
     </div>
     ${ctx.canRegie() ? `<div class="lv-switch">
-      <a class="lv-tab ${regie ? '' : 'on'}" href="#/live/${esc(event.id)}">📺 Live-Ansicht</a>
-      <a class="lv-tab ${regie ? 'on' : ''}" href="#/live/${esc(event.id)}/regie">🎬 Regie</a>
+      <a class="lv-tab ${regie ? '' : 'on'}" href="#/live/${esc(event.id)}">${icon('monitor')} Live-Ansicht</a>
+      <a class="lv-tab ${regie ? 'on' : ''}" href="#/live/${esc(event.id)}/regie">${icon('clapper')} Regie</a>
     </div>` : ''}
     ${ctx.backend.kind === 'local' ? '<p class="muted small">Ohne Server läuft das Live-Script nur auf diesem Gerät (auch in anderen Tabs). Damit alle mitlesen, die App über den gemeinsamen Server öffnen.</p>' : ''}
     ${wantsRegie && !regie && ctx.user() ? '<p class="live-hint">Die Regie dürfen nur Admins und Mitglieder mit Regie-Recht führen. Ein Admin kann es dir unter Einstellungen › Benutzer geben. Hier siehst du die Live-Ansicht.</p>' : ''}
+    ${stale && running ? `<p class="live-hint">Dieser Live-Lauf läuft schon seit ${esc(fmtDate(st.live.startedAt))}. Wahrscheinlich wurde er nach einer Probe nicht beendet.${regie ? ' Mit „Zurücksetzen“ startest du neu.' : ''}</p>` : ''}
     ${offline ? '<p class="live-offline">Verbindung zum Server unterbrochen – wird neu verbunden …</p>' : ''}`;
 
   if (!event.cues.some((c) => !isSection(c))) {
@@ -481,6 +490,9 @@ function scrollScriptToLine() {
 // ---------- Uhr, Zeit im Cue, Bildschirm wach halten ----------
 
 const two = (n) => String(n).padStart(2, '0');
+/** Ab so langer Laufzeit gilt ein Live-Lauf als vergessen. */
+const STALE_RUN_MS = 12 * 3600 * 1000;
+
 function fmtElapsed(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(s / 3600);
