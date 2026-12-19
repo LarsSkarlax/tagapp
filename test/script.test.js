@@ -6,6 +6,7 @@ import {
   parseScript, formatScript, cueNumbers, scriptRoles, groupBySection,
   parseDuration, durationText, formatDurationInput, cueSeconds, cueEndsAt, startsAt, totalSeconds,
   cueColorValue, cueColors,
+  sanitizeGroups, scriptGroups, nextGroupCue, stageLinePosition,
 } from '../public/shared/script.js';
 import { MemoryStore } from './memory-store.js';
 
@@ -360,4 +361,68 @@ test('Farbe: bleibt beim Bearbeiten ohne Farbfeld erhalten und lässt sich entfe
   event = await svc.updateCue(ev.id, cue.id, { color: '' }, cue.version);
   assert.equal(event.cues[0].color, '');
   await assert.rejects(svc.addCue(ev.id, { title: 'X', color: 'blau' }), ValidationError);
+});
+
+test('Regie geht im Textbuch nur durch Text und Regieanweisungen, nicht durch Technik-Zeilen', async () => {
+  const svc = new InventoryService(new MemoryStore(), { actor: () => LARS });
+  const ev = await svc.createEvent({ title: 'Theater' });
+  const e = await svc.addCue(ev.id, { type: 'szene', title: 'Szene 1', scriptText: '@Licht (LX 1): an\nROMEO: Hallo\n@Ton: Glocke\n@Licht: Mond\n(Julia kommt.)\nJULIA: Tschüss\n@Licht: aus' });
+  const cue = e.cues[0];
+  const [t1, romeo, t2, t3, dir, julia, t4] = cue.lines;
+  await svc.liveControl(ev.id, { action: 'start' });
+  const step = async (action) => (await svc.liveControl(ev.id, { action })).live.lineId;
+  assert.equal(await step('nextLine'), romeo.id, 'Technik vor dem ersten Text wird übersprungen');
+  assert.equal(await step('nextLine'), dir.id, 'zwei Technik-Zeilen übersprungen');
+  assert.equal(await step('nextLine'), julia.id);
+  assert.equal(await step('nextLine'), julia.id, 'Technik am Ende: bleibt beim letzten Text');
+  assert.equal(await step('prevLine'), dir.id);
+  assert.equal(await step('prevLine'), romeo.id);
+  assert.equal(await step('prevLine'), null, 'vor den ersten Text = Szene beginnt');
+  assert.deepEqual(stageLinePosition(cue.lines, -1), { number: 0, total: 3, hasNext: true, hasPrev: false });
+  assert.deepEqual(stageLinePosition(cue.lines, cue.lines.indexOf(dir)), { number: 2, total: 3, hasNext: true, hasPrev: true });
+  assert.deepEqual(stageLinePosition(cue.lines, cue.lines.indexOf(julia)), { number: 3, total: 3, hasNext: false, hasPrev: true });
+  assert.ok([t1, t2, t3, t4].every((l) => l.kind === 'tech'));
+});
+
+test('Auftritts-Gruppen: eintragen und „wann sind wir dran?“', async () => {
+  assert.deepEqual(sanitizeGroups(' Tanz 5b,  Chor ; tanz 5B,,'), ['Tanz 5b', 'Chor'], 'Komma/Semikolon, Doppelte weg');
+  assert.deepEqual(sanitizeGroups(undefined), []);
+  assert.throws(() => sanitizeGroups(['x'.repeat(41)]));
+  assert.deepEqual(sanitizeCue({ type: 'abschnitt', title: 'Akt', groups: 'Chor' }).groups, [], 'Akte haben keine Gruppen');
+
+  const svc = new InventoryService(new MemoryStore(), { actor: () => LARS });
+  const ev = await svc.createEvent({ title: 'Weihnachtsfeier' });
+  await svc.addCue(ev.id, { title: 'Begrüßung', duration: 5 });
+  await svc.addCue(ev.id, { type: 'abschnitt', title: 'Teil 1' });
+  await svc.addCue(ev.id, { title: 'Chor', duration: 4, groups: 'Chor' });
+  await svc.addCue(ev.id, { title: 'Moderation', duration: 2 });
+  let e = await svc.addCue(ev.id, { title: 'Tanz', durationSec: 222, groups: ['Tanz 5b', 'Chor'] });
+  const [begr, , chor, , tanz] = e.cues;
+  assert.deepEqual(scriptGroups(e), ['Chor', 'Tanz 5b']);
+
+  // Vor dem Start: drei Bausteine davor
+  let g = nextGroupCue(e, 'tanz 5b');
+  assert.deepEqual([g.cue.id, g.distance, g.now, g.later], [tanz.id, 3, false, 0]);
+  assert.equal(nextGroupCue(e, 'Chor').later, 1, 'Chor tritt danach noch einmal auf');
+  assert.equal(nextGroupCue(e, 'Band'), null);
+
+  await svc.liveControl(ev.id, { action: 'start' });
+  e = await svc.getEvent(ev.id);
+  g = nextGroupCue(e, 'Tanz 5b');
+  assert.equal(g.distance, 3, 'der laufende Baustein zählt mit');
+  await svc.liveControl(ev.id, { action: 'goto', cueId: chor.id });
+  e = await svc.getEvent(ev.id);
+  assert.equal(nextGroupCue(e, 'Chor').now, true);
+  assert.equal(nextGroupCue(e, 'Tanz 5b').distance, 2);
+  await svc.liveControl(ev.id, { action: 'goto', cueId: tanz.id });
+  e = await svc.getEvent(ev.id);
+  assert.deepEqual([nextGroupCue(e, 'Chor').now, nextGroupCue(e, 'Chor').later], [true, 0]);
+  await svc.liveControl(ev.id, { action: 'stop' });
+  assert.equal(nextGroupCue(await svc.getEvent(ev.id), 'Chor'), null, 'Show vorbei');
+
+  // Bearbeiten ohne Gruppenfeld behält sie, leeres Feld entfernt sie
+  e = await svc.updateCue(ev.id, tanz.id, { notes: 'Nebel' });
+  assert.deepEqual(e.cues[4].groups, ['Tanz 5b', 'Chor']);
+  e = await svc.updateCue(ev.id, begr.id, { groups: '' });
+  assert.deepEqual(e.cues[0].groups, []);
 });

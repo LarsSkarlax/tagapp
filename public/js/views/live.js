@@ -18,9 +18,16 @@
 //   Schauspielerinnen und Schauspieler benutzen die App nicht – es gibt
 //   deshalb keine Rollenauswahl, das Textbuch dient nur der Orientierung.
 //
+// Bildschirm für eine Gruppe: Stehen bei Bausteinen Auftritts-Gruppen („Wer
+//   tritt auf?“, z. B. Tanz 5b, Chor), kann man ein Gerät auf eine Gruppe
+//   stellen (je Gerät gemerkt). Es zeigt dann nur noch groß, wann die Gruppe
+//   dran ist: Countdown (wenn die Dauern bekannt sind) bzw. wie viele Bausteine
+//   davor kommen, „bereit machen“, „Ihr seid dran!“. Gedacht für ein iPad hinter
+//   der Bühne – Tänzerinnen und Tänzer brauchen dafür keine Rollen im Textbuch.
+//
 // Regie: wie die Live-Ansicht, dazu GO (nächster Baustein), Zurück, Springen,
 //   Beenden – und im Textbuch Zeile für Zeile mitgehen (Zeile antippen oder
-//   ↓/↑). Bedienbar auch mit Tastatur oder einer Presenter-Fernbedienung.
+//   ↓/↑; nur Text und Regieanweisungen, Technik-Zeilen werden übersprungen). Bedienbar auch mit Tastatur oder einer Presenter-Fernbedienung.
 //   „⟲ Zeit neu“ zählt die Restzeit ab jetzt, falls die Musik erst nach dem GO
 //   gestartet wurde.
 //
@@ -39,12 +46,13 @@ import {
   liveState, liveMarker, scriptTeams, nextCueFor, blocksFor, techLinesFor, cueHasTeam,
   plannedTimes, cueNumbers, groupBySection, isSection, LIVE_STATUS_LABEL,
   cueSeconds, cueEndsAt, startsAt, durationText, cueColors,
+  isStageLine, stageLinePosition, scriptGroups, cueHasGroup, nextGroupCue,
 } from '../../shared/script.js';
 import { $, $$, esc, icon, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, today } from '../ui.js';
 import { showFor, showAfter, sessionText, sessionTitle } from '../../shared/sessions.js';
 import { micsFor, micsInCue, wearerLabel, micName, micsEnabled, wantsMics, isMicTeam, MIC_TEAM } from '../../shared/mics.js';
 import { enterFullscreen, exitFullscreen, isFullscreen, onFullscreenChange } from '../fullscreen.js';
-import { cueBlocksHtml, cueIcon, cueTimeText, teamStyle, teamPill, scriptLinesHtml, linesSummary } from './script.js';
+import { cueBlocksHtml, cueIcon, cueTimeText, teamStyle, teamPill, scriptLinesHtml, linesSummary, groupsHtml } from './script.js';
 
 let ctx;
 const svc = () => ctx.backend.service;
@@ -56,7 +64,7 @@ export function initLive(context) {
   setInterval(tick, 1000);
   document.addEventListener('keydown', onKey);
   document.addEventListener('tag:rendered', (e) => {
-    if (e.detail?.page === 'live') scrollScriptToLine(); else { lastScroll = null; stopGlide(); }
+    if (e.detail?.page === 'live') scrollScriptToLine(); else { shown = null; stopGlide(); }
   });
   document.addEventListener('visibilitychange', () => { wakeLock = null; syncWakeLock(); });
   // Mit Esc aus dem Browser-Vollbild: auch die Vollbild-Ansicht beenden.
@@ -108,6 +116,23 @@ function saveTeams(list) {
 }
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
+// ---------- Gruppen-Bildschirm (z. B. ein iPad für eine Tanzgruppe) ----------
+// Je Gerät und Veranstaltung gemerkt: Das iPad hinter der Bühne bleibt auf „Tanz 5b“.
+
+const GROUP_KEY = 'technik-inventar:liveGroups';
+function readGroups() {
+  try { const v = JSON.parse(localStorage.getItem(GROUP_KEY) ?? '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+}
+function chosenGroup(eventId, groups) {
+  const name = readGroups()[eventId];
+  return typeof name === 'string' ? groups.find((g) => same(g, name)) ?? null : null;
+}
+function saveGroup(eventId, name) {
+  const all = readGroups();
+  if (name) all[eventId] = name; else delete all[eventId];
+  try { localStorage.setItem(GROUP_KEY, JSON.stringify(all)); } catch { /* egal */ }
+}
+
 /** Teams mit Anweisungen in einem Baustein (für die kleinen Marken in Listen). */
 function cueTeams(cue) {
   const out = [];
@@ -119,7 +144,6 @@ const teamDots = (cue, teams) => cueTeams(cue).map((t) => `<span class="lv-dot $
 // ---------- Ansicht ----------
 
 export async function viewLive(id, mode) {
-  rememberScriptScroll();
   const event = await svc().getEvent(id);
   const wantsRegie = mode === 'regie';
   const regie = wantsRegie && ctx.canRegie();
@@ -129,6 +153,9 @@ export async function viewLive(id, mode) {
   const numbers = cueNumbers(event.cues);
   const availableTeams = [...scriptTeams(event)];
   for (const t of [...(ctx.user()?.teams ?? []), ...teams]) if (!availableTeams.some((x) => same(x, t))) availableTeams.push(t);
+  // Auftritts-Gruppen (Tanz, Chor …): ein Gerät kann ganz für eine Gruppe da sein.
+  const groups = scriptGroups(event);
+  const group = wantsRegie ? null : chosenGroup(event.id, groups);
   // Mikrofon-Belegung eingeschaltet → eigenes Team „Mikros“ zur Auswahl.
   if (micsEnabled(event) && !availableTeams.some(isMicTeam)) availableTeams.push(MIC_TEAM);
   const offline = ctx.backend.kind === 'server' && !ctx.backend.isConnected();
@@ -182,8 +209,26 @@ export async function viewLive(id, mode) {
   const progress = `
     <div class="lv-progress" role="img" aria-label="${running ? `Baustein ${st.number} von ${st.total}` : LIVE_STATUS_LABEL[st.status]}">
       ${event.cues.map((c, i) => (isSection(c) ? '<span class="lv-seg-gap"></span>'
-    : `<span class="lv-seg ${st.status === 'ended' || i < st.index ? 'done' : i === st.index && running ? 'now' : ''} ${cueHasTeam(c, teams) ? 'mine' : ''} ${colors.has(c.id) ? 'has-color' : ''}" ${colors.has(c.id) ? `style="--cue-color: ${esc(colors.get(c.id))}"` : ''} title="${numbers.get(c.id)}. ${esc(c.title)}"></span>`)).join('')}
+    : `<span class="lv-seg ${st.status === 'ended' || i < st.index ? 'done' : i === st.index && running ? 'now' : ''} ${(group ? cueHasGroup(c, group) : cueHasTeam(c, teams)) ? 'mine' : ''} ${colors.has(c.id) ? 'has-color' : ''}" ${colors.has(c.id) ? `style="--cue-color: ${esc(colors.get(c.id))}"` : ''} title="${numbers.get(c.id)}. ${esc(c.title)}"></span>`)).join('')}
     </div>`;
+
+  if (group) {
+    setTimeout(tick, 0);
+    return `
+    <div class="live lv-group-mode" id="live-view" data-event="${esc(event.id)}" data-marker="${esc(liveMarker(event))}">
+      ${head}
+      ${progress}
+      ${groupScreen(event, group, st, { numbers, times })}
+    </div>`;
+  }
+
+  const groupBar = groups.length && !wantsRegie ? `
+    <div class="lv-teams lv-groups" role="group" aria-label="Gerät für eine Gruppe">
+      <span class="lv-k">👯 Bildschirm für</span>
+      <div class="lv-chips">
+        ${groups.map((g) => `<button class="chip" data-action="live-group" data-value="${esc(g)}" title="Dieses Gerät zeigt dann groß, wann ${esc(g)} dran ist">${esc(g)}</button>`).join('')}
+      </div>
+    </div>` : '';
 
   const teamBar = availableTeams.length ? `
     <div class="lv-teams" role="group" aria-label="Anweisungen für">
@@ -219,7 +264,10 @@ export async function viewLive(id, mode) {
 
   // Was kommt für meine Teams als Nächstes in dieser Szene (Technik im Text)?
   const techAhead = cur && teams.length ? techLinesFor(cur, teams).find((l) => cur.lines.indexOf(l) > st.lineIndex) : null;
-  const techAheadIn = techAhead ? cur.lines.indexOf(techAhead) - Math.max(st.lineIndex, -1) : 0;
+  // Wie viele Zeilen Text kommen bis dahin noch? (Die Regie geht nur durch Text und Regieanweisungen.)
+  const techAheadIn = techAhead ? cur.lines.slice(st.lineIndex + 1, cur.lines.indexOf(techAhead)).filter(isStageLine).length : 0;
+  const pos = cur ? stageLinePosition(cur.lines, st.lineIndex) : null;
+  const posText = pos?.number ? `Zeile ${pos.number} von ${pos.total}` : '';
   const myBlocksNow = cur ? blocksFor(cur, teams) : [];
 
   // Mikrofon-Belegung: welche Mikros braucht diese Szene (aus den Namen im Textbuch)?
@@ -249,16 +297,17 @@ export async function viewLive(id, mode) {
         ${timer(st.live.cueStartedAt, cur)}
       </div>
       ${cur.notes ? `<p class="lv-notes">ℹ︎ ${esc(cur.notes)}</p>` : ''}
+      ${groupsHtml(cur) ? `<p class="lv-groups-line">${groupsHtml(cur)}</p>` : ''}
       ${micLine(cur)}
       ${cur.blocks.length ? `
         <div class="lv-actions">
           ${teams.length ? `<p class="lv-k">${myBlocksNow.length ? `Deine Anweisungen · ${esc(teams.join(', '))}` : `Nichts für ${esc(teams.join(', '))} zu Beginn`}</p>` : '<p class="lv-k">Anweisungen</p>'}
           ${cueBlocksHtml(cur, { teams, big: true })}
         </div>` : ''}
-      ${techAhead ? `<p class="lv-ahead" ${teamStyle(techAhead.team)}><span class="lv-k">Gleich für dich</span> ${teamPill(techAhead.team)} ${techAhead.ref ? `<span class="cue-ref">${esc(techAhead.ref)}</span>` : ''} <strong>${esc(techAhead.text)}</strong> <span class="muted">${techAheadIn <= 1 ? 'als Nächstes im Text' : `in ${techAheadIn} Zeilen`}</span></p>` : ''}
+      ${techAhead ? `<p class="lv-ahead" ${teamStyle(techAhead.team)}><span class="lv-k">Gleich für dich</span> ${teamPill(techAhead.team)} ${techAhead.ref ? `<span class="cue-ref">${esc(techAhead.ref)}</span>` : ''} <strong>${esc(techAhead.text)}</strong> <span class="muted">${techAheadIn === 0 ? 'als Nächstes im Text' : `nach ${plural(techAheadIn, 'Zeile', 'Zeilen')}`}</span></p>` : ''}
       ${cur.lines.length ? `
         <div class="lv-script">
-          <div class="lv-script-head"><span class="lv-k">Textbuch</span><span class="muted small">${st.lineIndex >= 0 ? `Zeile ${st.lineIndex + 1} von ${cur.lines.length}` : linesSummary(cur.lines)}</span></div>
+          <div class="lv-script-head"><span class="lv-k">Textbuch</span><span class="muted small">${posText || linesSummary(cur.lines)}</span></div>
           <div class="script-scroll" data-script-scroll data-cue="${esc(cur.id)}">
             ${st.lineIndex < 0 ? '<p class="muted small script-start">▸ Szene beginnt</p>' : ''}
             ${scriptLinesHtml(cur.lines, { teams, current: st.lineIndex, clickable: regie, big: true, micOf })}
@@ -295,6 +344,7 @@ export async function viewLive(id, mode) {
       <h3><span class="lv-num small">${numbers.get(upcoming.id)}</span> ${cueIcon(upcoming)} ${esc(upcoming.title)}</h3>
       ${upAt !== null ? `<p class="lv-eta" data-until="${isoAt(upAt)}" data-total="${cueSeconds(cur) ?? ''}" data-late="jeden Moment"><span class="lv-k" data-until-label="Beginnt in ca." data-late-label="Beginnt">Beginnt in ca.</span> <strong class="mono" data-until-text></strong></p>` : ''}
       ${upcoming.notes ? `<p class="lv-notes small">ℹ︎ ${esc(upcoming.notes)}</p>` : ''}
+      ${groupsHtml(upcoming) ? `<p class="lv-groups-line small">${groupsHtml(upcoming)}</p>` : ''}
       ${micLine(upcoming, { small: true })}
       ${cueBlocksHtml(upcoming, { teams })}
       ${upcoming.lines.length ? `<p class="muted small">📜 ${esc(linesSummary(upcoming.lines))}${teams.length && techLinesFor(upcoming, teams).length ? ` · ${plural(techLinesFor(upcoming, teams).length, 'Einsatz', 'Einsätze')} für dich im Text` : ''}</p>` : ''}
@@ -345,13 +395,13 @@ export async function viewLive(id, mode) {
         ${st.status !== 'off' ? '<button class="btn small" data-action="live-reset">Zurücksetzen</button>' : ''}
       </div>
     </div>
-    ${running && cur?.lines.length ? `
+    ${running && pos?.total ? `
     <div class="regie-lines">
-      <button class="btn" data-action="live-prev-line" ${st.lineIndex < 0 ? 'disabled' : ''}>▲ Zeile zurück</button>
-      <span class="muted small">Textbuch: Zeile ${st.lineIndex + 1} von ${cur.lines.length}</span>
-      <button class="btn" data-action="live-next-line" ${st.lineIndex >= cur.lines.length - 1 ? 'disabled' : ''}>▼ Nächste Zeile</button>
+      <button class="btn" data-action="live-prev-line" ${pos.hasPrev ? '' : 'disabled'}>▲ Zeile zurück</button>
+      <span class="muted small">Textbuch: ${pos.number ? `Zeile ${pos.number} von ${pos.total}` : `${plural(pos.total, 'Zeile', 'Zeilen')} – noch nicht begonnen`}</span>
+      <button class="btn" data-action="live-next-line" ${pos.hasNext ? '' : 'disabled'}>▼ Nächste Zeile</button>
     </div>` : ''}
-    <p class="muted small regie-keys">Tastatur oder Presenter: Leertaste, → oder Bild↓ = nächster Baustein · ← oder Bild↑ = zurück · ↓/↑ = Zeile im Textbuch. Zeile oder Baustein antippen, um dorthin zu springen.</p>`
+    <p class="muted small regie-keys">Tastatur oder Presenter: Leertaste, → oder Bild↓ = nächster Baustein · ← oder Bild↑ = zurück · ↓/↑ = Zeile im Textbuch (nur Text und Regieanweisungen, Technik-Zeilen werden übersprungen). Zeile oder Baustein antippen, um dorthin zu springen.</p>`
     : wantsRegie && !ctx.user() ? loginHint('Für die Regie') : '';
 
   // Ganzer Ablauf: kompakte Liste, nach Akten gegliedert, Erledigtes eingeklappt.
@@ -373,11 +423,12 @@ export async function viewLive(id, mode) {
   setTimeout(tick, 0);
 
   return `
-    <div class="live ${regie ? 'regie' : ''} ${teams.length ? 'lv-teams-on' : ''}" id="live-view" data-event="${esc(event.id)}" data-marker="${esc(liveMarker(event))}" data-line="${esc(st.line?.id ?? '')}" data-has-lines="${cur?.lines.length ? 'yes' : ''}">
+    <div class="live ${regie ? 'regie' : ''} ${teams.length ? 'lv-teams-on' : ''}" id="live-view" data-event="${esc(event.id)}" data-marker="${esc(liveMarker(event))}" data-line="${esc(st.line?.id ?? '')}" data-has-lines="${cur?.lines.some(isStageLine) ? 'yes' : ''}">
       ${head}
       ${progress}
       ${controls}
       ${teamBar}
+      ${groupBar}
       <div class="lv-grid">
         <div class="lv-col-main">${nowCard}</div>
         <div class="lv-col-side">${nextCard}${myNextHtml}${laterHtml}</div>
@@ -405,11 +456,85 @@ function rowHtml(cue, i, { numbers, times, teams, colors, done = false, current 
         <span class="lv-row-title">${cueIcon(cue)} ${esc(cue.title)}${current ? ' <span class="pill pill-live">Jetzt</span>' : ''}</span>
         ${!compact && myBlocks.length ? `<span class="lv-row-mine">${myBlocks.map((b) => `${b.ref ? `<span class="cue-ref">${esc(b.ref)}</span> ` : ''}${esc(b.text)}`).join(' · ')}</span>` : ''}
         ${!compact && cue.notes && !done ? `<span class="lv-row-notes muted small">${esc(cue.notes)}</span>` : ''}
+        ${!compact && !done && groupsHtml(cue) ? `<span class="lv-row-groups small">${groupsHtml(cue)}</span>` : ''}
       </span>
       <span class="lv-row-teams">${teamDots(cue, teams)}</span>
       <span class="lv-row-dur muted small mono">${esc(durationText(cueSeconds(cue), { short: true }))}</span>
       ${regie && !current && !compact ? '<button class="btn small lv-row-go" data-action="live-goto" title="Hierhin springen">▶</button>' : ''}
     </li>`;
+}
+
+/**
+ * Bildschirm für eine Gruppe (Tanz, Chor …): groß, wann sie dran ist.
+ * Countdown in Minuten, wenn die Dauer der Bausteine davor bekannt ist,
+ * sonst wie viele Bausteine noch davor kommen.
+ */
+function groupScreen(event, group, st, { numbers, times }) {
+  const g = nextGroupCue(event, group);
+  const running = st.status === 'running';
+  const now = ctx.backend.serverNow();
+  const iso = (ms) => esc(new Date(ms).toISOString());
+  const cueName = (cue) => `<span class="lv-num small">${numbers.get(cue.id)}</span> ${cueIcon(cue)} ${esc(cue.title)}`;
+  let state;
+  let title;
+  let big = '';
+  const lines = [];
+
+  if (!g) {
+    state = 'done';
+    title = st.status === 'ended' ? 'Die Show ist vorbei' : 'Geschafft!';
+    lines.push(st.status === 'ended' ? 'Danke an alle!' : `Für ${esc(group)} steht kein Auftritt mehr an. Danke!`);
+  } else if (g.now) {
+    state = 'now';
+    title = 'Ihr seid dran!';
+    const end = cueEndsAt(event);
+    if (end !== null) {
+      big = `<div class="lvg-big" data-until="${iso(end)}" data-total="${cueSeconds(g.cue)}"><span class="lv-k" data-until-label="Noch" data-late-label="Überzeit">Noch</span><span class="mono lvg-num" data-until-text></span></div>`;
+    }
+  } else if (running) {
+    const at = startsAt(event, g.index);
+    const soon = g.distance === 2 || (at !== null && at - now < 5 * 60000);
+    state = g.distance <= 1 ? 'next' : soon ? 'soon' : 'wait';
+    title = g.distance <= 1 ? 'Gleich seid ihr dran – bereit machen!' : soon ? 'Bald seid ihr dran' : 'Noch etwas Zeit';
+    big = at !== null
+      ? `<div class="lvg-big lvg-eta" data-until="${iso(at)}" data-late="jeden Moment"><span class="lv-k" data-until-label="Euer Auftritt in ca." data-late-label="Euer Auftritt">Euer Auftritt in ca.</span><span class="mono lvg-num" data-until-text></span></div>`
+      : `<div class="lvg-big"><span class="lv-k">Davor noch</span><span class="mono lvg-num">${g.distance}</span><span class="lvg-unit">${g.distance === 1 ? 'Baustein' : 'Bausteine'}</span></div>`;
+    if (at !== null) lines.push(`Davor noch ${plural(g.distance, 'Baustein', 'Bausteine')}.`);
+  } else {
+    state = 'off';
+    title = 'Die Show hat noch nicht begonnen';
+    const planned = times[g.index]?.time;
+    big = planned
+      ? `<div class="lvg-big"><span class="lv-k">Euer Auftritt geplant${times[g.index].estimated ? ' ca.' : ''}</span><span class="mono lvg-num">${esc(planned)}</span></div>`
+      : `<div class="lvg-big"><span class="lv-k">${g.distance ? 'Davor noch' : 'Ihr eröffnet die Show'}</span>${g.distance ? `<span class="mono lvg-num">${g.distance}</span><span class="lvg-unit">${g.distance === 1 ? 'Baustein' : 'Bausteine'}</span>` : ''}</div>`;
+  }
+
+  // Was kommt bis dahin? (höchstens 6 Bausteine, damit man es abschätzen kann)
+  const before = [];
+  if (g && !g.now) {
+    for (let i = running ? st.index : 0; i < g.index && before.length < 6; i++) if (!isSection(event.cues[i])) before.push(i);
+  }
+  const dur = (cue) => (cueSeconds(cue) ? `<span class="muted small mono">${esc(durationText(cueSeconds(cue), { short: true }))}</span>` : '');
+
+  return `
+    <section class="lv-group-screen lvg-${state}" aria-live="polite">
+      <div class="lvg-head">
+        <span class="lvg-name">👯 ${esc(group)}</span>
+        <button class="btn small" data-action="live-group" data-value="" title="Wieder die normale Live-Ansicht zeigen">Normale Ansicht</button>
+      </div>
+      <h2 class="lvg-title">${title}</h2>
+      ${big}
+      ${g ? `<p class="lvg-cue"><span class="lv-k">${g.now ? 'Jetzt' : 'Euer Auftritt'}</span> ${cueName(g.cue)} ${dur(g.cue)}</p>` : ''}
+      ${g?.now && g.cue.notes ? `<p class="lv-notes">ℹ︎ ${esc(g.cue.notes)}</p>` : ''}
+      ${before.length ? `
+      <div class="lvg-before">
+        <span class="lv-k">${running ? 'Bis dahin' : 'Davor'}</span>
+        <ol>${before.map((i) => `<li class="${running && i === st.index ? 'is-now' : ''}">${cueName(event.cues[i])} ${running && i === st.index ? '<span class="pill pill-live">Jetzt</span>' : ''} ${dur(event.cues[i])}</li>`).join('')}</ol>
+        ${g.distance > before.length ? `<p class="muted small">… und ${plural(g.distance - before.length, 'weiterer', 'weitere')}</p>` : ''}
+      </div>` : ''}
+      ${lines.map((l) => `<p class="muted">${l}</p>`).join('')}
+      ${g?.later ? `<p class="muted small">Danach habt ihr noch ${plural(g.later, 'Auftritt', 'Auftritte')}.</p>` : ''}
+    </section>`;
 }
 
 function groupSection(cues, index) {
@@ -418,22 +543,26 @@ function groupSection(cues, index) {
 }
 
 // Textbuch-Kasten: Beim Neuzeichnen (z. B. „nächste Zeile“) entsteht der Kasten
-// neu und stünde wieder oben. Darum merken wir uns vorher, wie weit er gescrollt
-// war, setzen ihn genau dorthin zurück und gleiten erst dann zur neuen Zeile –
-// so läuft der Text ruhig weiter statt jedes Mal von ganz oben.
+// neu und stünde wieder oben. Darum schreiben wir laufend mit, wo er gerade
+// steht (`shown`), setzen den neuen Kasten genau dorthin und gleiten erst dann
+// zur neuen Zeile – so läuft der Text ruhig weiter statt von ganz oben.
+// Mitschreiben statt „vor dem Neuzeichnen merken“: Oft zeichnen zwei Dinge
+// kurz nacheinander neu (der eigene Klick und die Echtzeit-Meldung vom Server).
+// Ein Stand, den man sich vor dem Laden gemerkt hätte, wäre beim Einsetzen
+// schon veraltet – der Text spränge zurück (bis ganz nach oben) und liefe
+// noch einmal herunter.
 // Die Animation machen wir selbst (nicht scroll-behavior: smooth): Kommt mitten
-// darin ein weiteres Neuzeichnen (z. B. die Echtzeit-Meldung vom Server), läuft
-// sie im neuen Kasten einfach weiter.
-let lastScroll = null; // { cueId, top } – Stand vor dem Neuzeichnen
-let glide = null;      // { cueId, from, to, t0, ms } – laufende Animation
+// darin ein weiteres Neuzeichnen, läuft sie im neuen Kasten einfach weiter.
+let shown = null;  // { cueId, top } – wo der Kasten zuletzt stand
+let glide = null;  // { cueId, from, to, t0, ms } – laufende Animation
 let glideFrame = 0;
 
 const ease = (t) => 1 - (1 - t) ** 3; // sanft abbremsen
 const glidePos = (g, now) => g.from + (g.to - g.from) * ease(Math.min(1, Math.max(0, (now - g.t0) / g.ms)));
 
-function rememberScriptScroll() {
-  const box = $('[data-script-scroll]');
-  if (box) lastScroll = { cueId: box.dataset.cue, top: box.scrollTop };
+function setScroll(box, cueId, top) {
+  box.scrollTop = top;
+  shown = { cueId, top: box.scrollTop };
 }
 
 function stopGlide() {
@@ -444,9 +573,13 @@ function stopGlide() {
 function scrollScriptToLine() {
   cancelAnimationFrame(glideFrame);
   const box = $('[data-script-scroll]');
-  if (!box) { stopGlide(); lastScroll = null; return; }
+  if (!box) { stopGlide(); shown = null; return; }
   box.style.scrollBehavior = 'auto';
   const cueId = box.dataset.cue;
+  // Selbst gescrollt (z. B. vorausgelesen)? Auch das gilt als „hier steht der Text“.
+  box.addEventListener('scroll', () => {
+    if (box.isConnected && !glide) shown = { cueId, top: box.scrollTop };
+  }, { passive: true });
   const line = $('.is-line', box);
   const target = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, line ? line.offsetTop - box.clientHeight / 3 : 0));
   const now = performance.now();
@@ -454,24 +587,24 @@ function scrollScriptToLine() {
   // Wo steht der Text gerade (aus Sicht der Leute)?
   let from = null;
   if (glide?.cueId === cueId && now < glide.t0 + glide.ms) from = glidePos(glide, now);
-  else if (lastScroll?.cueId === cueId) from = lastScroll.top;
+  else if (shown?.cueId === cueId) from = shown.top;
 
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (from === null || reduced || Math.abs(target - from) < 2) {
     // Andere Szene oder kein Weg: gleich an die richtige Stelle.
     stopGlide();
-    box.scrollTop = target;
+    setScroll(box, cueId, target);
     return;
   }
   // Gleiches Ziel wie die laufende Animation: einfach weiterlaufen lassen.
   if (!(glide?.cueId === cueId && Math.abs(glide.to - target) < 2 && now < glide.t0 + glide.ms)) {
     glide = { cueId, from, to: target, t0: now, ms: Math.min(450, 220 + Math.abs(target - from) * 0.4) };
   }
-  box.scrollTop = glidePos(glide, now);
+  setScroll(box, cueId, glidePos(glide, now));
   const step = () => {
     if (!glide || !box.isConnected) return;
     const t = performance.now(); // gleiche Zeitbasis wie t0
-    box.scrollTop = glidePos(glide, t);
+    setScroll(box, cueId, glidePos(glide, t));
     if (t < glide.t0 + glide.ms) glideFrame = requestAnimationFrame(step);
     else glide = null;
   };
@@ -588,6 +721,13 @@ registerActions({
     ctx.render();
   },
   'live-toggle-done': () => { showDone = !showDone; ctx.render(); },
+  'live-group': (el) => {
+    const view = $('#live-view');
+    if (!view) return;
+    saveGroup(view.dataset.event, el.dataset.value);
+    window.scrollTo(0, 0);
+    ctx.render();
+  },
   'live-fullscreen': () => setFullMode(!fullMode.on),
   'live-next': () => control('next'),
   'live-prev': () => control('prev'),

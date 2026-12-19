@@ -18,7 +18,7 @@ import { hasSessions, sessionDays, sessionType, sessionTitle, timeRange, session
 import { shiftSummary } from '../../shared/shifts.js';
 import { patchDevices, channelRows, channelUsed, deviceModel, patchUsedCount } from '../../shared/patch.js';
 import { stagePlans } from '../../shared/stage.js';
-import { CUE_TYPE, cueNumbers, plannedTimes, totalMinutes, isSection, cueSeconds, durationText } from '../../shared/script.js';
+import { CUE_TYPE, cueNumbers, plannedTimes, totalMinutes, isSection, cueSeconds, durationText, cueGroups } from '../../shared/script.js';
 import { planSheetHtml } from './stage.js';
 
 let ctx;
@@ -225,6 +225,7 @@ function partAblauf(event, { textbuch = false } = {}) {
         <td>
           <strong>${type ? `${type.icon} ` : ''}${esc(c.title)}</strong>
           ${c.notes ? `<div class="mp-muted pre">${esc(c.notes)}</div>` : ''}
+          ${cueGroups(c).length ? `<div class="mp-muted">Auftritt: ${esc(cueGroups(c).join(', '))}</div>` : ''}
           ${lines.length ? `<ul class="mp-lines">${lines.map(lineHtml).join('')}</ul>` : ''}
         </td>
         <td>${blocks.map((b) => `<div class="mp-block"><strong>${esc(b.team)}</strong>${b.ref ? ` <span class="mp-mono">${esc(b.ref)}</span>` : ''}: ${esc(b.text)}</div>`).join('')}</td>
