@@ -21,18 +21,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Die Tests laufen auf Linux (wie der bisherige Server, u. a. prüfen sie
+  # Unix-Dateirechte, die es unter Windows nicht gibt).
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
   build:
+    needs: test
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
 
       - run: npm ci
-      - run: npm test
 
       - name: EXE bauen
         run: npm run build:exe
