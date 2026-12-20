@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 19;
+export const GUIDE_REVISION = 20;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -289,6 +289,7 @@ Unter [Einstellungen](#/einstellungen) (⚙︎):
 
 - **Nur auf diesem Gerät:** Ohne Server speichert die App im Browser. Am Computer kann sie in Chrome/Edge zusätzlich direkt in eine **JSON-Datei** speichern. Auf iPad/Android geht das über „Sicherung speichern“ und „Sicherung einlesen“.
 - **Gemeinsamer Server:** Wird die App über den Server im WLAN geöffnet, sehen alle Geräte denselben Stand. Änderungen der anderen und das Weiterschalten der Regie erscheinen sofort.
+- **Server unter Windows:** Die fertige **TechnikAG-Server.exe** (auf GitHub unter „Releases“) einfach doppelklicken. Das Fenster zeigt die Adresse für alle Geräte im WLAN samt QR-Code und beim ersten Start den Einrichtungs-Code. Die Daten liegen im Ordner „Technik-AG-Daten“ neben der EXE, das Fenster muss offen bleiben.
 - **Fotos und Datei-Anhänge** liegen nur in der App (im Browser bzw. auf dem Server in den Ordnern \`data/bilder\` und \`data/anhaenge\`). Sie sind nicht in der JSON-Sicherung und nicht im Excel-Export.
 
 > Ohne Server ist die Anmeldung nur eine Sperre in der App. Wirklich geschützt sind die Daten erst mit dem gemeinsamen Server hinter HTTPS.
