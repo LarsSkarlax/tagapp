@@ -1939,6 +1939,58 @@ html.lv-full .live.regie .regie-bar { top: 0; }
   html.lv-full .lv-timer-text { font-size: clamp(1.5rem, 2.6vw, 2.2rem); }
 }
 
+/* ---------- Auftritts-Gruppen (Tanz, Chor …) und Gruppen-Bildschirm (views/live.js) ---------- */
+.cue-groups { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.group-pill { display: inline-block; padding: 1px 9px; border-radius: 999px; background: color-mix(in srgb, #ec4899 14%, var(--card)); color: var(--text); border: 1px solid color-mix(in srgb, #ec4899 35%, transparent); font-size: .85em; font-weight: 600; }
+.group-pill.on { background: #ec4899; color: #fff; }
+.cue-groups-field .chips { margin: 6px 0 0; }
+.lv-groups-line { margin: 0 0 10px; }
+.lv-groups-line.small { margin: 6px 0 0; font-size: .92rem; }
+.lv-row-groups { display: block; margin-top: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Kleines Auswahlfeld „👯 Für Gruppe …“ rechts neben „Anweisungen für“. */
+.lv-group-pick { margin: 0 0 0 auto; flex-shrink: 0; }
+.lv-group-pick select { width: auto; min-height: 32px; padding: 4px 28px 4px 10px; font-size: .85rem; border-radius: 999px; background-color: var(--chip); color: var(--chip-text); border-color: transparent; }
+
+/* Gerät für eine Gruppe: dauerhafter Hinweis, wann sie dran ist. */
+.lv-gbanner {
+  --gb: var(--accent);
+  position: sticky; top: calc(var(--head-h, 0px) + 6px); z-index: 5;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
+  margin: 0 0 14px; padding: 12px 16px; border-radius: var(--radius);
+  background: color-mix(in srgb, var(--gb) 12%, var(--card)); border: 2px solid color-mix(in srgb, var(--gb) 55%, var(--line));
+  box-shadow: var(--shadow-sm);
+}
+html.lv-full .lv-gbanner { top: 6px; }
+.lv-gb-now { --gb: var(--ok-solid); }
+.lv-gb-next { --gb: var(--bad-solid); }
+.lv-gb-soon { --gb: var(--warn-solid); }
+.lv-gb-done { --gb: var(--muted); }
+.lv-gb-name { font-weight: 800; padding: 3px 10px; border-radius: 999px; background: var(--gb); color: #fff; white-space: nowrap; }
+.lv-gb-main { margin: 0; flex: 1 1 260px; font-size: clamp(1.05rem, 2vw, 1.3rem); font-weight: 700; }
+.lv-gb-cue { font-weight: 500; white-space: nowrap; }
+.lv-gb-side { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+.lv-gb-count, .lv-gb-time { white-space: nowrap; font-weight: 600; color: var(--muted); }
+.lv-gb-count .mono { font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 800; color: var(--gb); }
+.lv-gb-time .mono { font-size: clamp(1.3rem, 2.4vw, 1.8rem); font-weight: 800; color: var(--text); }
+.lv-gb-time.soon .mono { color: var(--warn); }
+.lv-gb-time.over .mono { color: var(--bad); }
+.lv-gb-next .lv-gb-main { color: var(--bad); }
+.lv-gb-now .lv-gb-main { color: var(--ok); }
+.lv-gbanner .lv-group-pick { margin-left: 0; }
+.lv-gbanner .lv-group-pick select { max-width: 190px; }
+.lv-gb-later { display: block; font-weight: 600; margin-top: 2px; }
+.lv-group-on .lv-row-teams { visibility: hidden; }
+@media (max-width: 600px) {
+  /* Handy: Name und Auswahl in einer Zeile, darunter der Hinweis; nicht klebend (zu viel Platz). */
+  .lv-gbanner { position: static; padding: 10px 12px; gap: 6px 10px; }
+  .lv-gbanner .lv-group-pick { order: 1; margin-left: auto; }
+  .lv-gbanner .lv-group-pick select { max-width: 150px; }
+  .lv-gb-main { order: 2; flex-basis: 100%; }
+  .lv-gb-side { order: 3; }
+}
+
 /* ---------- Systemstatus (views/status.js) und „Was ist neu“ (whatsnew.js) ---------- */
 .st-dot { display: inline-block; width: .8em; height: .8em; border-radius: 50%; background: var(--ok); vertical-align: baseline; margin-right: 4px; }
 .st-dot.warn { background: var(--warn); }

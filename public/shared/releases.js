@@ -7,10 +7,20 @@
 // Links im Text (Markdown-artig [Text](#/pfad)) werden im Hinweis anklickbar.
 // Ein Test prüft, dass APP_VERSION, der neueste Eintrag und sw.js zusammenpassen.
 
-export const APP_VERSION = 26;
+export const APP_VERSION = 27;
 
 /** Neueste zuerst. */
 export const RELEASES = [
+  {
+    version: 27,
+    date: '2026-12-20',
+    title: 'Textbuch für die Regie und Countdown für Gruppen',
+    items: [
+      'Live und Regie: Das Textbuch springt beim Weiterschalten nicht mehr manchmal nach oben und läuft neu herunter, sondern scrollt ruhig von der aktuellen Stelle weiter.',
+      'Regie: Mit ▼ / ▲ und ↓ / ↑ geht es im Textbuch nur noch durch Text und Regieanweisungen – die Technik-Zeilen werden übersprungen.',
+      'Neu im Baustein-Dialog: „Wer tritt auf?“ (z. B. Tanz 5b, Chor). In der Live-Ansicht lässt sich ein Gerät dann über das kleine Feld „👯 Für Gruppe …“ auf eine Gruppe stellen: Oben steht dauerhaft, wann sie dran ist.',
+    ],
+  },
   {
     version: 26,
     date: '2026-12-19',

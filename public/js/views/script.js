@@ -16,6 +16,7 @@ import {
   CUE_TYPES, CUE_TYPE, liveState, scriptTeams, scriptRoles, plannedTimes, totalMinutes, teamHue, blockMatches,
   isSection, cueNumbers, groupBySection, parseScript, formatScript, cueSearchText,
   cueSeconds, durationText, parseDuration, formatDurationInput, CUE_COLORS, cueColors,
+  cueGroups, scriptGroups, isStageLine,
 } from '../../shared/script.js';
 import { readAblauf, exportAblauf, ablaufToText, ablaufSummary, aiPrompt } from '../../shared/ablauf.js';
 import { saveFile } from '../storage/file-sync.js';
@@ -44,6 +45,10 @@ export const teamPill = (team) => `<span class="team-pill" ${teamStyle(team)}>${
 export const cueIcon = (cue) => `<span class="cue-ico" title="${esc(CUE_TYPE[cue.type]?.label ?? '')}" aria-hidden="true">${CUE_TYPE[cue.type]?.icon ?? '🎬'}</span>`;
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
+/** „👯 Tanz 5b · Chor“ – wer in diesem Baustein auftritt (leer, wenn niemand eingetragen ist). */
+export const groupsHtml = (cue, { mark = '' } = {}) => (cueGroups(cue).length ? `
+  <span class="cue-groups" title="Auftritt"><span aria-hidden="true">👯</span> ${cueGroups(cue).map((g) => `<span class="group-pill ${mark && same(mark, g) ? 'on' : ''}">${esc(g)}</span>`).join('')}</span>` : '');
+
 /** Die Anweisungen eines Cues. `teams` leer = alle; sonst die anderen nur gezählt. */
 export function cueBlocksHtml(cue, { teams = [], big = false } = {}) {
   const mine = cue.blocks.filter((b) => blockMatches(b, teams));
@@ -61,7 +66,8 @@ export function cueBlocksHtml(cue, { teams = [], big = false } = {}) {
  * Das Textbuch eines Cues.
  *   teams     – Technik-Zeilen anderer Teams ausblenden (leer = alle zeigen)
  *   current   – Index der Zeile, an der die Regie steht (davor = schon gesprochen)
- *   clickable – Regie: Zeile antippen = „hier sind wir“
+ *   clickable – Regie: Zeile antippen = „hier sind wir“ (nur Text und Regieanweisungen,
+ *               die Technik-Zeilen sind für die Teams und werden übersprungen)
  *   micOf     – Name → Mikrofon (Mikrofon-Belegung), steht klein neben dem Namen
  */
 export function scriptLinesHtml(lines, { teams = [], current = null, clickable = false, big = false, micOf = null } = {}) {
@@ -69,7 +75,7 @@ export function scriptLinesHtml(lines, { teams = [], current = null, clickable =
   return `<ol class="script-lines ${big ? 'big' : ''}">${lines.map((l, i) => {
     if (l.kind === 'tech' && !blockMatches(l, teams)) return '';
     const state = current === null ? '' : i === current ? 'is-line' : i < current ? 'is-past' : '';
-    const attrs = `data-line="${esc(l.id)}" ${clickable ? 'data-action="live-line" role="button" tabindex="0"' : ''}`;
+    const attrs = `data-line="${esc(l.id)}" ${clickable && isStageLine(l) ? 'data-action="live-line" role="button" tabindex="0"' : ''}`;
     if (l.kind === 'tech') {
       return `<li class="sl sl-tech ${state}" ${teamStyle(l.team)} ${attrs}>${teamPill(l.team)}${l.ref ? ` <span class="cue-ref">${esc(l.ref)}</span>` : ''} <span class="sl-text">${esc(l.text)}</span></li>`;
     }
@@ -147,6 +153,7 @@ export function sectionScript(event) {
         </div>
         ${compact ? `<p class="muted small cue-meta">${[cue.blocks.length ? plural(cue.blocks.length, 'Anweisung', 'Anweisungen') : '', linesSummary(cue.lines)].filter(Boolean).join(' · ')}</p>` : `
           ${cue.notes ? `<p class="cue-notes">${esc(cue.notes)}</p>` : ''}
+          ${cueGroups(cue).length ? `<p class="cue-meta">${groupsHtml(cue)}</p>` : ''}
           ${cueBlocksHtml(cue)}
           ${cue.lines.length ? `<details class="cue-script"><summary>📜 Textbuch: ${esc(linesSummary(cue.lines))}</summary>${scriptLinesHtml(cue.lines)}</details>` : ''}`}
       </div>
@@ -327,6 +334,11 @@ async function openCueDialog({ eventId, cueId = null, type = 'programm', afterId
   form.elements.duration.value = formatDurationInput(cueSeconds(cue));
   updateDurationInfo();
   form.elements.notes.value = cue?.notes ?? '';
+  form.elements.groups.value = cueGroups(cue).join(', ');
+  const known = scriptGroups(event);
+  $('#cue-group-add', dlg).innerHTML = known.length
+    ? `<span class="muted small">Bisher:</span> ${known.slice(0, 12).map((g) => `<button type="button" class="chip" data-action="add-cue-group" data-group="${esc(g)}">+ ${esc(g)}</button>`).join('')}`
+    : '';
   $('#cue-colors', dlg).innerHTML = colorPickerHtml(cue?.color ?? '');
   form.elements.scriptText.value = formatScript(cue?.lines ?? []);
   // Bei Szenen ist das Textbuch gleich offen, sonst eingeklappt (wenn leer).
@@ -356,6 +368,7 @@ async function saveCue(e) {
   const input = {
     type: f.type.value, title: f.title.value, time: f.time.value, duration: f.duration.value, notes: f.notes.value,
     color: f.color.value === 'custom' ? f.colorCustom.value : f.color.value,
+    groups: f.groups.value,
     blocks, scriptText: f.scriptText.value,
   };
   try {
@@ -523,6 +536,13 @@ registerActions({
     $('.cue-block-row:last-child .b-text', box).focus();
   },
   'remove-cue-block': (el) => el.closest('.cue-block-row').remove(),
+  // Gruppe aus „Bisher:“ ins Feld „Wer tritt auf?“ übernehmen.
+  'add-cue-group': (el) => {
+    const input = $('#cue-form [name=groups]');
+    const list = input.value.split(',').map((x) => x.trim()).filter(Boolean);
+    if (!list.some((x) => same(x, el.dataset.group))) list.push(el.dataset.group);
+    input.value = list.join(', ');
+  },
   'toggle-section': (el) => {
     const id = cueOf(el);
     const set = new Set(pref.get('collapsedSections', []));
