@@ -15,7 +15,7 @@ import {
   changedBy, locationOptions, placeLinks, placeOptions, historyHtml, loginHint, amount, stockPill, plural, icon, areaHead, AREA_TABS, trashToast
 } from '../ui.js';
 
-const state = { search: '', category: '', locationId: '', kind: '' };
+const state = { search: '', category: '', locationId: '', kind: '', filtersOpen: false };
 let ctx; // { backend, render, handleError, canEdit }
 
 const svc = () => ctx.backend.service;
@@ -85,15 +85,27 @@ export async function viewInventory(id) {
   const lowCount = items.filter(needsRestock).length;
   const perKind = Object.keys(KIND_FILTERS).map((k) => [k, items.filter((i) => i.kind === k).length]).filter(([, n]) => n);
 
-  const rows = shown.map((i) => `
+  // Mit Zwischenüberschriften je Kategorie (außer es ist schon nach Kategorie gefiltert).
+  const grouped = !state.category && state.kind !== 'nachkaufen';
+  const row = (i) => `
     <li><a class="card item" href="#/inventar/${esc(i.id)}">
       ${thumbHtml(i)}
       <div class="item-main">
         <strong>${i.kind === 'set' ? '🧳 ' : ''}${esc(i.name)}</strong>
-        <span class="muted">${esc([i.category, place.path(i), i.locationDetail].filter(Boolean).join(' · '))}</span>
+        <span class="muted">${esc([grouped ? '' : i.category, place.path(i), i.locationDetail].filter(Boolean).join(' · '))}</span>
       </div>
       <div class="item-side">${itemSide(i, place)}</div>
-    </a></li>`).join('');
+    </a></li>`;
+  const byCategory = [...groupBy(shown, (i) => i.category || '')]
+    .sort(([a], [b]) => (a ? (b ? a.localeCompare(b, 'de') : -1) : 1));
+  const listHtml = !shown.length
+    ? `<p class="empty">${state.kind === 'nachkaufen' ? 'Nichts nachzukaufen. 👍' : 'Nichts gefunden.'}</p>`
+    : grouped
+      ? byCategory.map(([cat, list]) => `
+        <h3 class="cat-head">${esc(cat || 'Ohne Kategorie')} <span class="count">${list.length}</span></h3>
+        <ul class="list">${list.map(row).join('')}</ul>`).join('')
+      : `<ul class="list">${shown.map(row).join('')}</ul>`;
+  const activeFilters = [state.kind, state.category, state.locationId].filter(Boolean).length;
 
   return `
     ${areaHead('Inventar', AREA_TABS.inventar, 'liste', `
@@ -101,8 +113,9 @@ export async function viewInventory(id) {
       ${ctx.canEdit() ? '<button class="btn primary" data-action="new-item">+ Neu</button>' : ''}`)}
     ${ctx.canEdit() ? '' : loginHint('Um Geräte anzulegen oder zu ändern,')}
     ${state.kind === 'nachkaufen' ? '' : restockNotice(items)}
-    <div class="filters">
+    <div class="filters ${state.filtersOpen || activeFilters ? 'open' : ''}">
       <input type="search" id="search" data-input="inventory-search" placeholder="Filtern (Name, Ort, Nummer …)" value="${esc(state.search)}">
+      <button class="btn filter-toggle" data-action="toggle-filters" aria-expanded="${state.filtersOpen || activeFilters ? 'true' : 'false'}">${icon('filter')} Filter${activeFilters ? ` <span class="count">${activeFilters}</span>` : ''}</button>
       <select data-change="kind-filter" aria-label="Art">
         <option value="">Alle Arten</option>
         ${Object.entries(KIND_FILTERS).map(([k, label]) => `<option value="${k}" ${k === state.kind ? 'selected' : ''}>${label}</option>`).join('')}
@@ -119,7 +132,7 @@ export async function viewInventory(id) {
     <p class="muted small">${plural(items.length, 'Eintrag', 'Einträge')}${perKind.length > 1 ? ` (${perKind.map(([k, n]) => `${n} ${n === 1 ? DIALOG_TITLE[k] : KIND_PLURAL[k]}`).join(', ')})` : ''}${shown.length !== items.length ? ` · ${shown.length} angezeigt` : ''}</p>
     ${items.length === 0
       ? `<p class="empty">Noch nichts erfasst.${ctx.canEdit() ? ' Leg mit „+ Neu“ das erste Gerät, Material oder Set an.' : ''}</p>`
-      : `<ul class="list">${rows || `<p class="empty">${state.kind === 'nachkaufen' ? 'Nichts nachzukaufen. 👍' : 'Nichts gefunden.'}</p>`}</ul>`}`;
+      : listHtml}`;
 }
 
 // ---------- Detailseite ----------
@@ -188,6 +201,7 @@ async function viewItem(id) {
     <section class="card pad where">
       <span class="where-label">${item.kind === 'set' ? 'Das Set steht hier' : 'Gehört hierhin'}</span>
       <span class="where-path">${placeLinks(place, item)}${item.locationDetail ? ` <span class="muted">· ${esc(item.locationDetail)}</span>` : ''}</span>
+      ${!place.locationIdOf(item) && !place.setOf(item) && ctx.canEdit() ? `<button class="btn small" data-action="edit-item" data-id="${esc(item.id)}">${icon('pin')} Lagerort festlegen</button>` : ''}
     </section>
     ${item.kind === 'verbrauch' ? stockCard(item) : ''}
     <section class="card pad">
@@ -242,7 +256,8 @@ async function viewItem(id) {
         </a></li>`;
       }).join('')}</ul>` : ''}
     <h2>Verlauf</h2>
-    ${history ? historyHtml(history, { withEntity: false }) : loginHint('Um den Verlauf zu sehen,')}`;
+    ${history ? historyHtml(history.slice(0, 5), { withEntity: false }) : loginHint('Um den Verlauf zu sehen,')}
+    ${history?.length > 5 ? `<details class="more-history"><summary>Ältere Einträge anzeigen (${history.length - 5}${history.length >= 30 ? '+' : ''})</summary>${historyHtml(history.slice(5), { withEntity: false })}</details>` : ''}`;
 }
 
 // ---------- Anlegen / Bearbeiten ----------
@@ -500,6 +515,8 @@ async function exportExcel() {
 }
 
 registerActions({
+  // Handy: Art/Kategorie/Lagerort aufklappen (am Computer stehen sie immer da).
+  'toggle-filters': () => { state.filtersOpen = !state.filtersOpen; ctx.render(); },
   'new-item': (el) => {
     const preset = {};
     if (el.dataset.location) preset.locationId = el.dataset.location;

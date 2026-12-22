@@ -28,7 +28,8 @@ const loadJson = (key, fallback) => { try { return JSON.parse(localStorage.getIt
 const saveJson = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* egal */ } };
 const view = loadJson(VIEW_KEY, {});
 const state = {
-  onlyUsed: Boolean(view.onlyUsed),
+  // Am Handy zeigt die Kanalbelegung anfangs nur belegte Kanäle (sonst Dutzende leere Zeilen).
+  onlyUsed: view.onlyUsed ?? Boolean(globalThis.matchMedia?.('(max-width: 600px)').matches),
   dir: ['in', 'out'].includes(view.dir) ? view.dir : 'all',
   collapsed: new Set(loadJson(COLLAPSED_KEY, [])),
   /** Auswahl beim Anlegen (key → Anzahl), bleibt beim Neuzeichnen erhalten. */
@@ -382,10 +383,10 @@ export async function patchDefaultsCard() {
     .map(([k, v]) => `<option value="${k}" ${k === value ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select>`;
   const row = (d, i) => `
     <div class="row patch-default" data-index="${i}">
-      <label>Gerät<input name="name" value="${esc(d.name)}" maxlength="60" required ${isAdmin ? '' : 'disabled'}></label>
-      <label class="narrow-wide">Typ${kindSelect(deviceKind(d), isAdmin)}</label>
-      <label class="narrow">Eingänge<input name="inputs" type="number" min="0" max="${MAX_CHANNELS}" inputmode="numeric" value="${d.inputs}" required ${isAdmin ? '' : 'disabled'}></label>
-      <label class="narrow">Ausgänge<input name="outputs" type="number" min="0" max="${MAX_CHANNELS}" inputmode="numeric" value="${d.outputs}" required ${isAdmin ? '' : 'disabled'}></label>
+      <label><span class="pd-label">Gerät</span><input name="name" value="${esc(d.name)}" maxlength="60" required ${isAdmin ? '' : 'disabled'}></label>
+      <label class="narrow-wide"><span class="pd-label">Typ</span>${kindSelect(deviceKind(d), isAdmin)}</label>
+      <label class="narrow"><span class="pd-label">Eingänge</span><input name="inputs" type="number" min="0" max="${MAX_CHANNELS}" inputmode="numeric" value="${d.inputs}" required ${isAdmin ? '' : 'disabled'}></label>
+      <label class="narrow"><span class="pd-label">Ausgänge</span><input name="outputs" type="number" min="0" max="${MAX_CHANNELS}" inputmode="numeric" value="${d.outputs}" required ${isAdmin ? '' : 'disabled'}></label>
       ${isAdmin ? '<button type="button" class="seg ghost" data-action="remove-patch-default" title="Entfernen" aria-label="Entfernen">✕</button>' : ''}
     </div>`;
   return `
@@ -473,10 +474,10 @@ registerActions({
     const n = rows.children.length + 1;
     rows.insertAdjacentHTML('beforeend', `
       <div class="row patch-default">
-        <label>Gerät<input name="name" maxlength="60" required value="Gerät ${n}"></label>
-        <label class="narrow-wide">Typ<select name="kind">${Object.entries(DEVICE_KINDS).map(([k, v]) => `<option value="${k}" ${k === 'sonstiges' ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
-        <label class="narrow">Eingänge<input name="inputs" type="number" min="0" max="${MAX_CHANNELS}" inputmode="numeric" value="16" required></label>
-        <label class="narrow">Ausgänge<input name="outputs" type="number" min="0" max="${MAX_CHANNELS}" inputmode="numeric" value="8" required></label>
+        <label><span class="pd-label">Gerät</span><input name="name" maxlength="60" required value="Gerät ${n}"></label>
+        <label class="narrow-wide"><span class="pd-label">Typ</span><select name="kind">${Object.entries(DEVICE_KINDS).map(([k, v]) => `<option value="${k}" ${k === 'sonstiges' ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
+        <label class="narrow"><span class="pd-label">Eingänge</span><input name="inputs" type="number" min="0" max="${MAX_CHANNELS}" inputmode="numeric" value="16" required></label>
+        <label class="narrow"><span class="pd-label">Ausgänge</span><input name="outputs" type="number" min="0" max="${MAX_CHANNELS}" inputmode="numeric" value="8" required></label>
         <button type="button" class="seg ghost" data-action="remove-patch-default" title="Entfernen" aria-label="Entfernen">✕</button>
       </div>`);
     $('#patch-default-rows .patch-default:last-child input').select();

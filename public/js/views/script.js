@@ -20,7 +20,7 @@ import {
 } from '../../shared/script.js';
 import { readAblauf, exportAblauf, ablaufToText, ablaufSummary, aiPrompt } from '../../shared/ablauf.js';
 import { saveFile } from '../storage/file-sync.js';
-import { $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, today, trashToast } from '../ui.js';
+import { $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, today, icon, trashToast } from '../ui.js';
 
 let ctx;
 const svc = () => ctx.backend.service;
@@ -30,6 +30,10 @@ export function initScript(context) {
   $('#cue-form').addEventListener('submit', saveCue);
   $('#copy-script-form').addEventListener('submit', submitCopyScript);
   $('#ablauf-form').addEventListener('submit', submitImport);
+  // „⋯“-Menü eines Bausteins: Klick daneben oder auf einen Eintrag schließt es.
+  document.addEventListener('click', (e) => {
+    for (const d of $$('details.cue-more[open]')) if (!d.contains(e.target) || e.target.closest('.menu-item')) d.open = false;
+  });
 }
 
 // Einstellungen dieses Geräts (nur Darstellung).
@@ -127,16 +131,21 @@ export function sectionScript(event) {
 
   const liveLinks = `
     <button class="btn" data-action="ablauf-open" title="Ablauf als Datei exportieren oder z. B. aus einem KI-Ablaufplan importieren">⇅ Import / Export</button>
-    <a class="btn" href="#/live/${esc(event.id)}">📺 Live-Ansicht</a>
-    ${ctx.canRegie() ? `<a class="btn primary" href="#/live/${esc(event.id)}/regie">🎬 Regie</a>` : ''}`;
+    <a class="btn" href="#/live/${esc(event.id)}">${icon('monitor')} Live-Ansicht</a>
+    ${ctx.canRegie() ? `<a class="btn primary" href="#/live/${esc(event.id)}/regie">${icon('clapper')} Regie</a>` : ''}`;
 
   const tools = (cue, i) => (edit ? `<div class="cue-tools">
         <button class="seg ghost" data-action="edit-cue" title="Bearbeiten" aria-label="Bearbeiten">✎</button>
         <button class="seg ghost" data-action="move-cue" data-dir="-1" title="Nach oben" aria-label="Nach oben" ${i === 0 ? 'disabled' : ''}>↑</button>
         <button class="seg ghost" data-action="move-cue" data-dir="1" title="Nach unten" aria-label="Nach unten" ${i === event.cues.length - 1 ? 'disabled' : ''}>↓</button>
-        <button class="seg ghost" data-action="insert-cue" title="Baustein danach einfügen" aria-label="Danach einfügen">＋</button>
-        <button class="seg ghost" data-action="duplicate-cue" title="Kopieren" aria-label="Kopieren">⧉</button>
-        <button class="seg ghost" data-action="delete-cue" title="Löschen" aria-label="Löschen">✕</button>
+        <details class="cue-more">
+          <summary class="seg ghost" title="Mehr" aria-label="Mehr: einfügen, kopieren, löschen">${icon('more')}</summary>
+          <div class="cue-menu card">
+            <button class="menu-item" data-action="insert-cue">＋ Baustein danach einfügen</button>
+            <button class="menu-item" data-action="duplicate-cue">⧉ Kopieren</button>
+            <button class="menu-item danger" data-action="delete-cue">✕ Löschen</button>
+          </div>
+        </details>
       </div>` : '');
 
   const cueHtml = ({ cue, index: i }, hidden) => {

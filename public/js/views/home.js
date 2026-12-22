@@ -73,7 +73,7 @@ async function dashboard({ items, locations, articles, events, place }) {
   const openChecks = past.filter((e) => e.items.length && !e.returnCheck.completedAt);
   const low = items.filter(needsRestock);
   const broken = items.filter((i) => i.condition === 'defekt' || i.condition === 'reparatur');
-  const history = ctx.canEdit() ? await svc().listHistory({ limit: 5 }).catch(() => []) : [];
+  const history = ctx.canEdit() ? await svc().listHistory({ limit: 3 }).catch(() => []) : [];
 
   const eventsPanel = `
     <section class="panel">
@@ -169,7 +169,7 @@ async function dashboard({ items, locations, articles, events, place }) {
       ${side ? `<div class="dash-col">${side}</div>` : ''}
     </div>
 
-    <div class="stats">${stats.map((s) => {
+    <div class="stats">${stats.filter((s) => s.n > 0).map((s) => {
       const inner = `<span class="stat-ico">${icon(s.ico)}</span><span class="stat-num">${s.n}</span><span class="stat-label">${s.label}</span>`;
       return s.href
         ? `<a class="card stat" style="--h:${s.h}" href="${s.href}">${inner}</a>`
@@ -229,7 +229,7 @@ function focusPanel(e, t) {
   const sectionIcon = Object.fromEntries(eventSections().map((x) => [x.id, icon(x.icon)]));
   const buttons = [
     e.cues?.length ? btn(`#/live/${esc(e.id)}`, icon('play'), 'Live-Ansicht', live ? 'Was ist gerade dran?' : plural(e.cues.length, 'Baustein', 'Bausteine'), live ? 'is-live' : 'is-primary') : '',
-    e.cues?.length && ctx.canRegie() ? btn(`#/live/${esc(e.id)}/regie`, '🎬', 'Regie', live ? 'Weiterschalten' : 'GO-Knopf') : '',
+    e.cues?.length && ctx.canRegie() ? btn(`#/live/${esc(e.id)}/regie`, icon('clapper'), 'Regie', live ? 'Weiterschalten' : 'GO-Knopf') : '',
     btn(`${base}/team`, sectionIcon.team, 'Team', team.needed ? `${team.filled}/${team.needed} besetzt` : 'Wer ist dabei?', team.open ? 'is-warn' : ''),
     btn(`${base}/geraete`, sectionIcon.geraete, 'Geräte', check.total ? plural(check.total, 'Eintrag', 'Einträge') : 'Noch nichts eingeplant'),
     e.cues?.length ? '' : btn(`${base}/ablauf`, sectionIcon.ablauf, 'Ablauf', 'Live-Script planen'),

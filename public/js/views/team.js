@@ -9,8 +9,8 @@
 // Fachlogik: shared/shifts.js · Push auf dem Gerät: js/push.js
 
 import { shiftSummary, rolesOf, roleText, SUGGESTED_SHIFT_ROLES, MAX_PER_ROLE } from '../../shared/shifts.js';
-import { sessionText, sessionType } from '../../shared/sessions.js';
-import { $, $$, esc, initials, hue, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, fmtDateTime } from '../ui.js';
+import { sessionText, sessionType, lastDate } from '../../shared/sessions.js';
+import { $, $$, esc, initials, hue, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, fmtDateTime, icon, today } from '../ui.js';
 
 let ctx;
 const svc = () => ctx.backend.service;
@@ -51,6 +51,8 @@ export async function sectionTeam(event) {
   }
 
   const pct = Math.round((t.filled / t.needed) * 100);
+  // Vorbei: nur noch zeigen, wer dabei war – kein „Ich bin dabei“, kein Erinnern.
+  const over = Boolean(event.date) && lastDate(event) < today();
   const roleCard = (r) => {
     const shift = event.shifts.find((s) => s.id === r.id);
     const inIt = user && shift.people.some((p) => p.userId === user.id);
@@ -60,14 +62,14 @@ export async function sectionTeam(event) {
       <li class="slot filled ${user && p.userId === user.id ? 'me' : ''}">
         <span class="avatar" style="--h:${hue(p.name)}">${esc(initials(p.name))}</span>
         <span class="slot-name"><span>${esc(p.name)}${user && p.userId === user.id ? ' <span class="muted small">(du)</span>' : ''}</span><span class="muted small" title="eingetragen">${esc(fmtDateTime(p.at))}</span></span>
-        ${user && (p.userId === user.id || isAdmin) ? `<button class="btn small" data-action="leave-shift" data-shift="${esc(shift.id)}" ${p.userId === user.id ? '' : `data-user="${esc(p.userId)}"`}>${p.userId === user.id ? 'Austragen' : '✕'}</button>` : ''}
+        ${user && !over && (p.userId === user.id || isAdmin) ? `<button class="btn small" data-action="leave-shift" data-shift="${esc(shift.id)}" ${p.userId === user.id ? '' : `data-user="${esc(p.userId)}"`}>${p.userId === user.id ? 'Austragen' : '✕'}</button>` : ''}
       </li>`;
     const openSlot = (i) => `
       <li class="slot open">
         <span class="avatar avatar-free" aria-hidden="true">?</span>
         <span class="slot-name muted">Frei</span>
-        ${i === 0 && user && !inIt ? `<button class="btn small primary" data-action="join-shift" data-shift="${esc(shift.id)}">Ich bin dabei</button>` : ''}
-        ${i === 0 && isAdmin && free.length ? `<select class="assign" data-change="assign-shift" data-shift="${esc(shift.id)}" aria-label="Jemanden eintragen">
+        ${i === 0 && user && !inIt && !over ? `<button class="btn small primary" data-action="join-shift" data-shift="${esc(shift.id)}">Ich bin dabei</button>` : ''}
+        ${i === 0 && isAdmin && free.length && !over ? `<select class="assign" data-change="assign-shift" data-shift="${esc(shift.id)}" aria-label="Jemanden eintragen">
           <option value="">Eintragen …</option>${free.map((u) => `<option value="${esc(u.id)}">${esc(u.displayName)}</option>`).join('')}
         </select>` : ''}
       </li>`;
@@ -87,15 +89,15 @@ export async function sectionTeam(event) {
 
   return `
     <div class="toolbar">
-      <p class="muted small">${t.complete ? 'Alle Plätze sind besetzt. 🎉' : `${t.filled} von ${t.needed} Plätzen besetzt, ${plural(t.open, 'Platz', 'Plätze')} frei.`}${user ? ' Du kannst mehrere Rollen übernehmen.' : ''}</p>
-      ${ctx.canEdit() ? `<div class="toolbar-actions">
+      <p class="muted small">${over ? `Die Veranstaltung ist vorbei. ${t.filled} von ${t.needed} Plätzen waren besetzt.` : t.complete ? 'Alle Plätze sind besetzt. 🎉' : `${t.filled} von ${t.needed} Plätzen besetzt, ${plural(t.open, 'Platz', 'Plätze')} frei.`}${user && !over ? ' Du kannst mehrere Rollen übernehmen.' : ''}</p>
+      ${ctx.canEdit() && !over ? `<div class="toolbar-actions">
         <button class="btn" data-action="edit-event">Rollen ändern</button>
-        ${ctx.backend.kind === 'server' ? `<button class="btn primary" data-action="notify-event">📣 ${t.filled ? 'Erinnern' : 'Alle benachrichtigen'}</button>` : ''}
+        ${ctx.backend.kind === 'server' ? `<button class="btn primary" data-action="notify-event">${icon('bell')} ${t.filled ? 'Erinnern' : 'Alle benachrichtigen'}</button>` : ''}
       </div>` : ''}
     </div>
-    ${user ? '' : loginHint('Um dich einzutragen,')}
+    ${user || over ? '' : loginHint('Um dich einzutragen,')}
     <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div>
-    ${pushHint(pushState)}
+    ${over ? '' : pushHint(pushState)}
     ${shiftGroups(event, t.roles, roleCard)}`;
 }
 

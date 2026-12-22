@@ -75,8 +75,11 @@ export async function viewStorage(id) {
       </a>`;
     }).join('')}</div>` : `<p class="empty">Noch keine Lagerorte.${ctx.canEdit() ? ' Leg z. B. „Kabelwagen 1“ an und darin die Boxen.' : ''}</p>`}
     ${unassigned.length ? `
-      <h3>Ohne Lagerort (${unassigned.length})</h3>
-      <ul class="list">${unassigned.map(itemRow(place)).join('')}</ul>` : ''}`;
+      <details class="unassigned" ${unassigned.length <= 8 ? 'open' : ''}>
+        <summary><strong>Ohne Lagerort</strong> <span class="count open">${unassigned.length}</span>
+          <span class="muted small">Diese Einträge haben noch keinen festen Platz. Antippen und unter „Bearbeiten“ einen Lagerort wählen.</span></summary>
+        <ul class="list">${unassigned.map(itemRow(place)).join('')}</ul>
+      </details>` : ''}`;
 }
 
 // ---------- Ein Lagerort (z. B. ein Wagen mit seinen Boxen) ----------
