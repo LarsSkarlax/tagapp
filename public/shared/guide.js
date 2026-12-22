@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 21;
+export const GUIDE_REVISION = 22;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -33,7 +33,7 @@ Eine Veranstaltung hat ihre Reiter in der Reihenfolge, in der man arbeitet: **Ü
 - **Live-Knopf:** Läuft gerade ein Live-Script, steht oben auf jeder Seite ein roter **● Live**-Knopf. Ein Tipp öffnet die Live-Ansicht.
 - **Als App installieren:** iPad/iPhone in Safari „Teilen“ → „Zum Home-Bildschirm“. Android in Chrome „App installieren“. Windows/Mac in Chrome/Edge über das Installieren-Symbol in der Adressleiste. Danach startet die App auch ohne Internet.
 - **Studio-Uhr (Bildschirmschoner):** Wird die App eine Weile nicht bedient, erscheint eine große Uhr mit Sekundenkranz. Rechts daneben (im Hochformat darunter) stehen **Beginn** und **Ende** der nächsten bzw. laufenden Veranstaltung mit **Countdown** – bei mehrtägigen der heutige Termin, sonst die nächste Show. Kurz vor Beginn wird der Countdown gelb, in der letzten Minute rot, danach zählt er grün weiter. Für den Countdown bis zum Ende bei der Veranstaltung ein **Ende** eintragen. Wann sie startet (oder „Aus“), steht unter [Einstellungen › Dieses Gerät](#/einstellungen/geraet); sofort zeigen geht mit dem **Uhr-Knopf** oben in der Kopfzeile (🕒, dann im Vollbild), dort oder über die Schnellsuche („Uhr“). Beenden: tippen oder eine Taste drücken. In der Live-Ansicht und bei offenen Fenstern startet sie nicht von selbst.
-- **Dunkel-Modus:** Mond-/Sonnen-Knopf oben oder unter [Einstellungen › Dieses Gerät](#/einstellungen/geraet). „Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Dort lässt sich auch **hoher Kontrast** einschalten (reines Schwarz/Weiß, kräftige Linien) – hell und dunkel, z. B. bei Sonne oder am Pult. Schneller geht es mit dem Knopf „Kontrast“ im Reiter Kanäle.
+- **Dunkel-Modus:** oben rechts auf dein Konto tippen → „Dunkel anzeigen“, oder unter [Einstellungen › Dieses Gerät](#/einstellungen/geraet). „Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Dort lässt sich auch **hoher Kontrast** einschalten (reines Schwarz/Weiß, kräftige Linien) – hell und dunkel, z. B. bei Sonne oder am Pult. Schneller geht es mit dem Knopf „Kontrast“ im Reiter Kanäle.
 
 # Start
 
@@ -90,7 +90,7 @@ Der Bereich [Veranstaltungen](#/veranstaltungen) (auf dem Handy „Events“) ha
 Jede Veranstaltung hat eigene Reiter, sortiert wie die Arbeit abläuft:
 
 - Die Reiter bleiben beim Scrollen oben stehen, damit man jederzeit mit einem Tipp wechseln kann. Oben rechts steht der Knopf, den man gerade am ehesten braucht: am Tag selbst „Live-Ansicht“ und „Regie“, danach „Rückkontrolle“.
-- **Übersicht:** Kacheln mit dem Stand auf einen Blick, getrennt nach „Vorbereiten“ und „Nach der Veranstaltung“ (z. B. „1/6 – 2× Licht frei“, „4 Kanäle belegt“, „3/9 geprüft“). Darunter Datum, Ort, Notizen und die letzten Änderungen mit Link zum ganzen **Verlauf**.
+- **Übersicht:** Oben die Termine (bei mehrtägigen Veranstaltungen), dann Kacheln mit dem Stand auf einen Blick, getrennt nach „Vorbereiten“ und „Nach der Veranstaltung“ (z. B. „1/6 – 5 Plätze frei“, „4 Kanäle belegt“, „3/9 geprüft“). Ist die Veranstaltung vorbei, steht „Nach der Veranstaltung“ zuerst. Darunter Datum, Ort, Notizen und die letzten Änderungen mit Link zum ganzen **Verlauf**. Ändern und **Löschen** geht über den Stift oben rechts.
 - *Vorbereiten:*
 - **Team:** wer ist dabei? Siehe „Team und Benachrichtigungen“.
 - **Geräte:** was mitkommt und in welcher Anzahl. Ein Set nimmt man mit einem Haken samt Inhalt mit.

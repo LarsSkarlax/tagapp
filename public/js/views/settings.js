@@ -56,7 +56,7 @@ async function sectionDevice() {
     ${await pushBlock()}
     <section class="card pad">
       <h2>Darstellung</h2>
-      <p class="muted small">„Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Umschalten geht auch jederzeit oben mit dem Mond-/Sonnen-Knopf.</p>
+      <p class="muted small">„Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. Umschalten geht auch schnell über dein Konto oben rechts.</p>
       ${[['auto', 'Automatisch (wie das Gerät)'], ['dark', 'Dunkel'], ['light', 'Hell']].map(([v, label]) =>
         `<label class="radio"><input type="radio" name="theme" value="${v}" data-change="theme" ${theme === v ? 'checked' : ''}> ${label}</label>`).join('')}
       <h3>Kontrast</h3>
@@ -84,7 +84,7 @@ function screensaverBlock() {
           ${choices.map((m) => `<option value="${m}" ${m === minutes ? 'selected' : ''}>${idleLabel(m)} ohne Bedienung</option>`).join('').replace('>Aus ohne Bedienung<', '>Aus (nur von Hand)<')}
         </select></label>
       </div>
-      ${'wakeLock' in navigator ? `<label class="check-option"><input type="checkbox" data-change="screensaver-awake" ${getKeepAwake() ? 'checked' : ''}> Bildschirm anlassen, solange die Uhr läuft</label>
+      ${'wakeLock' in navigator ? `<label class="toggle ss-awake"><input type="checkbox" data-change="screensaver-awake" ${getKeepAwake() ? 'checked' : ''}> Bildschirm anlassen, solange die Uhr läuft</label>
       <p class="muted small">Sonst schaltet das Gerät den Bildschirm nach seiner eigenen Zeit trotzdem aus.</p>` : ''}
       <button class="btn" data-action="screensaver-now">${icon('clock')} Uhr jetzt zeigen</button>
     </section>`;
