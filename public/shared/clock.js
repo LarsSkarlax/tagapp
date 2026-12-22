@@ -71,7 +71,7 @@ export function showTimes(events = [], now = new Date()) {
   return {
     ...pick,
     title: e.title,
-    sub: [pick.session ? sessionTitle(e, pick.session) : '', e.location].filter(Boolean).join(' · '),
+    sub: [pick.session ? sessionTitle(e, pick.session) : '', e.location].filter(Boolean).join(', '),
     live: e.live?.status === 'running',
   };
 }

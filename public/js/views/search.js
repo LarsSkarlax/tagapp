@@ -1,11 +1,11 @@
-// Suche: Wo ist was – und wo gehört es hin?
+// Suche: Wo ist was, und wo gehört es hin?
 // Findet Geräte, Material, Sets, Lagerorte und Anleitungen.
 // Das Suchfeld steht auf der Startseite (views/home.js); getippt wird hier ausgewertet.
 
-import { $, esc, registerChanges, plural, icon } from '../ui.js';
+import { $, esc, registerChanges, plural, icon, box } from '../ui.js';
 import { thumbHtml } from '../images.js';
 import { itemMatches, itemSide } from './inventory.js';
-import { articleMatches } from './knowledge.js';
+import { articleMatches, articleRow } from './knowledge.js';
 
 export const searchState = { query: '' };
 let ctx;
@@ -16,7 +16,8 @@ export function initSearch(context) { ctx = context; }
 export const searchField = () => `
   <label class="search-field">
     ${icon('search')}
-    <input type="search" id="global-search" data-input="global-search" placeholder="Suchen: Gerät, Nummer, Box, Anleitung …" aria-label="Suchen" value="${esc(searchState.query)}" enterkeyhint="search" autocomplete="off">
+    <input type="search" id="global-search" data-input="global-search" placeholder="Gerät, Box, Veranstaltung oder Befehl" aria-label="Suchen" value="${esc(searchState.query)}" enterkeyhint="search" autocomplete="off">
+    <kbd class="d-only">Strg K</kbd>
   </label>`;
 
 /** Ergebnisliste für einen Suchbegriff. `data` = { items, locations, articles, place }. */
@@ -30,28 +31,23 @@ export function searchResults(q, { items, locations, articles, place }) {
     return `<p class="empty">Nichts gefunden für „${esc(q)}“.</p>`;
   }
   return `
-    ${foundLocations.length ? `<h3>Lagerorte</h3><ul class="list">${foundLocations.map((l) => `
-      <li><a class="card item" href="#/lager/${esc(l.id)}">
-        <span class="thumb ph-icon">${icon('shelf')}</span>
-        <div class="item-main"><strong>${esc(l.name)}</strong><span class="muted small">${esc(loc.path(l.id))}</span></div>
-        <span class="muted small">${plural(items.filter((i) => place.locationIdOf(i) === l.id).length, 'Eintrag', 'Einträge')}</span>
-      </a></li>`).join('')}</ul>` : ''}
-    ${foundItems.length ? `<h3>Inventar (${foundItems.length})</h3><ul class="list">${foundItems.map((i) => `
-      <li><a class="card item result" href="#/inventar/${esc(i.id)}">
-        ${thumbHtml(i, 'large')}
-        <div class="item-main">
-          <strong>${i.kind === 'set' ? '🧳 ' : ''}${esc(i.name)}</strong>
-          <span class="where-inline">📍 ${place.path(i) ? esc(place.path(i)) : '<span class="muted">kein Lagerort</span>'}${i.locationDetail ? ` · ${esc(i.locationDetail)}` : ''}</span>
-          ${[i.manufacturer, i.model, i.inventoryNumber].some(Boolean) ? `<span class="muted small">${esc([i.manufacturer, i.model, i.inventoryNumber].filter(Boolean).join(' · '))}</span>` : ''}
-        </div>
-        <div class="item-side">${itemSide(i, place, { inventoryNumber: false })}</div>
-      </a></li>`).join('')}</ul>` : ''}
-    ${foundArticles.length ? `<h3>Wissen</h3><ul class="list">${foundArticles.map((a) => `
-      <li><a class="card item" href="#/wissen/${esc(a.id)}">
-        <span class="thumb ph-icon">${icon('book')}</span>
-        <div class="item-main"><strong>${esc(a.title)}</strong><span class="muted small">${esc(a.body.replace(/[#*`>-]/g, '').slice(0, 110))}</span></div>
-        ${a.topic ? `<span class="pill pill-label">${esc(a.topic)}</span>` : ''}
-      </a></li>`).join('')}</ul>` : ''}`;
+    ${foundLocations.length ? box('Lagerorte', `<ul class="rows">${foundLocations.map((l) => `
+      <li><a class="row-link" href="#/lager/${esc(l.id)}">
+        <span class="row-ico">${icon('shelf')}</span>
+        <span class="row-main"><strong>${esc(l.name)}</strong><span class="sub">${esc(loc.path(l.id))}</span></span>
+        <span class="muted">${plural(items.filter((i) => place.locationIdOf(i) === l.id).length, 'Eintrag', 'Einträge')}</span>
+      </a></li>`).join('')}</ul>`) : ''}
+    ${foundItems.length ? box(`Inventar <span class="count">${foundItems.length}</span>`, `<ul class="rows">${foundItems.map((i) => `
+      <li><a class="row-link" href="#/inventar/${esc(i.id)}">
+        ${thumbHtml(i)}
+        <span class="row-main">
+          <strong>${esc(i.name)}</strong>
+          <span class="where-inline">${icon('pin')} ${place.path(i) ? esc(place.path(i)) : '<span class="muted">kein Lagerort</span>'}${i.locationDetail ? `, ${esc(i.locationDetail)}` : ''}</span>
+          ${[i.manufacturer, i.model, i.inventoryNumber].some(Boolean) ? `<span class="sub">${esc([i.manufacturer, i.model, i.inventoryNumber].filter(Boolean).join(', '))}</span>` : ''}
+        </span>
+        <span class="row-side">${itemSide(i, place, { inventoryNumber: false })}</span>
+      </a></li>`).join('')}</ul>`) : ''}
+    ${foundArticles.length ? box('Wissen', `<ul class="rows">${foundArticles.map((a) => articleRow(a, a.body.replace(/[#*`>-]/g, '').slice(0, 110))).join('')}</ul>`) : ''}`;
 }
 
 registerChanges({

@@ -2,7 +2,7 @@
 // oder als PDF speichern, z. B. für Hausmeister, Lehrkraft oder die Crew.
 //
 // Inhalt (per Haken wählbar):
-//   Termine & Angaben  – Datum/Uhrzeit bzw. alle Termine (Proben, Aufbau, Shows …), Ort, Notizen
+//   Termine und Angaben  – Datum/Uhrzeit bzw. alle Termine (Proben, Aufbau, Shows …), Ort, Notizen
 //   Team               – Rollen und wer eingetragen ist
 //   Geräteliste        – mit Lagerort und Kästchen zum Abhaken beim Packen
 //   Kanalbelegung      – belegte Kanäle je Gerät (auf Wunsch auch freie)
@@ -13,13 +13,14 @@
 // so braucht es keine Bibliothek und funktioniert auf Mac, Windows, Android und iPad.
 
 import { placeIndex, amountText } from '../../shared/inventory.js';
-import { $, esc, fmtDate, fmtDateTime, groupBy, plural, icon, registerActions, registerChanges } from '../ui.js';
+import { $, esc, fmtDate, fmtDateTime, groupBy, plural, icon, pageHead, registerActions, registerChanges } from '../ui.js';
 import { hasSessions, sessionDays, sessionType, sessionTitle, timeRange, sessionsSummary, dateRangeText } from '../../shared/sessions.js';
 import { shiftSummary } from '../../shared/shifts.js';
 import { patchDevices, channelRows, channelUsed, deviceModel, patchUsedCount } from '../../shared/patch.js';
 import { stagePlans } from '../../shared/stage.js';
 import { CUE_TYPE, cueNumbers, plannedTimes, totalMinutes, isSection, cueSeconds, durationText, cueGroups } from '../../shared/script.js';
 import { planSheetHtml } from './stage.js';
+import { cueTypeIcon } from './script.js';
 
 let ctx;
 const svc = () => ctx.backend.service;
@@ -53,7 +54,7 @@ export function initMappe(context) {
 export function mappeParts(event) {
   const cues = event.cues ?? [];
   return [
-    { id: 'termine', label: hasSessions(event) ? 'Termine & Angaben' : 'Datum & Angaben', available: true, sub: hasSessions(event) ? sessionsSummary(event) : '' },
+    { id: 'termine', label: hasSessions(event) ? 'Termine und Angaben' : 'Datum und Angaben', available: true, sub: hasSessions(event) ? sessionsSummary(event) : '' },
     { id: 'team', label: 'Team', available: (event.shifts ?? []).length > 0, sub: (event.shifts ?? []).length ? plural(event.shifts.length, 'Rolle', 'Rollen') : 'keine Rollen' },
     { id: 'geraete', label: 'Geräteliste', available: event.items.length > 0, sub: event.items.length ? plural(event.items.length, 'Eintrag', 'Einträge') : 'nichts eingeplant' },
     { id: 'kanaele', label: 'Kanalbelegung', available: patchDevices(event).length > 0, sub: patchDevices(event).length ? plural(patchUsedCount(event), 'Kanal belegt', 'Kanäle belegt') : 'keine Kanalbelegung' },
@@ -66,8 +67,8 @@ export function mappeParts(event) {
 export const mappeFilename = (event) => `Mappe ${event.title}${event.date ? ` ${event.date}` : ''}`.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 120);
 
 function whenText(event) {
-  if (hasSessions(event)) return [dateRangeText(event), sessionsSummary(event)].filter(Boolean).join(' · ');
-  return [event.date ? fmtDate(event.date) : 'ohne Datum', event.time ? `${event.time}${event.endTime ? `–${event.endTime}` : ''} Uhr` : ''].filter(Boolean).join(' · ');
+  if (hasSessions(event)) return [dateRangeText(event), sessionsSummary(event)].filter(Boolean).join(', ');
+  return [event.date ? fmtDate(event.date) : 'ohne Datum', event.time ? `${event.time}${event.endTime ? `–${event.endTime}` : ''} Uhr` : ''].filter(Boolean).join(', ');
 }
 
 const dayName = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -80,11 +81,11 @@ function partTermine(event) {
     <tr class="${i === 0 ? 'mp-day-start' : ''}">
       <td class="mp-nowrap">${i === 0 ? `<span class="mp-long">${esc(dayName(date))}</span><span class="mp-short">${esc(shortDayName(date))}</span>` : ''}</td>
       <td class="mp-nowrap">${esc(timeRange(s) || 'ganztags')}</td>
-      <td>${sessionType(s).icon} <strong>${esc(sessionTitle(event, s))}</strong>${s.label ? ` <span class="mp-muted">${esc(sessionType(s).label)}</span>` : ''}</td>
+      <td><strong>${esc(sessionTitle(event, s))}</strong>${s.label ? ` <span class="mp-muted">${esc(sessionType(s).label)}</span>` : ''}</td>
     </tr>`).join('')).join('') : '';
   return `
     <section class="mp-part">
-      <h2>${multi ? 'Termine' : 'Datum'} &amp; Angaben</h2>
+      <h2>${multi ? 'Termine' : 'Datum'} und Angaben</h2>
       ${multi ? `
       <table class="mp-table">
         <thead><tr><th>Tag</th><th>Uhrzeit</th><th>Termin</th></tr></thead>
@@ -131,11 +132,11 @@ async function partGeraete(event) {
       <tr class="${inSet ? 'mp-in-set' : ''}">
         <td class="mp-box" aria-hidden="true">☐</td>
         <td class="mp-num mp-nowrap">${esc(amountText(e.quantity, e))}</td>
-        <td>${e.kind === 'set' ? '🧳 ' : ''}<strong>${esc(e.name)}</strong>${e.inventoryNumber ? ` <span class="mp-mono">${esc(e.inventoryNumber)}</span>` : ''}</td>
+        <td>${e.kind === 'set' ? '' : ''}<strong>${esc(e.name)}</strong>${e.inventoryNumber ? ` <span class="mp-mono">${esc(e.inventoryNumber)}</span>` : ''}</td>
         <td class="mp-muted">${inSet ? '' : esc(item ? place.path(item) : 'nicht mehr im Inventar')}</td>
       </tr>`;
   };
-  const head = '<thead><tr><th class="mp-box" title="Eingepackt">✓</th><th class="mp-num">Anzahl</th><th>Gerät</th><th>Lagerort</th></tr></thead>';
+  const head = '<thead><tr><th class="mp-box" title="Eingepackt"></th><th class="mp-num">Anzahl</th><th>Gerät</th><th>Lagerort</th></tr></thead>';
   const setTables = sets.map((set) => {
     const parts = event.items.filter((e) => e.setId === set.itemId && e.kind !== 'set');
     return `${row(set)}${parts.map((p) => row(p, { inSet: true })).join('')}`;
@@ -145,7 +146,7 @@ async function partGeraete(event) {
   const pieces = event.items.reduce((sum, e) => sum + (e.kind === 'verbrauch' ? 0 : e.quantity), 0);
   return `
     <section class="mp-part">
-      <h2>Geräteliste <span class="mp-muted mp-h-sub">${plural(event.items.length, 'Eintrag', 'Einträge')} · ${plural(pieces, 'Teil', 'Teile')}</span></h2>
+      <h2>Geräteliste <span class="mp-muted mp-h-sub">${plural(event.items.length, 'Eintrag', 'Einträge')}, ${plural(pieces, 'Teil', 'Teile')}</span></h2>
       <table class="mp-table mp-items">
         ${head}
         ${sets.length ? `<tbody><tr class="mp-group"><th colspan="4">Sets / Cases</th></tr>${setTables}</tbody>` : ''}
@@ -204,7 +205,7 @@ async function partBuehne(event) {
 function lineHtml(l) {
   if (l.kind === 'dialog') return `<li class="mp-line"><strong>${esc(l.speaker)}:</strong> ${esc(l.text)}</li>`;
   if (l.kind === 'direction') return `<li class="mp-line mp-direction">(${esc(l.text)})</li>`;
-  return `<li class="mp-line mp-tech">▶ ${esc(l.team)}${l.ref ? ` ${esc(l.ref)}` : ''}: ${esc(l.text)}</li>`;
+  return `<li class="mp-line mp-tech">${esc(l.team)}${l.ref ? ` ${esc(l.ref)}` : ''}: ${esc(l.text)}</li>`;
 }
 
 function partAblauf(event, { textbuch = false } = {}) {
@@ -223,7 +224,7 @@ function partAblauf(event, { textbuch = false } = {}) {
         <td class="mp-num"><strong>${numbers.get(c.id)}</strong></td>
         <td class="mp-nowrap">${time.time ? `${time.estimated ? 'ca. ' : ''}${esc(time.time)}` : ''}${cueSeconds(c) ? `<br><span class="mp-muted">${esc(durationText(cueSeconds(c)))}</span>` : ''}</td>
         <td>
-          <strong>${type ? `${type.icon} ` : ''}${esc(c.title)}</strong>
+          <strong>${type ? `${cueTypeIcon(c.type)} ` : ''}${esc(c.title)}</strong>
           ${c.notes ? `<div class="mp-muted pre">${esc(c.notes)}</div>` : ''}
           ${cueGroups(c).length ? `<div class="mp-muted">Auftritt: ${esc(cueGroups(c).join(', '))}</div>` : ''}
           ${lines.length ? `<ul class="mp-lines">${lines.map(lineHtml).join('')}</ul>` : ''}
@@ -233,7 +234,7 @@ function partAblauf(event, { textbuch = false } = {}) {
   }).join('');
   return `
     <section class="mp-part mp-page">
-      <h2>Ablauf <span class="mp-muted mp-h-sub">${plural(cues.filter((c) => !isSection(c)).length, 'Baustein', 'Bausteine')}${min ? ` · ca. ${min} min` : ''}${textbuch ? ' · mit Textbuch' : ''}</span></h2>
+      <h2>Ablauf <span class="mp-muted mp-h-sub">${plural(cues.filter((c) => !isSection(c)).length, 'Baustein', 'Bausteine')}${min ? `, ca. ${min} min` : ''}${textbuch ? ', mit Textbuch' : ''}</span></h2>
       <table class="mp-table mp-script">
         <thead><tr><th class="mp-num">Nr.</th><th>Zeit</th><th>Was passiert</th><th>Technik</th></tr></thead>
         <tbody>${rows}</tbody>
@@ -257,10 +258,10 @@ export async function mappeHtml(event, options = DEFAULT_OPTIONS) {
   return `
     <article class="mappe-doc" data-filename="${esc(mappeFilename(event))}">
       <div class="mp-cover">
-        <p class="mp-kicker">Technik AG · AEG Sankt Augustin</p>
+        <p class="mp-kicker">Technik AG, AEG Sankt Augustin</p>
         <h1>${esc(event.title)}</h1>
-        <p class="mp-when">${esc([whenText(event), event.location].filter(Boolean).join(' · '))}</p>
-        <p class="mp-muted mp-small">Inhalt: ${esc(contents.join(' · ') || '–')} · Stand ${esc(fmtDateTime(new Date().toISOString()))}</p>
+        <p class="mp-when">${esc([whenText(event), event.location].filter(Boolean).join(', '))}</p>
+        <p class="mp-muted mp-small">Inhalt: ${esc(contents.join(', ') || 'leer')}. Stand ${esc(fmtDateTime(new Date().toISOString()))}</p>
       </div>
       ${body || '<p class="mp-muted">Nichts ausgewählt.</p>'}
     </article>`;
@@ -284,13 +285,12 @@ export async function viewMappe(id) {
   const ablauf = parts.find((p) => p.id === 'ablauf');
   return `
     <div class="mappe-screen">
-      <p class="crumbs"><a href="#/veranstaltungen/${esc(event.id)}">${icon('arrow-left')} ${esc(event.title)}</a></p>
-      <div class="toolbar">
-        <h1>PDF-Mappe</h1>
-        <button class="btn primary" data-action="mappe-print">${icon('printer')} Drucken / als PDF</button>
-      </div>
-      <section class="card pad mappe-options">
-        <p class="muted small">Was soll in die Mappe? Die Vorschau unten zeigt genau, was gedruckt wird. Als PDF: im Druckfenster „Als PDF speichern“ wählen (iPad/iPhone: Teilen → Drucken → Teilen).</p>
+      ${pageHead({
+    title: 'PDF-Mappe', sub: esc(event.title), back: { href: `#/veranstaltungen/${encodeURIComponent(event.id)}`, label: event.title, always: true },
+    actions: `<button class="btn primary" data-action="mappe-print">${icon('printer')} Drucken oder als PDF</button>`,
+  })}
+      <section class="panel filled mappe-options">
+        <p class="muted">Was soll in die Mappe? Die Vorschau unten zeigt genau, was gedruckt wird. Als PDF: im Druckfenster „Als PDF speichern“ wählen (iPad und iPhone: Teilen, dann Drucken und wieder Teilen).</p>
         <div class="mp-opts">
           ${parts.filter((p) => p.id !== 'ablauf').map((p) => `${check(p)}${p.id === 'kanaele' ? sub('kanaeleFrei', 'auch freie Kanäle', kanaele.available && options.kanaele) : ''}`).join('')}
         </div>
@@ -299,7 +299,7 @@ export async function viewMappe(id) {
           ${sub('textbuch', 'mit Textbuch (Dialoge und Regieanweisungen)', ablauf.available && options.ablauf && hasLines)}
         </div>
       </section>
-      <h2 class="ov-group">Vorschau</h2>
+      <h2>Vorschau</h2>
     </div>
     ${await mappeHtml(event, options)}`;
 }

@@ -89,7 +89,7 @@ export function deviceText() {
   const browser = pick(/Edg\/(\d+)/, 'Edge') ?? pick(/OPR\/(\d+)/, 'Opera') ?? pick(/SamsungBrowser\/(\d+)/, 'Samsung Internet')
     ?? pick(/Firefox\/(\d+)/, 'Firefox') ?? pick(/CriOS\/(\d+)/, 'Chrome') ?? pick(/Chrome\/(\d+)/, 'Chrome')
     ?? pick(/Version\/(\d+(?:\.\d+)?).*Safari/, 'Safari') ?? 'Browser';
-  return `${browser} · ${os}`;
+  return `${browser}, ${os}`;
 }
 
 /** 1234567 → „1,2 MB“ */

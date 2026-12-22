@@ -1,8 +1,8 @@
 // Einstieg der Web-App: Navigation, Speicher auswählen, Anmeldung, Ereignisse verteilen.
 //
-// Vier Hauptbereiche (Reiter oben, auf dem Handy unten), jeder mit eigenen
-// Unter-Reitern (AREA_TABS in ui.js). Veranstaltungen stehen gleich nach Start,
-// weil man sie unter Zeitdruck am häufigsten braucht:
+// Menü links (js/nav.js; am Handy Leiste unten und „Menü“) mit vier
+// Hauptbereichen, der aktuellen Veranstaltung und den Einstellungen.
+// Unterseiten je Bereich: AREA_TABS in ui.js.
 //   Start             -> views/home.js        (Übersicht + Suche, nutzt views/search.js)
 //   Veranstaltungen
 //     Termine         -> views/events.js      (#/veranstaltungen/<id>/<reiter>: Übersicht ·
@@ -13,15 +13,15 @@
 //     Live / Regie    -> views/live.js        (#/live/<id>, #/live/<id>/regie)
 //     PDF-Mappe       -> views/mappe.js       (#/mappe/<id>: Termine, Kanäle, Bühne … zum Drucken)
 //   Inventar
-//     Geräte & Material -> views/inventory.js (#/inventar/<id> = Detailseite)
+//     Geräte, Material  -> views/inventory.js (#/inventar/<id> = Detailseite, #/nachkaufen)
 //     Lagerorte       -> views/storage.js     (#/lager/<id> = Wagen/Box)
 //   Wissen            -> views/knowledge.js   (#/wissen/<id> = Anleitung)
-//   Einstellungen (⚙︎) -> views/settings.js    (Dieses Gerät, Daten & Sicherung, Benutzer, Verlauf,
+//   Einstellungen     -> views/settings.js    (Dieses Gerät, Daten und Sicherung, Benutzer, Verlauf,
 //                                               Systemstatus = views/status.js)
 //   Was ist neu       -> whatsnew.js          (Hinweis nach Updates, Texte in shared/releases.js)
-//   Schnellsuche      -> views/palette.js     (Lupe oben, Strg+K oder „/“ – überall)
+//   Schnellsuche      -> views/palette.js     (Strg+K oder „/“, am Handy die Lupe)
 //   Studio-Uhr        -> screensaver.js       (Bildschirmschoner nach x Minuten ohne Bedienung)
-// Ein neuer Bereich = neue Datei in views/ + Eintrag in PAGES + Link in index.html (nav.tabs).
+// Ein neuer Bereich = neue Datei in views/ + Eintrag in PAGES + Link in nav.js und index.html (nav.tabs).
 // Eine neue Unterseite eines Bereichs = Eintrag in PAGES + AREA_PARENT + AREA_TABS (ui.js).
 
 import { createBackend } from './backend.js';
@@ -46,6 +46,7 @@ import { viewTemplates } from './views/templates.js';
 import { initMappe, viewMappe } from './views/mappe.js';
 import { initPalette, rememberVisit } from './views/palette.js';
 import { initSettings, viewSettings, linkedFile, syncFile } from './views/settings.js';
+import { initNav, renderNav, setMenu } from './nav.js';
 import { initTrash } from './views/trash.js';
 import { initBackups } from './views/backups.js';
 import { initScreensaver, openScreensaver } from './screensaver.js';
@@ -56,6 +57,7 @@ import { initWhatsNew, maybeShowWhatsNew } from './whatsnew.js';
 const PAGES = {
   start: () => viewHome(),
   inventar: (id) => viewInventory(id),
+  nachkaufen: () => viewInventory(null, { restock: true }),
   lager: (id) => viewStorage(id),
   veranstaltungen: (id, section) => (id ? viewEvent(id, section) : viewEvents()),
   wissen: (id) => viewKnowledge(id),
@@ -66,7 +68,7 @@ const PAGES = {
   mappe: (id) => viewMappe(id),
 };
 /** Unterseiten: welcher Hauptreiter dabei hervorgehoben wird. */
-const AREA_PARENT = { mappe: 'veranstaltungen', live: 'veranstaltungen', orte: 'veranstaltungen', vorlagen: 'veranstaltungen', lager: 'inventar' };
+const AREA_PARENT = { mappe: 'veranstaltungen', live: 'veranstaltungen', orte: 'veranstaltungen', vorlagen: 'veranstaltungen', lager: 'inventar', nachkaufen: 'inventar' };
 const DEFAULT_PAGE = 'start';
 const ALIASES = { suche: 'start' }; // alte Lesezeichen
 
@@ -87,7 +89,7 @@ function lockedPage() {
   return `<section class="card pad gate">
     <img class="gate-logo" src="icons/icon.svg" alt="" width="72" height="72">
     <h1>Technik AG</h1>
-    <p>Die App der Veranstaltungstechnik-AG am AEG Sankt Augustin: Inventar, Veranstaltungen, Live-Script und Wissen.</p>
+    <p>Die App der Veranstaltungstechnik-AG am AEG Sankt Augustin</p>
     ${s.hasUsers
     ? `<button class="btn primary big" data-action="login">${icon('user')} Anmelden</button>
        <p class="muted small">Noch kein Konto? Konten legt ein Admin der AG an. Lehrkräfte bekommen ein Gast-Konto zum Ansehen.</p>`
@@ -101,7 +103,6 @@ async function render() {
   if (locked()) {
     document.body.dataset.page = 'anmelden';
     $('main').innerHTML = lockedPage();
-    $('#live-link').hidden = true;
     renderStatus();
     return;
   }
@@ -109,7 +110,7 @@ async function render() {
   const wanted = ALIASES[rawPage] ?? rawPage;
   const page = PAGES[wanted] ? wanted : DEFAULT_PAGE;
   const navPage = AREA_PARENT[page] ?? page;
-  for (const a of $$('header [data-page]')) a.classList.toggle('active', a.dataset.page === navPage);
+  for (const a of $$('nav.tabs [data-page]')) a.classList.toggle('active', a.dataset.page === navPage);
   document.body.dataset.page = page;
   const main = $('main');
   try {
@@ -122,14 +123,15 @@ async function render() {
     document.dispatchEvent(new CustomEvent('tag:rendered', { detail: { page } }));
     hydrateImages(main, backend.images);
     hydrateAttachments(main, backend.attachments);
-    if (id && !['einstellungen', 'mappe'].includes(page)) rememberVisit(page, decodeURIComponent(id), $('h1', main)?.textContent.trim());
+    if (id && !['einstellungen', 'mappe'].includes(page)) rememberVisit(page, decodeURIComponent(id), ($('h1', main)?.dataset.title ?? $('h1', main)?.textContent ?? '').trim());
     centerActiveTab(main);
+    stickyOffset(main);
   } catch (err) {
     noteError(err.message, `Seite ${page}`);
-    main.innerHTML = `<p class="empty">${esc(err.message)}</p><p><a href="#/${page}">Zurück</a></p>`;
+    main.innerHTML = `<div class="empty"><p>${esc(err.message)}</p><p><a class="btn" href="#/${page}">Zurück</a></p></div>`;
   }
   renderStatus();
-  renderLiveLink();
+  await renderMenu({ page, navPage, id: id ? decodeURIComponent(id) : '', section });
   maybeShowWhatsNew(page);
 }
 
@@ -150,56 +152,63 @@ function markScrollEdges(nav) {
   nav.classList.toggle('fade-start', more && nav.scrollLeft > 2);
 }
 
-/** Läuft gerade ein Live-Script? Dann oben auf jeder Seite ein roter „Live“-Knopf dorthin. */
-async function renderLiveLink() {
-  const link = $('#live-link');
+let menuState = null;
+/** Menü links und – läuft gerade eine Show – der rote „Live“-Knopf (am Handy im Seitenkopf). */
+async function renderMenu(state = menuState) {
+  if (!state) return;
+  menuState = state;
   try {
-    const running = (await backend.service.listEvents()).filter((e) => e.live?.status === 'running');
+    const [events, items] = await Promise.all([backend.service.listEvents(), backend.service.listItems()]);
+    renderNav({ ...state, events, items });
+    const running = events.filter((e) => e.live?.status === 'running');
     const e = running[0];
-    link.hidden = !e || location.hash.startsWith(`#/live/${e.id}`);
-    if (!e) return;
-    link.href = `#/live/${e.id}`;
-    link.title = `Live: ${e.title} – Live-Ansicht öffnen`;
-    $('.live-link-text', link).textContent = running.length > 1 ? `Live (${running.length})` : 'Live';
-  } catch { link.hidden = true; }
+    for (const link of $$('main .live-link')) {
+      link.hidden = !e;
+      if (!e) continue;
+      link.href = `#/live/${e.id}`;
+      link.title = `Live: ${e.title} – Live-Ansicht öffnen`;
+      $('.live-link-text', link).textContent = running.length > 1 ? `Live (${running.length})` : 'Live';
+    }
+  } catch (err) { noteError(err.message, 'Menü'); }
 }
 
-/** Höhe der Kopfzeile als CSS-Variable, damit Reiter-Leisten genau darunter kleben. */
-function trackHeaderHeight() {
-  const head = $('body > header');
-  const set = () => document.documentElement.style.setProperty('--head-h', `${Math.round(head.getBoundingClientRect().height)}px`);
-  set();
-  if ('ResizeObserver' in window) new ResizeObserver(set).observe(head);
-  else window.addEventListener('resize', set);
+/** Höhe des festen Seitenkopfs als CSS-Variable, damit Leisten genau darunter kleben. */
+function stickyOffset(main = $('main')) {
+  const top = $('.page-top', main);
+  const h = top && getComputedStyle(top).position === 'sticky' ? top.getBoundingClientRect().height : 0;
+  document.documentElement.style.setProperty('--head-h', `${Math.round(h)}px`);
 }
 
 function renderStatus() {
   const el = $('#storage-status');
   if (backend.kind === 'server') {
-    el.textContent = 'Server';
-    el.className = 'badge badge-server';
-    el.title = 'Gemeinsamer Server – alle Geräte sehen dasselbe';
+    const connected = backend.isConnected();
+    // Direkt nach dem Öffnen dauert die Verbindung einen Moment: noch kein Alarm.
+    const starting = !connected && performance.now() < 4000;
+    if (starting) setTimeout(renderStatus, 4000);
+    el.textContent = connected ? 'verbunden' : starting ? 'verbindet …' : 'getrennt';
+    el.className = `account-state ${connected || starting ? '' : 'is-warn'}`;
+    el.title = connected ? 'Gemeinsamer Server, alle Geräte sehen dasselbe' : 'Der Server ist gerade nicht erreichbar';
   } else if (linkedFile.status === 'linked') {
     el.textContent = `Datei: ${linkedFile.name}`;
-    el.className = 'badge badge-file';
+    el.className = 'account-state';
     el.title = 'Änderungen werden in diese Datei gespeichert';
   } else if (linkedFile.status === 'needs-permission') {
-    el.textContent = 'Datei getrennt – tippen';
-    el.className = 'badge badge-warn';
+    el.textContent = 'Datei getrennt, antippen';
+    el.className = 'account-state is-warn';
     el.title = '';
   } else {
-    el.textContent = 'Nur dieses Gerät';
-    el.className = 'badge';
+    el.textContent = 'nur dieses Gerät';
+    el.className = 'account-state';
     el.title = 'Daten liegen nur in diesem Browser';
   }
   const user = backend.session.user;
   const btn = $('#user-button');
   btn.innerHTML = user
     ? `<span class="avatar">${esc(initials(user.displayName))}</span><span class="user-name">${esc(user.displayName)}</span>`
-    : '<svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span class="user-name">Anmelden</span>';
+    : `<span class="avatar">${icon('user')}</span><span class="user-name">Anmelden</span>`;
   btn.title = user ? `Angemeldet als ${user.displayName} (${ROLE_LABEL[user.role] ?? user.role})` : 'Anmelden';
   btn.dataset.action = user ? 'user-menu' : 'login';
-  btn.classList.toggle('logged-in', Boolean(user));
   document.body.classList.toggle('readonly', !canEditData(user));
 }
 
@@ -246,7 +255,7 @@ async function submitLogin(e) {
 
 registerActions({
   'toggle-theme': () => toggleTheme(),
-  // Uhr-Knopf oben in der Leiste: Studio-Uhr sofort, im Vollbild.
+  // Uhr-Knopf unten im Menü: Studio-Uhr sofort, im Vollbild.
   'open-clock': () => openScreensaver({ fullscreen: true }),
   'toggle-contrast': () => { toggleContrast(); render(); },
   login: () => openLogin(),
@@ -255,7 +264,7 @@ registerActions({
     const me = backend.session.user;
     $('#user-menu-name', dlg).textContent = me.displayName;
     $('#user-menu-theme', dlg).textContent = isDark() ? 'Hell anzeigen' : 'Dunkel anzeigen';
-    $('#user-menu-role', dlg).textContent = `${ROLE_LABEL[me.role] ?? me.role}${me.role === 'mitglied' && me.regie ? ' · darf Regie führen' : ''}${me.role === 'gast' ? ' · nur lesen' : ''}`;
+    $('#user-menu-role', dlg).textContent = `${ROLE_LABEL[me.role] ?? me.role}${me.role === 'mitglied' && me.regie ? ', darf Regie führen' : ''}${me.role === 'gast' ? ', nur lesen' : ''}`;
     dlg.showModal();
   },
   logout: async () => {
@@ -264,7 +273,6 @@ registerActions({
     toast('Abgemeldet.');
     render();
   },
-  // Hell/Dunkel steht im Konto-Menü (und unter Einstellungen), nicht mehr als eigener Knopf oben.
   'menu-theme': () => { toggleTheme(); $('#user-menu').close(); },
   'goto-account': () => { $('#user-menu').close(); location.hash = '#/einstellungen/benutzer'; },
 });
@@ -276,11 +284,19 @@ async function run(fn, el, event) {
 }
 
 function wireEvents() {
-  window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { setMenu(false); render(); window.scrollTo(0, 0); });
 
   document.addEventListener('click', (event) => {
     const el = event.target.closest('[data-action]');
     if (el && !el.disabled && actions[el.dataset.action]) run(actions[el.dataset.action], el, event);
+  });
+  // Aufklapp-Menüs: Klick daneben, auf einen Eintrag oder Esc schließt sie.
+  document.addEventListener('click', (e) => {
+    for (const d of $$('details.menu[open]')) if (!d.contains(e.target) || e.target.closest('.menu-item')) d.open = false;
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    for (const d of $$('details.menu[open]')) { d.open = false; $('summary', d)?.focus(); }
   });
   document.addEventListener('input', (event) => {
     const el = event.target;
@@ -320,7 +336,7 @@ async function start() {
     canRegie: () => canRunRegie(backend.session.user),
   };
   setHintUser(context.user);
-  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initMics, initStage, initMappe, initLive, initKnowledge, initSettings, initTrash, initBackups, initStatus, initPalette]) init(context);
+  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initMics, initStage, initMappe, initLive, initKnowledge, initSettings, initTrash, initBackups, initStatus, initPalette, initNav]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.
@@ -339,14 +355,13 @@ async function start() {
   backend.onChange(onDataChanged);
   // Die Regie hat weitergeschaltet: nur Seiten neu zeichnen, die das zeigen.
   backend.onLive(() => {
-    if (!['live', 'start', 'veranstaltungen'].includes(document.body.dataset.page)) { renderLiveLink(); return; }
+    if (!['live', 'start', 'veranstaltungen'].includes(document.body.dataset.page)) { renderMenu(); return; }
     if ($('dialog[open]')) { pendingRender = true; return; }
     if (renderGate.held) { renderGate.pending = true; return; }
     render();
   });
   wireEvents();
-  trackHeaderHeight();
-  window.addEventListener('resize', () => { for (const nav of $$('main .subnav')) markScrollEdges(nav); });
+  window.addEventListener('resize', () => { stickyOffset(); for (const nav of $$('main .subnav')) markScrollEdges(nav); });
   initScreensaver({ getEvents: () => (locked() ? [] : backend.service.listEvents()) });
   await render();
   if (!backend.session.hasUsers || locked()) openLogin();

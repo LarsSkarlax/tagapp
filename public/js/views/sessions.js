@@ -8,7 +8,7 @@
 import {
   SESSION_TYPES, sessionType, sessionTitle, sessionDays, timeRange, nextSession, isNow,
 } from '../../shared/sessions.js';
-import { $, $$, esc, registerActions, today } from '../ui.js';
+import { $, $$, esc, icon, registerActions, today } from '../ui.js';
 
 const newId = () => globalThis.crypto.randomUUID();
 const nowClock = () => new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -23,7 +23,7 @@ export function addDays(iso, n) {
 const sessionRow = (s) => `
   <div class="session-row" data-id="${esc(s.id)}">
     <select class="session-type" aria-label="Art des Termins">
-      ${SESSION_TYPES.map((t) => `<option value="${t.id}" ${t.id === s.type ? 'selected' : ''}>${t.icon} ${esc(t.label)}</option>`).join('')}
+      ${SESSION_TYPES.map((t) => `<option value="${t.id}" ${t.id === s.type ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}
     </select>
     <input class="session-date" type="date" value="${esc(s.date ?? '')}" aria-label="Datum" required>
     <span class="session-times">
@@ -33,8 +33,8 @@ const sessionRow = (s) => `
     </span>
     <input class="session-label" maxlength="60" value="${esc(s.label ?? '')}" placeholder="Bezeichnung (optional)" aria-label="Bezeichnung">
     <span class="session-buttons">
-      <button type="button" class="seg ghost" data-action="copy-session-row" title="Noch ein Termin am selben Tag" aria-label="Noch ein Termin am selben Tag">⧉</button>
-      <button type="button" class="seg ghost" data-action="remove-session-row" title="Termin entfernen" aria-label="Termin entfernen">✕</button>
+      <button type="button" class="seg ghost" data-action="copy-session-row" title="Noch ein Termin am selben Tag" aria-label="Noch ein Termin am selben Tag">${icon('copy')}</button>
+      <button type="button" class="seg ghost" data-action="remove-session-row" title="Termin entfernen" aria-label="Termin entfernen">${icon('x')}</button>
     </span>
   </div>`;
 
@@ -42,8 +42,8 @@ const sessionRow = (s) => `
 export function sessionEditor(box, sessions) {
   $('.session-rows', box).innerHTML = sessions.map(sessionRow).join('');
   $('.session-add', box).innerHTML = SESSION_TYPES.filter((t) => t.id !== 'sonst')
-    .map((t) => `<button type="button" class="chip" data-action="add-session-row" data-type="${t.id}">+ ${t.icon} ${esc(t.label)}</button>`).join('')
-    + '<button type="button" class="chip" data-action="add-session-row" data-type="sonst">+ Anderer Termin</button>';
+    .map((t) => `<button type="button" class="chip" data-action="add-session-row" data-type="${t.id}">${icon('plus')} ${esc(t.label)}</button>`).join('')
+    + '<button type="button" class="chip" data-action="add-session-row" data-type="sonst">Anderer Termin</button>';
   updateForm(box);
 }
 
@@ -117,8 +117,8 @@ const dayName = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE',
 export function sessionPlan(event, { t = today(), clock = nowClock() } = {}) {
   const next = nextSession(event, t, clock);
   const day = ({ date, sessions }) => `
-    <li class="session-day ${date === t ? 'today' : date < t ? 'past' : ''}">
-      <span class="session-day-name">${esc(dayName(date))}${date === t ? ' <span class="pill pill-label">Heute</span>' : ''}</span>
+    <li class="session-day ${date === t ? 'is-today' : date < t ? 'past' : ''}">
+      <span class="session-day-name">${esc(dayName(date))}${date === t ? ', heute' : ''}</span>
       <ul class="session-list">${sessions.map((s) => {
         const type = sessionType(s);
         const now = isNow(s, t, clock);
@@ -126,11 +126,10 @@ export function sessionPlan(event, { t = today(), clock = nowClock() } = {}) {
         const done = s.date < t || (s.date === t && s.endTime && s.endTime <= clock);
         return `
           <li class="session-item type-${esc(s.type)} ${now ? 'now' : ''} ${done ? 'done' : ''}">
-            <span class="session-ico" aria-hidden="true">${type.icon}</span>
+            <span class="session-time-text">${esc((timeRange(s) || 'ganztags').replace('–', ' bis ').replace(' Uhr', ''))}</span>
             <span class="session-main"><strong>${esc(sessionTitle(event, s))}</strong>${s.label ? ` <span class="muted small">${esc(type.label)}</span>` : ''}</span>
-            <span class="session-time-text muted small">${esc(timeRange(s) || 'ganztags')}</span>
             ${now ? '<span class="pill pill-live">Jetzt</span>' : isNext ? '<span class="pill pill-label">Als Nächstes</span>' : ''}
-            ${s.type === 'show' && s.liveAt ? '<span class="pill pill-ok" title="Live-Script lief">✓ gespielt</span>' : ''}
+            ${s.type !== 'show' || !s.liveAt ? '' : event.live?.status === 'running' && event.live.sessionId === s.id ? '<span class="pill pill-live">läuft</span>' : '<span class="pill pill-ok" title="Live-Script lief">gespielt</span>'}
           </li>`;
       }).join('')}</ul>
     </li>`;

@@ -34,34 +34,33 @@ export async function sectionTrash() {
   const types = Object.keys(TRASH_TYPES).filter((t) => all.some((e) => e.type === t));
   if (filter.type && !types.includes(filter.type)) filter.type = '';
   const list = filter.type ? all.filter((e) => e.type === filter.type) : all;
-  return `
-    <section class="card pad">
-      <h2>Papierkorb</h2>
-      <p class="muted small">Was gelöscht wird, liegt hier noch ${TRASH_DAYS} Tage und lässt sich mit allem Drum und Dran wiederherstellen (Fotos, Datei-Anhänge, Ablauf, Kanäle …). Danach wird es automatisch endgültig gelöscht.${isAdmin ? ' Als Admin kannst du einzelne Einträge oder alles schon vorher endgültig löschen.' : ''}</p>
-      ${all.length && isAdmin ? `<button class="btn danger" data-action="trash-empty">${icon('trash')} Papierkorb leeren</button>` : ''}
-    </section>
+  return {
+    actions: all.length && isAdmin ? `<button class="btn danger" data-action="trash-empty">${icon('trash')} Papierkorb leeren</button>` : '',
+    html: `
+    <p class="muted lead">Was gelöscht wird, liegt hier noch ${TRASH_DAYS} Tage und lässt sich mit allem Drum und Dran wiederherstellen (Fotos, Datei-Anhänge, Ablauf, Kanäle …). Danach wird es automatisch endgültig gelöscht.${isAdmin ? ' Als Admin kannst du einzelne Einträge oder alles schon vorher endgültig löschen.' : ''}</p>
     ${types.length > 1 ? `
       <div class="chips trash-filter" role="group" aria-label="Nach Art filtern">
         <button class="chip ${filter.type ? '' : 'on'}" data-action="trash-filter" data-type="" aria-pressed="${!filter.type}">Alles (${all.length})</button>
         ${types.map((t) => `<button class="chip ${filter.type === t ? 'on' : ''}" data-action="trash-filter" data-type="${t}" aria-pressed="${filter.type === t}">${esc(trashTypeLabel(t))} (${all.filter((e) => e.type === t).length})</button>`).join('')}
       </div>` : ''}
-    ${list.length ? `<ul class="list trash-list">${list.map((e) => entryHtml(e, isAdmin)).join('')}</ul>`
-    : '<p class="empty">Der Papierkorb ist leer.</p>'}`;
+    ${list.length ? `<ul class="rows card-rows trash-list">${list.map((e) => entryHtml(e, isAdmin)).join('')}</ul>`
+    : '<p class="empty">Der Papierkorb ist leer.</p>'}`,
+  };
 }
 
 function entryHtml(e, isAdmin) {
   const where = trashContext(e);
   const days = trashDaysLeft(e);
   return `
-    <li class="card item trash-entry">
-      <span class="trash-icon" aria-hidden="true">${icon(TRASH_TYPES[e.type]?.icon ?? 'box')}</span>
-      <div class="item-main">
+    <li class="trash-entry">
+      <span class="row-ico" aria-hidden="true">${icon(TRASH_TYPES[e.type]?.icon ?? 'box')}</span>
+      <div class="row-main">
         <strong>${esc(e.name || '(ohne Namen)')}</strong>
-        <span class="muted small">${esc(trashTypeLabel(e.type))}${where ? ` ${esc(where)}` : ''}${e.files ? ` · ${plural(e.files, 'Datei', 'Dateien')}` : ''}</span>
-        <span class="muted small">Gelöscht ${esc(fmtDateTime(e.deletedAt))}${e.deletedBy ? ` von ${esc(e.deletedBy.name)}` : ''} · ${days <= 1 ? '<strong>wird morgen endgültig gelöscht</strong>' : `noch ${days} Tage`}</span>
+        <span class="sub">${esc(trashTypeLabel(e.type))}${where ? ` ${esc(where)}` : ''}${e.files ? `, ${plural(e.files, 'Datei', 'Dateien')}` : ''}</span>
+        <span class="sub">Gelöscht ${esc(fmtDateTime(e.deletedAt))}${e.deletedBy ? ` von ${esc(e.deletedBy.name)}` : ''}, ${days <= 1 ? '<strong>wird morgen endgültig gelöscht</strong>' : `noch ${days} Tage`}</span>
       </div>
-      <div class="item-side">
-        <button class="btn small primary" data-action="trash-restore" data-id="${esc(e.id)}">Wiederherstellen</button>
+      <div class="row-side">
+        <button class="btn small soft" data-action="trash-restore" data-id="${esc(e.id)}">Wiederherstellen</button>
         ${isAdmin ? `<button class="btn small danger" data-action="trash-delete" data-id="${esc(e.id)}" data-name="${esc(e.name)}" aria-label="„${esc(e.name)}“ endgültig löschen">Endgültig löschen</button>` : ''}
       </div>
     </li>`;

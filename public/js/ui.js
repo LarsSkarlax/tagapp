@@ -106,7 +106,7 @@ export const changedBy = (record) => (record?.updatedBy
   : record?.updatedAt ? `Zuletzt geändert am ${esc(fmtDateTime(record.updatedAt))}` : '');
 
 /** <option>-Liste aller Lagerorte, eingerückt nach Ebene. */
-export function locationOptions(loc, selectedId, { exclude = new Set(), emptyLabel = '– kein Lagerort –' } = {}) {
+export function locationOptions(loc, selectedId, { exclude = new Set(), emptyLabel = 'kein Lagerort' } = {}) {
   return `<option value="">${esc(emptyLabel)}</option>` + loc.tree()
     .filter(({ location }) => !exclude.has(location.id))
     .map(({ location, depth }) => `<option value="${esc(location.id)}" ${location.id === selectedId ? 'selected' : ''}>${' '.repeat(depth)}${esc(location.name)}</option>`)
@@ -121,13 +121,13 @@ export function locationLinks(loc, id) {
   return chain.map((l) => `<a href="#/lager/${esc(l.id)}">${esc(l.name)}</a>`).join(' <span class="muted">›</span> ');
 }
 
-/** Wo gehört ein Eintrag hin – als Links, bei Set-Teilen mit dem Set: Technikraum › 🧳 Funk-Case 1 */
+/** Wo gehört ein Eintrag hin – als Links, bei Set-Teilen mit dem Set: Technikraum › Funk-Case 1 */
 export function placeLinks(place, item) {
   const set = place.setOf(item);
   const locationId = place.locationIdOf(item);
   const base = locationId ? locationLinks(place.loc, locationId) : '';
   if (!set) return base || '<span class="muted">kein Lagerort</span>';
-  const setLink = `<a href="#/inventar/${esc(set.id)}">🧳 ${esc(set.name)}</a>`;
+  const setLink = `<a href="#/inventar/${esc(set.id)}">${esc(set.name)}</a>`;
   return base ? `${base} <span class="muted">›</span> ${setLink}` : setLink;
 }
 
@@ -135,7 +135,7 @@ export function placeLinks(place, item) {
 export function placeOptions(loc, sets, { locationId = null, setId = null } = {}) {
   const locs = loc.tree().map(({ location, depth }) =>
     `<option value="loc:${esc(location.id)}" ${!setId && location.id === locationId ? 'selected' : ''}>${'\u00a0\u00a0'.repeat(depth)}${esc(location.name)}</option>`).join('');
-  const setOpts = sets.map((s) => `<option value="set:${esc(s.id)}" ${s.id === setId ? 'selected' : ''}>🧳 ${esc(s.name)}</option>`).join('');
+  const setOpts = sets.map((s) => `<option value="set:${esc(s.id)}" ${s.id === setId ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
   return `<option value="">– kein Lagerort –</option>
     ${locs ? `<optgroup label="Lagerorte">${locs}</optgroup>` : ''}
     ${setOpts ? `<optgroup label="In einem Set / Case">${setOpts}</optgroup>` : ''}`;
@@ -162,10 +162,10 @@ export function historyHtml(entries, { withEntity = true } = {}) {
   if (!entries.length) return '<p class="muted small">Noch keine Einträge.</p>';
   return `<ul class="history">${entries.map((h) => `
     <li>
-      <span class="history-meta">${esc(fmtDateTime(h.at))} · <strong>${esc(h.user?.name ?? 'unbekannt')}</strong></span>
       <span>${withEntity && h.entityName ? `${TYPE_LINK[h.type] && h.action !== 'delete'
         ? `<a href="#/${TYPE_LINK[h.type]}/${esc(h.entityId)}">${esc(h.entityName)}</a>`
         : `<em>${esc(h.entityName)}</em>`}: ` : ''}${esc(h.text)}</span>
+      <span class="history-meta">${esc(h.user?.name ?? 'unbekannt')}, ${esc(fmtDateTime(h.at))}</span>
     </li>`).join('')}</ul>`;
 }
 
@@ -181,11 +181,12 @@ export const loginHint = (what = 'Zum Bearbeiten') => (hintUser()?.role === 'gas
 /** Symbol aus dem Satz in index.html, z. B. icon('calendar'). */
 export const icon = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
-/** Unter-Reiter der Hauptbereiche (ein Ort für alle, damit sie überall gleich heißen). */
+/** Unterseiten der Hauptbereiche (ein Ort für alle: Menü links und Reiter am Handy). */
 export const AREA_TABS = {
   inventar: [
-    { id: 'liste', label: 'Geräte & Material', href: '#/inventar', icon: 'box' },
+    { id: 'liste', label: 'Geräte und Material', short: 'Geräte', href: '#/inventar', icon: 'box' },
     { id: 'lager', label: 'Lagerorte', href: '#/lager', icon: 'shelf' },
+    { id: 'nachkaufen', label: 'Nachkaufen', href: '#/nachkaufen', icon: 'alert' },
   ],
   veranstaltungen: [
     { id: 'termine', label: 'Termine', href: '#/veranstaltungen', icon: 'calendar' },
@@ -195,21 +196,69 @@ export const AREA_TABS = {
 };
 
 /**
- * Kopf eines Bereichs mit Unter-Reitern, z. B. Inventar (Geräte & Material · Lagerorte)
- * oder Veranstaltungen (Termine · Orte · Vorlagen). Alle Reiter eines Bereichs
- * teilen sich Überschrift und Knöpfe rechts, damit man immer weiß, wo man ist.
+ * Kopf jeder Seite: Titel, kleine Zeile darunter, Knöpfe rechts.
+ *   title    – Text (wird escaped)     sub – HTML für die Zeile darunter
+ *   actions  – HTML für die Knöpfe     back – { href, label }: Pfeil zurück
+ *   lead     – HTML vor dem Titel      phoneTitle/phoneSub – anders am Handy
+ *   visit    – Name für „Zuletzt geöffnet“ in der Schnellsuche (sonst der Titel)
+ * Am Handy steht rechts zusätzlich die Lupe (am Computer: Strg+K).
+ */
+export function pageHead({ title, sub = '', actions: actionsHtml = '', back = null, lead = '', phoneTitle = '', phoneSub = '', visit = '', actionsClass = '' }) {
+  const both = (big, small) => (small && small !== big ? `<span class="d-only">${big}</span><span class="m-only">${small}</span>` : big);
+  return `
+    <div class="page-top">
+      ${back ? `<a class="page-back ${back.always ? '' : 'm-only'}" href="${esc(back.href)}" title="${esc(back.label)}" aria-label="Zurück: ${esc(back.label)}">${icon('arrow-left')}</a>` : ''}
+      ${lead}
+      <div class="page-title">
+        <h1 data-title="${esc(visit || title)}">${both(esc(title), esc(phoneTitle))}</h1>
+        ${sub || phoneSub ? `<p>${both(sub, phoneSub)}</p>` : ''}
+      </div>
+      <a class="live-link m-only" href="#/start" hidden><span class="live-dot"></span><span class="live-link-text">Live</span></a>
+      <button class="icon-btn page-search m-only" type="button" data-action="open-palette" aria-label="Suchen">${icon('search')}</button>
+      ${actionsHtml ? `<div class="page-actions ${actionsClass}">${actionsHtml}</div>` : ''}
+    </div>`;
+}
+
+/**
+ * Kopf eines Bereichs mit Unterseiten. Am Computer stehen die Unterseiten im
+ * Menü links, am Handy hier als Reiter.
  *   tabs: [{ id, label, href, icon }]   actions: HTML für die Knöpfe rechts
  */
-export function areaHead(title, tabs, activeId, actionsHtml = '') {
+export function areaHead(title, tabs, activeId, actionsHtml = '', { sub = '', name = '' } = {}) {
+  const active = tabs.find((t) => t.id === activeId);
   return `
-    <div class="toolbar area-toolbar">
-      <h1>${esc(title)}</h1>
-      ${actionsHtml ? `<div class="toolbar-actions">${actionsHtml}</div>` : ''}
-    </div>
+    ${pageHead({ title: name || active?.label || title, sub, actions: actionsHtml })}
     <nav class="subnav area-tabs" aria-label="${esc(title)}">
-      ${tabs.map((t) => `<a href="${t.href}" class="${t.id === activeId ? 'active' : ''}" ${t.id === activeId ? 'aria-current="page"' : ''}>${t.icon ? icon(t.icon) : ''}<span>${esc(t.label)}</span>${t.badge ?? ''}</a>`).join('')}
+      ${tabs.map((t) => `<a href="${t.href}" class="${t.id === activeId ? 'active' : ''}" ${t.id === activeId ? 'aria-current="page"' : ''}><span>${esc(t.short ?? t.label)}</span>${t.badge ?? ''}</a>`).join('')}
     </nav>`;
 }
+
+/** Aufklapp-Menü an einem Knopf. items: HTML aus .menu-item. Schließt beim Klick daneben (app.js). */
+export const menuButton = (summary, items, { cls = '', label = '', button = 'btn' } = {}) => `
+  <details class="menu ${cls}">
+    <summary class="${button}" ${label ? `title="${esc(label)}" aria-label="${esc(label)}"` : ''}>${summary}</summary>
+    <div class="menu-list">${items}</div>
+  </details>`;
+
+/** Kasten mit Überschrift und optionalem Link rechts. */
+export const box = (title, body, { more = '', cls = '' } = {}) => `
+  <section class="panel ${cls}">
+    <div class="panel-head"><h2>${title}</h2>${more}</div>
+    ${body}
+  </section>`;
+
+/** Einstellungen: Überschrift und Zeilen mit Text links und Bedienung rechts. */
+export const setList = (title, rows, note = '') => `
+  <section class="set-list"><h2>${title}</h2>${rows}${note ? `<p class="set-note">${note}</p>` : ''}</section>`;
+/** Eine Zeile: Titel und Erklärung (HTML), rechts die Bedienung. keep = bleibt am Handy nebeneinander (Schalter). */
+export const setRow = (title, text, control = '', { keep = false } = {}) => `
+  <div class="set-row ${keep ? 'keep' : ''}">
+    <div class="set-text"><strong>${title}</strong>${text ? `<span>${text}</span>` : ''}</div>
+    ${control ? `<div class="set-ctl">${control}</div>` : ''}
+  </div>`;
+/** Auswahl nebeneinander: options = [[Wert, Text], …] */
+export const segChoice = (name, change, value, options, label) => `
+  <div class="switch" role="radiogroup" aria-label="${esc(label)}">${options.map(([v, text]) => `<label><input type="radio" name="${name}" value="${v}" data-change="${change}" ${value === v ? 'checked' : ''}> ${text}</label>`).join('')}</div>`;
 
 /** Initialen für Platzhalter: „Lars Skarlax“ → „LS“, „Gaffa“ → „G“. */
 export function initials(name = '') {

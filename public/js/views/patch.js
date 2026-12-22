@@ -42,7 +42,7 @@ let itemByLabel = new Map();
 let dialogTemplates = new Map();
 
 const kindIcon = (device) => DEVICE_KINDS[deviceKind(device)].icon;
-const countText = (d) => [d.inputs ? `${d.inputs} Ein` : '', d.outputs ? `${d.outputs} Aus` : ''].filter(Boolean).join(' · ');
+const countText = (d) => [d.inputs ? `${d.inputs} Ein` : '', d.outputs ? `${d.outputs} Aus` : ''].filter(Boolean).join(', ');
 
 const DIALOG = `
   <dialog id="patch-device-dialog">
@@ -105,8 +105,8 @@ function templateTile(t) {
       <span class="patch-pick-ico">${icon(DEVICE_KINDS[t.kind]?.icon ?? 'box')}</span>
       <span class="patch-pick-text">
         <strong>${esc(t.name)}</strong>
-        <span class="muted small">${esc([DEVICE_KINDS[t.kind]?.label !== t.name ? DEVICE_KINDS[t.kind]?.label : '', model ? 'Vorlage mit benannten Anschlüssen' : ''].filter(Boolean).join(' · '))}</span>
-        <span class="small">${model ? `<b>Ein:</b> ${esc(modelSummary(model, 'in'))}<br><b>Aus:</b> ${esc(modelSummary(model, 'out'))}` : esc(`${t.inputs} Eingänge · ${t.outputs} Ausgänge`)}</span>
+        <span class="muted small">${esc([DEVICE_KINDS[t.kind]?.label !== t.name ? DEVICE_KINDS[t.kind]?.label : '', model ? 'Vorlage mit benannten Anschlüssen' : ''].filter(Boolean).join(', '))}</span>
+        <span class="small">${model ? `<b>Ein:</b> ${esc(modelSummary(model, 'in'))}<br><b>Aus:</b> ${esc(modelSummary(model, 'out'))}` : esc(`${t.inputs} Eingänge, ${t.outputs} Ausgänge`)}</span>
       </span>
       <span class="patch-pick-count" title="Wie viele davon?">
         <span class="small muted">Anzahl</span>
@@ -121,9 +121,9 @@ async function patchEmpty(event) {
   const others = events.filter((e) => e.id !== event.id && patchDevices(e).length);
   const templates = deviceTemplates(defaults);
   return `
-    <section class="card pad patch-start">
+    <section class="panel start-box">
       <h2>Kanalbelegung anlegen</h2>
-      <p class="muted">Tragt pro Gerät ein, welcher Eingang und Ausgang wofür benutzt wird – z. B. „Eingang 3: Gesang Lead, SM58, Stagebox 3“. Mikrofone und Kabel lassen sich mit dem Inventar verknüpfen.</p>
+      <p class="muted">Tragt pro Gerät ein, welcher Eingang und Ausgang wofür benutzt wird, z. B. „Eingang 3: Gesang Lead, SM58, Stagebox 3“. Mikrofone und Kabel lassen sich mit dem Inventar verknüpfen.</p>
       <h3>1. Welche Geräte gehören dazu?</h3>
       <form id="patch-pick-form" class="patch-picks">
         ${templates.map(templateTile).join('')}
@@ -133,13 +133,13 @@ async function patchEmpty(event) {
         <button class="btn" data-action="add-patch-device">Eigenes Gerät …</button>
         <span class="muted small" id="patch-pick-status">${pickStatus()}</span>
       </div>
-      <p class="muted small">Weitere Geräte lassen sich später mit „+ Gerät“ ergänzen. Standard-Geräte ändern: <a href="#/vorlagen">Veranstaltungen › Vorlagen</a>.</p>
+      <p class="muted small">Weitere Geräte lassen sich später mit „Gerät“ ergänzen. Standard-Geräte ändern: <a href="#/vorlagen">Veranstaltungen › Vorlagen</a>.</p>
       ${others.length ? `
         <hr>
         <h3>Oder von einer anderen Veranstaltung übernehmen</h3>
         <div class="row patch-copy">
           <select id="patch-copy-from" aria-label="Veranstaltung">
-            ${others.map((e) => `<option value="${esc(e.id)}">${esc(e.title)}${e.date ? ` – ${esc(fmtDate(e.date))}` : ''} (${plural(patchUsedCount(e), 'Kanal', 'Kanäle')} belegt)</option>`).join('')}
+            ${others.map((e) => `<option value="${esc(e.id)}">${esc(e.title)}${e.date ? `, ${esc(fmtDate(e.date))}` : ''} (${plural(patchUsedCount(e), 'Kanal', 'Kanäle')} belegt)</option>`).join('')}
           </select>
           <button class="btn" data-action="copy-patch">Übernehmen</button>
         </div>` : ''}
@@ -188,16 +188,16 @@ async function patchTables(event, devices) {
   const closed = Boolean(event.returnCheck.completedAt);
   const used = patchUsedCount(event);
   const hc = isHighContrast();
-  const seg = (value, label) => `<button type="button" class="patch-seg-btn ${state.dir === value ? 'on' : ''}" data-action="patch-dir" data-dir="${value}" aria-pressed="${state.dir === value}">${label}</button>`;
+  const seg = (value, label) => `<button type="button" class="${state.dir === value ? 'on' : ''}" data-action="patch-dir" data-dir="${value}" aria-pressed="${state.dir === value}">${label}</button>`;
 
   return `
-    <div class="patch-toolbar">
-      <div class="patch-seg" role="group" aria-label="Anzeigen">${seg('all', 'Alle')}${seg('in', 'Eingänge')}${seg('out', 'Ausgänge')}</div>
+    <div class="tools-row">
+      <div class="switch" role="group" aria-label="Anzeigen">${seg('all', 'Alle')}${seg('in', 'Eingänge')}${seg('out', 'Ausgänge')}</div>
       <label class="toggle"><input type="checkbox" data-change="patch-only-used" ${state.onlyUsed ? 'checked' : ''}> Nur belegte</label>
       <span class="spacer"></span>
-      <button class="btn ${hc ? 'on' : ''}" data-action="toggle-contrast" aria-pressed="${hc}" title="Hoher Kontrast (hell und dunkel) – gilt für die ganze App auf diesem Gerät">${icon('sun')}<span>Kontrast${hc ? ': hoch' : ''}</span></button>
-      <button class="btn" data-action="print-patch">Drucken</button>
-      ${edit ? '<button class="btn" data-action="add-patch-device">+ Gerät</button>' : ''}
+      <button class="btn ${hc ? 'on' : ''}" data-action="toggle-contrast" aria-pressed="${hc}" title="Hoher Kontrast (hell und dunkel), gilt für die ganze App auf diesem Gerät">${icon('sun')}<span>Kontrast${hc ? ': hoch' : ''}</span></button>
+      <button class="btn" data-action="print-patch">${icon('printer')} Drucken</button>
+      ${edit ? `<button class="btn soft" data-action="add-patch-device">${icon('plus')} Gerät</button>` : ''}
     </div>
     <p class="muted small patch-hint">${plural(used, 'Kanal', 'Kanäle')} belegt. ${edit ? 'Gespeichert wird beim Verlassen eines Feldes, Enter springt eine Zeile tiefer.' : ''}</p>
     ${edit ? '' : loginHint('Zum Eintragen')}
@@ -210,13 +210,13 @@ async function patchTables(event, devices) {
           const sum = deviceSummary(d);
           return `<button type="button" class="patch-nav-item" data-action="patch-jump" data-target="${esc(d.id)}">
             ${icon(kindIcon(d))}<span><strong>${esc(d.name)}</strong>
-            <span class="small muted">${[d.inputs ? `${sum.usedIn}/${d.inputs} Ein` : '', d.outputs ? `${sum.usedOut}/${d.outputs} Aus` : ''].filter(Boolean).join(' · ')}</span></span>
+            <span class="small muted">${[d.inputs ? `${sum.usedIn}/${d.inputs} Ein` : '', d.outputs ? `${sum.usedOut}/${d.outputs} Aus` : ''].filter(Boolean).join(', ')}</span></span>
           </button>`;
         }).join('')}
       </nav>` : ''}
     <div class="patch-print-head">
-      <strong>Kanalbelegung · ${esc(event.title)}</strong>
-      <span>${esc([event.date ? fmtDate(event.date) : '', event.location].filter(Boolean).join(' · '))}</span>
+      <strong>Kanalbelegung, ${esc(event.title)}</strong>
+      <span>${esc([event.date ? fmtDate(event.date) : '', event.location].filter(Boolean).join(', '))}</span>
     </div>
     ${edit ? `<datalist id="patch-items">${choices.map((i) => `<option value="${esc(itemLabel(i))}"></option>`).join('')}</datalist>` : ''}
     ${devices.map((d) => deviceHtml(d, { edit, byId })).join('')}`;
@@ -230,13 +230,13 @@ function deviceHtml(device, { edit, byId }) {
     .filter((dir) => state.dir === 'all' || state.dir === dir)
     .filter((dir) => device[dir === 'in' ? 'inputs' : 'outputs'] || device.channels.some((c) => c.dir === dir));
   return `
-    <section class="card pad patch-device ${collapsed ? 'collapsed' : ''}" id="patch-dev-${esc(device.id)}" data-device="${esc(device.id)}" data-version="${device.version}">
+    <section class="panel patch-device ${collapsed ? 'collapsed' : ''}" id="patch-dev-${esc(device.id)}" data-device="${esc(device.id)}" data-version="${device.version}">
       <div class="patch-device-head">
-        <button type="button" class="patch-collapse" data-action="patch-collapse" aria-expanded="${!collapsed}" title="${collapsed ? 'Aufklappen' : 'Einklappen'}">${icon('chevron')}</button>
+        <button type="button" class="patch-collapse" data-action="patch-collapse" aria-expanded="${!collapsed}" title="${collapsed ? 'Aufklappen' : 'Einklappen'}" aria-label="${collapsed ? 'Aufklappen' : 'Einklappen'}">${icon('chevron')}</button>
         <h2>${icon(kindIcon(device))}<span>${esc(device.name)}</span></h2>
         ${model && model.name !== device.name ? `<span class="pill">${esc(model.name)}</span>` : ''}
         <span class="patch-meters">${usageMeter(sum.usedIn, device.inputs, 'Ein')}${usageMeter(sum.usedOut, device.outputs, 'Aus')}</span>
-        ${edit ? '<button class="btn small" data-action="edit-patch-device">Bearbeiten</button>' : ''}
+        ${edit ? `<button class="btn small" data-action="edit-patch-device">${icon('pencil')} Bearbeiten</button>` : ''}
       </div>
       ${collapsed ? '' : `
       ${sum.outside ? `<p class="warn small">${plural(sum.outside, 'Eintrag liegt', 'Einträge liegen')} hinter dem letzten Anschluss (Anzahl wurde verkleinert). Sie bleiben erhalten, bis du sie leerst.</p>` : ''}
@@ -260,7 +260,7 @@ function tableHtml(device, dir, { edit, byId }) {
   const itemLink = (r) => {
     if (!r.itemId) return '';
     const item = byId.get(r.itemId);
-    return item ? `<a class="patch-link" href="#/inventar/${esc(item.id)}" title="Im Inventar öffnen: ${esc(item.name)}" aria-label="Im Inventar öffnen">↗</a>`
+    return item ? `<a class="patch-link" href="#/inventar/${esc(item.id)}" title="Im Inventar öffnen: ${esc(item.name)}" aria-label="Im Inventar öffnen">${icon('chevron')}</a>`
       : '<span class="pill" title="Der verknüpfte Eintrag wurde gelöscht">nicht mehr im Inventar</span>';
   };
   const phantomCell = (r) => {
@@ -291,7 +291,7 @@ function tableHtml(device, dir, { edit, byId }) {
   };
   return `
     <div class="patch-dir patch-dir-${dir}">
-      <h3><span class="patch-dir-tag">${isIn ? 'IN' : 'OUT'}</span>${DIRECTION_LABEL[dir]} <span class="muted small">${usedCount}/${total} belegt</span></h3>
+      <h3><span class="patch-dir-tag">${icon(isIn ? 'arrow-down' : 'arrow-up')}</span>${DIRECTION_LABEL[dir]} <span class="muted small">${usedCount}/${total} belegt</span></h3>
       ${rows.length ? `
       <table class="patch-table ${isIn ? 'is-in' : 'is-out'} ${edit ? 'editable' : ''} ${named ? 'named' : ''}">
         <thead><tr>
@@ -315,7 +315,7 @@ function applyTemplateToDialog(t) {
   form.elements.inputs.disabled = Boolean(model);
   form.elements.outputs.disabled = Boolean(model);
   $('#patch-device-hint').innerHTML = model
-    ? `Anschlüsse aus der Vorlage <strong>${esc(model.name)}</strong> – <b>Ein:</b> ${esc(modelSummary(model, 'in'))}. <b>Aus:</b> ${esc(modelSummary(model, 'out'))}.`
+    ? `Anschlüsse aus der Vorlage <strong>${esc(model.name)}</strong>. <b>Ein:</b> ${esc(modelSummary(model, 'in'))}. <b>Aus:</b> ${esc(modelSummary(model, 'out'))}.`
     : 'z. B. eine zweite Stagebox, ein Funk-Rack oder eine Stagebox mit anderer Anzahl Anschlüsse.';
 }
 
@@ -387,22 +387,22 @@ export async function patchDefaultsCard() {
       <label class="narrow-wide"><span class="pd-label">Typ</span>${kindSelect(deviceKind(d), isAdmin)}</label>
       <label class="narrow"><span class="pd-label">Eingänge</span><input name="inputs" type="number" min="0" max="${MAX_CHANNELS}" inputmode="numeric" value="${d.inputs}" required ${isAdmin ? '' : 'disabled'}></label>
       <label class="narrow"><span class="pd-label">Ausgänge</span><input name="outputs" type="number" min="0" max="${MAX_CHANNELS}" inputmode="numeric" value="${d.outputs}" required ${isAdmin ? '' : 'disabled'}></label>
-      ${isAdmin ? '<button type="button" class="seg ghost" data-action="remove-patch-default" title="Entfernen" aria-label="Entfernen">✕</button>' : ''}
+      ${isAdmin ? `<button type="button" class="seg ghost" data-action="remove-patch-default" title="Entfernen" aria-label="Entfernen">${icon('x')}</button>` : ''}
     </div>`;
   return `
-    <section class="card pad" id="patch-defaults">
+    <section class="panel" id="patch-defaults">
       <h2>Kanalbelegung</h2>
       <p class="muted small">Aus diesen Geräten wählt man beim Anlegen einer Kanalbelegung aus (Reiter „Kanäle“ einer Veranstaltung). Bei einer einzelnen Veranstaltung lässt sich die Anzahl trotzdem noch ändern oder ein Gerät ergänzen.</p>
       <form id="patch-defaults-form">
         <div id="patch-default-rows">${defaults.map(row).join('')}</div>
         ${isAdmin ? `<div class="dialog-actions">
-          <button type="button" class="btn" data-action="add-patch-default">+ Gerät</button>
+          <button type="button" class="btn" data-action="add-patch-default">${icon('plus')} Gerät</button>
           <span class="spacer"></span>
           <button type="button" class="btn primary" data-action="save-patch-defaults">Speichern</button>
         </div>` : '<p class="muted small">Ändern dürfen nur Admins.</p>'}
       </form>
       <h3>Feste Gerätevorlagen</h3>
-      <p class="muted small">Stehen immer zur Auswahl – mit den echten Namen der Anschlüsse.</p>
+      <p class="muted small">Stehen immer zur Auswahl, mit den echten Namen der Anschlüsse.</p>
       ${DEVICE_MODELS.map((m) => `
         <div class="patch-model">
           <strong>${icon(DEVICE_KINDS[m.kind].icon)} ${esc(m.name)}</strong>
@@ -478,7 +478,7 @@ registerActions({
         <label class="narrow-wide"><span class="pd-label">Typ</span><select name="kind">${Object.entries(DEVICE_KINDS).map(([k, v]) => `<option value="${k}" ${k === 'sonstiges' ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
         <label class="narrow"><span class="pd-label">Eingänge</span><input name="inputs" type="number" min="0" max="${MAX_CHANNELS}" inputmode="numeric" value="16" required></label>
         <label class="narrow"><span class="pd-label">Ausgänge</span><input name="outputs" type="number" min="0" max="${MAX_CHANNELS}" inputmode="numeric" value="8" required></label>
-        <button type="button" class="seg ghost" data-action="remove-patch-default" title="Entfernen" aria-label="Entfernen">✕</button>
+        <button type="button" class="seg ghost" data-action="remove-patch-default" title="Entfernen" aria-label="Entfernen">${icon('x')}</button>
       </div>`);
     $('#patch-default-rows .patch-default:last-child input').select();
   },

@@ -349,7 +349,7 @@ export function ablaufSummary(cues = []) {
     sections ? `${sections} ${sections === 1 ? 'Abschnitt' : 'Abschnitte'}` : '',
     lines ? `${lines} Textzeilen` : '',
     teams.length ? `Teams: ${teams.join(', ')}` : '',
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(', ');
 }
 
 // ---------- JSON-Schema (auch unter /ablauf-schema.json) ----------

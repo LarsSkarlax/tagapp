@@ -10,8 +10,7 @@ import { stageTypesCard } from './stage.js';
 
 export async function viewTemplates() {
   return `
-    ${areaHead('Veranstaltungen', AREA_TABS.veranstaltungen, 'vorlagen')}
-    <p class="muted">Was jede neue Veranstaltung mitbekommt. Änderungen hier gelten für neue Kanalbelegungen und Bühnenpläne – bestehende bleiben, wie sie sind.</p>
+    ${areaHead('Veranstaltungen', AREA_TABS.veranstaltungen, 'vorlagen', '', { sub: 'Was jede neue Veranstaltung mitbekommt. Bestehende bleiben, wie sie sind.' })}
     ${await patchDefaultsCard()}
     ${await stageTypesCard()}`;
 }

@@ -20,7 +20,7 @@ import {
 } from '../../shared/script.js';
 import { readAblauf, exportAblauf, ablaufToText, ablaufSummary, aiPrompt } from '../../shared/ablauf.js';
 import { saveFile } from '../storage/file-sync.js';
-import { $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, today, icon, trashToast } from '../ui.js';
+import { $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, today, icon, trashToast, menuButton } from '../ui.js';
 
 let ctx;
 const svc = () => ctx.backend.service;
@@ -30,10 +30,6 @@ export function initScript(context) {
   $('#cue-form').addEventListener('submit', saveCue);
   $('#copy-script-form').addEventListener('submit', submitCopyScript);
   $('#ablauf-form').addEventListener('submit', submitImport);
-  // „⋯“-Menü eines Bausteins: Klick daneben oder auf einen Eintrag schließt es.
-  document.addEventListener('click', (e) => {
-    for (const d of $$('details.cue-more[open]')) if (!d.contains(e.target) || e.target.closest('.menu-item')) d.open = false;
-  });
 }
 
 // Einstellungen dieses Geräts (nur Darstellung).
@@ -44,14 +40,22 @@ const pref = {
 
 // ---------- Bausteine der Darstellung (auch für die Live-Ansicht) ----------
 
-export const teamStyle = (team) => `style="--th:${teamHue(team)}"`;
+/** Farbe eines Teams: Licht, Ton und MAZ/Video haben feste Farben (style.css), alle anderen ihren Farbton. */
+const TEAM_COLOR = { licht: 'licht', ton: 'ton', maz: 'maz', video: 'maz', medien: 'maz' };
+const teamColor = (team) => TEAM_COLOR[String(team).trim().toLowerCase()] ?? 'x';
+export const teamStyle = (team) => `data-tc="${teamColor(team)}" style="--th:${teamHue(team)}"`;
 export const teamPill = (team) => `<span class="team-pill" ${teamStyle(team)}>${esc(team)}</span>`;
-export const cueIcon = (cue) => `<span class="cue-ico" title="${esc(CUE_TYPE[cue.type]?.label ?? '')}" aria-hidden="true">${CUE_TYPE[cue.type]?.icon ?? '🎬'}</span>`;
+const CUE_ICON = {
+  abschnitt: 'folder', szene: 'scene', programm: 'clapper', moderation: 'mic', musik: 'music', rede: 'speech',
+  video: 'video', umbau: 'wrench', pause: 'cup', einlass: 'door', ende: 'flag',
+};
+export const cueTypeIcon = (type) => icon(CUE_ICON[type] ?? 'clapper');
+export const cueIcon = (cue) => `<span class="cue-ico" title="${esc(CUE_TYPE[cue.type]?.label ?? '')}" aria-hidden="true">${cueTypeIcon(cue.type)}</span>`;
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
-/** „👯 Tanz 5b · Chor“ – wer in diesem Baustein auftritt (leer, wenn niemand eingetragen ist). */
+/** „Tanz 5b, Chor“ – wer in diesem Baustein auftritt (leer, wenn niemand eingetragen ist). */
 export const groupsHtml = (cue, { mark = '' } = {}) => (cueGroups(cue).length ? `
-  <span class="cue-groups" title="Auftritt"><span aria-hidden="true">👯</span> ${cueGroups(cue).map((g) => `<span class="group-pill ${mark && same(mark, g) ? 'on' : ''}">${esc(g)}</span>`).join('')}</span>` : '');
+  <span class="cue-groups" title="Auftritt">${icon('users')} ${cueGroups(cue).map((g) => `<span class="group-pill ${mark && same(mark, g) ? 'on' : ''}">${esc(g)}</span>`).join('')}</span>` : '');
 
 /** Die Anweisungen eines Cues. `teams` leer = alle; sonst die anderen nur gezählt. */
 export function cueBlocksHtml(cue, { teams = [], big = false } = {}) {
@@ -63,7 +67,7 @@ export function cueBlocksHtml(cue, { teams = [], big = false } = {}) {
       ${b.ref ? `<span class="cue-ref">${esc(b.ref)}</span>` : ''}
       <span class="cue-text">${esc(b.text)}</span>
     </li>`).join('')}</ul>` : ''}
-    ${others && teams.length ? `<p class="muted small cue-others">+ ${plural(others, 'Anweisung', 'Anweisungen')} für andere Teams</p>` : ''}`;
+    ${others && teams.length ? `<p class="muted small cue-others">Dazu ${plural(others, 'Anweisung', 'Anweisungen')} für andere Teams</p>` : ''}`;
 }
 
 /**
@@ -81,15 +85,15 @@ export function scriptLinesHtml(lines, { teams = [], current = null, clickable =
     const state = current === null ? '' : i === current ? 'is-line' : i < current ? 'is-past' : '';
     const attrs = `data-line="${esc(l.id)}" ${clickable && isStageLine(l) ? 'data-action="live-line" role="button" tabindex="0"' : ''}`;
     if (l.kind === 'tech') {
-      return `<li class="sl sl-tech ${state}" ${teamStyle(l.team)} ${attrs}>${teamPill(l.team)}${l.ref ? ` <span class="cue-ref">${esc(l.ref)}</span>` : ''} <span class="sl-text">${esc(l.text)}</span></li>`;
+      return `<li class="sl sl-tech ${state}" ${teamStyle(l.team)} ${attrs}>${teamPill(l.team)}<span class="sl-text">${l.ref ? `<span class="cue-ref">${esc(l.ref)}</span> ` : ''}${esc(l.text)}</span></li>`;
     }
     if (l.kind === 'direction') return `<li class="sl sl-direction ${state}" ${attrs}><span class="sl-text">${esc(l.text)}</span></li>`;
     return `<li class="sl sl-dialog ${state}" ${attrs}>
-      <span class="sl-speaker" ${teamStyle(l.speaker)}>${esc(l.speaker)}${micOf?.(l.speaker) ? ` <span class="sl-mic" title="Mikrofon">🎙 ${esc(micOf(l.speaker))}</span>` : ''}</span><span class="sl-text">${esc(l.text)}</span></li>`;
+      <span class="sl-speaker" ${teamStyle(l.speaker)}>${esc(l.speaker)}${micOf?.(l.speaker) ? ` <span class="sl-mic" title="Mikrofon">${esc(micOf(l.speaker))}</span>` : ''}</span><span class="sl-text">${esc(l.text)}</span></li>`;
   }).join('')}</ol>`;
 }
 
-/** „42 Zeilen · Romeo, Julia +2 · 3 Technik-Cues“ */
+/** „42 Zeilen, Romeo, Julia und 2 weitere, 3 Technik-Cues“ */
 export function linesSummary(lines = []) {
   if (!lines.length) return '';
   const roles = [];
@@ -97,9 +101,9 @@ export function linesSummary(lines = []) {
   const tech = lines.filter((l) => l.kind === 'tech').length;
   return [
     plural(lines.length, 'Zeile', 'Zeilen'),
-    roles.length ? roles.slice(0, 3).join(', ') + (roles.length > 3 ? ` +${roles.length - 3}` : '') : '',
+    roles.length ? roles.slice(0, 3).join(', ') + (roles.length > 3 ? ` und ${roles.length - 3} weitere` : '') : '',
     tech ? plural(tech, 'Technik-Cue', 'Technik-Cues') : '',
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(', ');
 }
 
 /** „19:05“ bzw. „ca. 19:10“ und „5 Min.“ bzw. „3:42 Min.“ */
@@ -107,12 +111,22 @@ export function cueTimeText(cue, planned) {
   return [
     planned?.time ? `${planned.estimated ? 'ca. ' : ''}${planned.time}` : '',
     durationText(cueSeconds(cue)),
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(', ');
 }
 
 // ---------- Reiter „Ablauf“ ----------
 
 let searchIndex = new Map(); // cue id -> Suchtext (für die Suche ohne neu zu zeichnen)
+
+/** Welcher Baustein ist rechts in der Tafel geöffnet? (je Veranstaltung, nur bis zum Neuladen) */
+const selected = { event: null, cue: null };
+
+/** Die Teams mit eigener Spalte in der Tabelle: die, die am häufigsten vorkommen. */
+function columnTeams(event) {
+  const count = (t) => event.cues.filter((c) => c.blocks.some((b) => same(b.team, t))).length;
+  return scriptTeams(event).map((team, order) => ({ team, n: count(team), order })).filter((x) => x.n)
+    .sort((a, b) => b.n - a.n || a.order - b.order).slice(0, 3).map((x) => x.team);
+}
 
 export function sectionScript(event) {
   const edit = ctx.canEdit();
@@ -120,7 +134,6 @@ export function sectionScript(event) {
   const times = plannedTimes(event.cues);
   const numbers = cueNumbers(event.cues);
   const minutes = totalMinutes(event.cues);
-  const teams = scriptTeams(event);
   const roles = scriptRoles(event);
   const compact = pref.get('scriptCompact', false);
   const collapsed = new Set(pref.get('collapsedSections', []));
@@ -128,44 +141,40 @@ export function sectionScript(event) {
   searchIndex = new Map(event.cues.map((c) => [c.id, cueSearchText(c)]));
   const colors = cueColors(event.cues);
   const colorAttr = (cue) => (colors.get(cue.id) ? `style="--cue-color: ${esc(colors.get(cue.id))}"` : '');
-
-  const liveLinks = `
-    <button class="btn" data-action="ablauf-open" title="Ablauf als Datei exportieren oder z. B. aus einem KI-Ablaufplan importieren">⇅ Import / Export</button>
-    <a class="btn" href="#/live/${esc(event.id)}">${icon('monitor')} Live-Ansicht</a>
-    ${ctx.canRegie() ? `<a class="btn primary" href="#/live/${esc(event.id)}/regie">${icon('clapper')} Regie</a>` : ''}`;
+  const columns = columnTeams(event);
+  if (selected.event !== event.id) Object.assign(selected, { event: event.id, cue: null });
+  const open = event.cues.find((c) => c.id === selected.cue) ?? null;
 
   const tools = (cue, i) => (edit ? `<div class="cue-tools">
-        <button class="seg ghost" data-action="edit-cue" title="Bearbeiten" aria-label="Bearbeiten">✎</button>
-        <button class="seg ghost" data-action="move-cue" data-dir="-1" title="Nach oben" aria-label="Nach oben" ${i === 0 ? 'disabled' : ''}>↑</button>
-        <button class="seg ghost" data-action="move-cue" data-dir="1" title="Nach unten" aria-label="Nach unten" ${i === event.cues.length - 1 ? 'disabled' : ''}>↓</button>
-        <details class="cue-more">
-          <summary class="seg ghost" title="Mehr" aria-label="Mehr: einfügen, kopieren, löschen">${icon('more')}</summary>
-          <div class="cue-menu card">
-            <button class="menu-item" data-action="insert-cue">＋ Baustein danach einfügen</button>
-            <button class="menu-item" data-action="duplicate-cue">⧉ Kopieren</button>
-            <button class="menu-item danger" data-action="delete-cue">✕ Löschen</button>
-          </div>
-        </details>
+        <button class="seg ghost" data-action="edit-cue" title="Bearbeiten" aria-label="Bearbeiten">${icon('pencil')}</button>
+        <button class="seg ghost" data-action="move-cue" data-dir="-1" title="Nach oben" aria-label="Nach oben" ${i === 0 ? 'disabled' : ''}>${icon('arrow-up')}</button>
+        <button class="seg ghost" data-action="move-cue" data-dir="1" title="Nach unten" aria-label="Nach unten" ${i === event.cues.length - 1 ? 'disabled' : ''}>${icon('arrow-down')}</button>
+        ${menuButton(icon('more'), `
+          <button class="menu-item" data-action="insert-cue">${icon('plus')} Danach einfügen</button>
+          <button class="menu-item" data-action="duplicate-cue">${icon('copy')} Kopieren</button>
+          <button class="menu-item danger" data-action="delete-cue">${icon('trash')} Löschen</button>`, { cls: 'cue-more', button: 'seg ghost', label: 'Mehr: einfügen, kopieren, löschen' })}
       </div>` : '');
 
+  const blockText = (blocks) => blocks.map((b) => `${b.ref ? `<span class="cue-ref">${esc(b.ref)}</span> ` : ''}${esc(b.text)}`).join(', ');
   const cueHtml = ({ cue, index: i }, hidden) => {
     const live = i === st.index && st.status === 'running';
+    const rest = cue.blocks.filter((b) => !columns.some((t) => same(t, b.team)));
+    const sub = [cueTimeText(cue, times[i]), cue.lines.length ? plural(cue.lines.length, 'Zeile', 'Zeilen') : ''].filter(Boolean).join(', ');
     return `
-    <li class="card cue ${live ? 'is-current' : ''} ${colors.has(cue.id) ? 'has-color' : ''}" ${colorAttr(cue)} data-cue="${esc(cue.id)}" data-version="${cue.version}" ${hidden ? 'hidden data-collapsed' : ''}>
+    <li class="cue ${live ? 'is-current' : ''} ${cue.id === open?.id ? 'is-open' : ''} ${colors.has(cue.id) ? 'has-color' : ''}" ${colorAttr(cue)} data-cue="${esc(cue.id)}" data-version="${cue.version}" ${hidden ? 'hidden data-collapsed' : ''}>
       <span class="cue-num">${numbers.get(cue.id)}</span>
-      <div class="cue-body">
-        <div class="cue-head">
-          ${cueIcon(cue)}
-          <strong class="cue-title">${esc(cue.title)}</strong>
-          ${live ? '<span class="pill pill-live">Jetzt live</span>' : ''}
-          <span class="cue-time muted small">${esc(cueTimeText(cue, times[i]))}</span>
-        </div>
-        ${compact ? `<p class="muted small cue-meta">${[cue.blocks.length ? plural(cue.blocks.length, 'Anweisung', 'Anweisungen') : '', linesSummary(cue.lines)].filter(Boolean).join(' · ')}</p>` : `
-          ${cue.notes ? `<p class="cue-notes">${esc(cue.notes)}</p>` : ''}
-          ${cueGroups(cue).length ? `<p class="cue-meta">${groupsHtml(cue)}</p>` : ''}
-          ${cueBlocksHtml(cue)}
-          ${cue.lines.length ? `<details class="cue-script"><summary>📜 Textbuch: ${esc(linesSummary(cue.lines))}</summary>${scriptLinesHtml(cue.lines)}</details>` : ''}`}
-      </div>
+      ${cueIcon(cue)}
+      <button class="cue-main" data-action="select-cue" aria-expanded="${cue.id === open?.id}">
+        <strong class="cue-title">${esc(cue.title)}</strong>
+        ${live ? '<span class="pill pill-live">Jetzt live</span>' : ''}
+        ${sub ? `<span class="cue-sub">${esc(sub)}</span>` : ''}
+        ${!compact && cue.notes ? `<span class="cue-sub cue-note">${esc(cue.notes)}</span>` : ''}
+        ${!compact && cueGroups(cue).length ? groupsHtml(cue) : ''}
+      </button>
+      ${compact ? '' : `<div class="cue-cells">
+        ${columns.map((t) => { const mine = cue.blocks.filter((b) => same(b.team, t)); return `<div class="cue-cell ${mine.length ? '' : 'none'}">${teamPill(t)}<span>${blockText(mine)}</span></div>`; }).join('')}
+        ${rest.map((b) => `<div class="cue-cell rest">${teamPill(b.team)}<span>${blockText([b])}</span></div>`).join('')}
+      </div>`}
       ${tools(cue, i)}
     </li>`;
   };
@@ -176,14 +185,12 @@ export function sectionScript(event) {
     const here = st.status === 'running' && st.section?.id === s.id;
     return `
     <li class="cue-section ${here ? 'is-here' : ''} ${s.color ? 'has-color' : ''}" ${colorAttr(s)} data-cue="${esc(s.id)}" data-version="${s.version}" data-section>
-      <button class="section-toggle" data-action="toggle-section" aria-expanded="${!closed}" title="${closed ? 'Aufklappen' : 'Zuklappen'}">${closed ? '▸' : '▾'}</button>
-      <div class="cue-body">
-        <div class="cue-head">
-          <strong class="cue-title">${esc(s.title)}</strong>
-          ${here ? '<span class="pill pill-live">Hier sind wir</span>' : ''}
-          <span class="muted small">${plural(group.cues.length, 'Baustein', 'Bausteine')}</span>
-        </div>
-        ${s.notes && !compact ? `<p class="cue-notes muted">${esc(s.notes)}</p>` : ''}
+      <button class="section-toggle seg ghost" data-action="toggle-section" aria-expanded="${!closed}" title="${closed ? 'Aufklappen' : 'Zuklappen'}" aria-label="${closed ? 'Aufklappen' : 'Zuklappen'}">${icon('chevron')}</button>
+      <div class="cue-main">
+        <strong class="cue-title">${esc(s.title)}</strong>
+        ${here ? '<span class="pill pill-live">Hier sind wir</span>' : ''}
+        <span class="muted">${plural(group.cues.length, 'Baustein', 'Bausteine')}</span>
+        ${s.notes && !compact ? `<span class="cue-sub cue-note">${esc(s.notes)}</span>` : ''}
       </div>
       ${tools(s, group.start)}
     </li>`;
@@ -193,34 +200,73 @@ export function sectionScript(event) {
   const listHtml = groups.map((g) => (g.section ? sectionHtml(g) : '') + g.cues.map((c) => cueHtml(c, g.section && collapsed.has(g.section.id))).join('')).join('');
   const sections = groups.filter((g) => g.section);
 
-  const palette = edit ? `
-    <section class="card pad palette">
+  const addBar = edit ? `
+    <div class="add-bar">
       <strong>Baustein hinzufügen</strong>
-      <div class="chips">${CUE_TYPES.map((t) => `<button class="chip" data-action="add-cue" data-type="${t.id}">${t.icon} ${esc(t.label)}</button>`).join('')}</div>
-      <p class="muted small">Für Theater: „Akt / Abschnitt“ gliedert das Stück, in jede „Szene“ kommt der Text der Rollen.</p>
-    </section>` : '';
+      ${CUE_TYPES.map((t) => `<button class="btn soft small" data-action="add-cue" data-type="${t.id}">${esc(t.label)}</button>`).join('')}
+    </div>` : '';
+  const exchange = `
+    <button class="btn" data-action="ablauf-open" title="Ablauf als Datei exportieren oder z. B. aus einem KI-Ablaufplan importieren">${icon('swap')} Import und Export</button>
+    ${edit ? `<button class="btn" data-action="copy-script" title="Ablauf aus einer anderen Veranstaltung übernehmen">${icon('copy')} Aus anderer Veranstaltung</button>` : ''}`;
 
   return `
-    <div class="toolbar">
-      <p class="muted small">Plant hier vorab den Ablauf: was wann passiert, was Licht, Ton, Stage … dabei tun und – bei Theater – wer welchen Text spricht.
-        Während der Veranstaltung schaltet die Regie weiter, und alle sehen live, wo ihr gerade seid.</p>
-      <div class="toolbar-actions">${liveLinks}</div>
-    </div>
-    ${edit ? '' : loginHint('Um das Live-Script zu bearbeiten,')}
-    ${st.status === 'running' ? `<p class="live-banner"><span class="live-dot"></span> Läuft gerade: <strong>${st.number}. ${esc(st.current?.title ?? '')}</strong>${st.live.by ? ` · Regie: ${esc(st.live.by.name)}` : ''}</p>` : ''}
-    ${event.cues.length ? `
-      <p class="muted small">${plural(playable, 'Baustein', 'Bausteine')}${sections.length ? ` in ${plural(sections.length, 'Abschnitt', 'Abschnitten')}` : ''}${minutes ? ` · ca. ${minutes} Min.` : ''}${roles.length ? ` · ${plural(roles.length, 'Rolle', 'Rollen')}` : ''}${teams.length ? ` · Teams: ${teams.map(teamPill).join(' ')}` : ''}</p>
-      <div class="script-tools">
-        <input type="search" class="script-search" placeholder="Im Ablauf suchen (Titel, Text, Rolle, Cue-Nr.) …" data-input="script-search" aria-label="Im Ablauf suchen">
-        <label class="toggle"><input type="checkbox" data-change="script-compact" ${compact ? 'checked' : ''}> Kompakt</label>
-        ${sections.length > 1 ? `<button class="btn small" data-action="toggle-all-sections">${sections.every((g) => collapsed.has(g.section.id)) ? 'Alle aufklappen' : 'Alle zuklappen'}</button>` : ''}
+    <div class="with-side script-view">
+      <div class="script-main">
+        ${edit ? '' : loginHint('Um den Ablauf zu bearbeiten,')}
+        ${st.status === 'running' ? `<p class="notice live-banner"><span class="live-dot"></span> <span>Läuft gerade: <strong>${st.number}. ${esc(st.current?.title ?? '')}</strong>${st.live.by ? `, Regie: ${esc(st.live.by.name)}` : ''}</span></p>` : ''}
+        ${event.cues.length ? `
+        <div class="toolbar script-tools">
+          <div class="search-field">${icon('search')}<input type="search" class="script-search" placeholder="Titel, Text, Rolle oder Cue-Nummer" data-input="script-search" aria-label="Im Ablauf suchen"></div>
+          <label class="toggle"><input type="checkbox" data-change="script-compact" ${compact ? 'checked' : ''}> Kompakt</label>
+          ${sections.length > 1 ? `<button class="btn" data-action="toggle-all-sections">${sections.every((g) => collapsed.has(g.section.id)) ? 'Alle aufklappen' : 'Alle zuklappen'}</button>` : ''}
+          ${exchange}
+        </div>
+        ${sections.length > 1 ? `<div class="chips section-jump">${sections.map((g) => `<button class="chip small" data-action="jump-section" data-section-id="${esc(g.section.id)}">${esc(g.section.title)}</button>`).join('')}</div>` : ''}
+        <p class="muted script-count">${[
+      `${plural(playable, 'Baustein', 'Bausteine')}${sections.length ? ` in ${plural(sections.length, 'Abschnitt', 'Abschnitten')}` : ''}`,
+      minutes ? `ca. ${minutes} Min.` : '',
+      roles.length ? plural(roles.length, 'Rolle', 'Rollen') : '',
+    ].filter(Boolean).join(', ')}</p>
+        <p class="muted script-nohit" hidden>Nichts gefunden.</p>
+        <div class="cue-table ${edit ? 'can-edit' : ''} ${compact ? 'compact' : ''}" style="--cols: ${Math.max(columns.length, 1)}">
+          ${compact ? '' : `<div class="cue-table-head" aria-hidden="true"><span>Nr.</span><span>Baustein</span><div class="cue-cells">${columns.map((t) => `<div class="cue-cell">${teamPill(t)}</div>`).join('')}</div></div>`}
+          <ol class="cue-list">${listHtml}</ol>
+        </div>` : `
+        <div class="toolbar script-tools">${exchange}</div>
+        <div class="empty">
+          <p>Noch kein Ablauf geplant.</p>
+          <p>Hier steht vorab, was wann passiert, was Licht, Ton und Stage dabei tun und, bei Theater, wer welchen Text spricht. Während der Veranstaltung schaltet die Regie weiter, und alle sehen live, wo ihr gerade seid.</p>
+          ${edit ? `<p>Fang unten mit einem Baustein an, z. B. „Einlass“ oder „Moderation“, für Theater mit „Akt / Abschnitt“ und „Szene“. Oder <button class="link" data-action="ablauf-open">importiere einen fertigen Ablauf</button>, z. B. von einer KI aus dem Skript erstellt.</p>` : ''}
+        </div>`}
+        ${addBar}
       </div>
-      ${sections.length > 1 ? `<div class="chips section-jump">${sections.map((g) => `<button class="chip" data-action="jump-section" data-section-id="${esc(g.section.id)}">${esc(g.section.title)}</button>`).join('')}</div>` : ''}
-      <p class="muted small script-nohit" hidden>Nichts gefunden.</p>
-      <ol class="cue-list">${listHtml}</ol>` : `
-      <p class="empty">Noch kein Ablauf geplant.${edit ? ' Wähle unten einen Baustein, z. B. „Einlass“, „Moderation“ oder für Theater „Akt / Abschnitt“ und „Szene“ – oder <button class="link" data-action="ablauf-open">importiere einen fertigen Ablauf</button> (z. B. von einer KI aus dem Skript erstellt).' : ''}</p>`}
-    ${palette}
-    ${edit ? '<p class="small"><button class="link" data-action="copy-script">Ablauf aus einer anderen Veranstaltung übernehmen …</button></p>' : ''}`;
+      ${open ? cuePanel(open, { number: numbers.get(open.id), planned: times[event.cues.indexOf(open)], edit, own: open.color ?? '' }) : ''}
+    </div>`;
+}
+
+/** Tafel rechts: alles zu einem Baustein auf einen Blick, ohne den Dialog zu öffnen. */
+function cuePanel(cue, { number, planned, edit, own }) {
+  const time = planned?.time ? `${planned.estimated ? 'ca. ' : ''}${planned.time}` : '';
+  const duration = durationText(cueSeconds(cue));
+  const fill = (field, text) => (edit ? `<button class="link" data-action="edit-cue" data-field="${field}">${text}</button>` : '<span class="muted">nicht eingetragen</span>');
+  return `
+    <aside class="side-panel cue-panel" data-cue="${esc(cue.id)}" aria-label="Baustein ${number}">
+      <div class="sp-head">
+        <div><p class="muted">Baustein ${number}, ${esc(CUE_TYPE[cue.type]?.label ?? '')}</p><h2 class="cue-title">${esc(cue.title)}</h2></div>
+        <button class="icon-btn small" data-action="close-cue" title="Schließen" aria-label="Schließen">${icon('x')}</button>
+      </div>
+      <dl class="details">
+        <dt>Beginn</dt><dd>${time || fill('time', 'Eintragen')}</dd>
+        <dt>Dauer</dt><dd>${duration || fill('duration', 'Eintragen')}</dd>
+        <dt>Farbe</dt><dd>${edit ? `<span class="swatches">${CUE_COLORS.map((c) => `<button class="swatch-dot ${c.value === own ? 'on' : ''}" style="--sw: ${esc(c.value)}" data-action="cue-color-set" data-color="${esc(c.value === own ? '' : c.value)}" title="${esc(c.value === own ? `${c.label} (antippen: Farbe entfernen)` : c.label)}" aria-label="${esc(c.label)}" aria-pressed="${c.value === own}"></button>`).join('')}</span>` : own ? `<span class="swatch-dot on" style="--sw: ${esc(own)}"></span>` : '<span class="muted">keine</span>'}</dd>
+        <dt>Auftritt</dt><dd>${cueGroups(cue).length ? groupsHtml(cue) : fill('groups', 'Hinzufügen')}</dd>
+      </dl>
+      ${cue.notes ? `<p class="cue-hint">${icon('info')}<span>${esc(cue.notes)}</span></p>` : ''}
+      ${edit ? `<div class="sp-actions"><button class="btn primary" data-action="edit-cue">${icon('pencil')} Bearbeiten</button></div>` : ''}
+      <h3>Anweisungen</h3>
+      ${cue.blocks.length ? cueBlocksHtml(cue) : '<p class="muted">Keine Anweisungen.</p>'}
+      ${cue.lines.length ? `<h3 class="sp-row">Textbuch <span class="muted">${plural(cue.lines.length, 'Zeile', 'Zeilen')}</span></h3><div class="sp-script">${scriptLinesHtml(cue.lines)}</div>` : ''}
+    </aside>`;
 }
 
 /** Suche im Ablauf: blendet Bausteine aus, ohne neu zu zeichnen. */
@@ -241,7 +287,7 @@ function filterScript(query) {
     if (!q) { li.hidden = li.dataset.collapsed !== undefined; continue; }
     const hit = searchIndex.get(li.dataset.cue)?.includes(q) ?? false;
     li.hidden = !hit;
-    if (hit) { hits += 1; sectionHit = true; const d = $('details', li); if (d) d.open = true; }
+    if (hit) { hits += 1; sectionHit = true; }
   }
   closeSection();
   const none = $('.script-nohit');
@@ -269,7 +315,7 @@ function blockRow(b = {}) {
       <input class="b-team" name="b-team" list="team-options" maxlength="30" required value="${esc(b.team ?? '')}" aria-label="Team" placeholder="Team" data-input="cue-block-team">
       <input class="b-ref" name="b-ref" maxlength="24" value="${esc(b.ref ?? '')}" aria-label="Cue-Nummer" placeholder="Cue-Nr.">
       <textarea class="b-text" name="b-text" rows="2" maxlength="1000" aria-label="Anweisung" placeholder="Was ist zu tun?">${esc(b.text ?? '')}</textarea>
-      <button type="button" class="seg ghost" data-action="remove-cue-block" title="Anweisung entfernen" aria-label="Anweisung entfernen">✕</button>
+      <button type="button" class="seg ghost" data-action="remove-cue-block" title="Anweisung entfernen" aria-label="Anweisung entfernen">${icon('x')}</button>
     </div>`;
 }
 
@@ -282,7 +328,7 @@ function updateScriptInfo() {
 }
 
 /** Unter dem Feld „Dauer“: so hat die App die Eingabe verstanden. */
-const DURATION_INFO = 'Ohne Uhrzeit rechnet die App sie aus dem Baustein davor (Uhrzeit + Dauer) aus. Bei Musik, Tanz oder Video die genaue Länge eintragen (z. B. 3:42) – dann sehen live alle, wie lange es noch läuft.';
+const DURATION_INFO = 'Ohne Uhrzeit rechnet die App sie aus dem Baustein davor (Uhrzeit + Dauer) aus. Bei Musik, Tanz oder Video die genaue Länge eintragen (z. B. 3:42), dann sehen live alle, wie lange es noch läuft.';
 function updateDurationInfo() {
   const input = $('#cue-form [name=duration]');
   const info = $('#cue-duration-info');
@@ -291,8 +337,8 @@ function updateDurationInfo() {
   const bad = sec === undefined;
   input.setCustomValidity(bad ? 'Bitte Minuten (z. B. 5) oder Minuten:Sekunden (z. B. 3:42) eingeben.' : '');
   info.classList.toggle('field-error', bad);
-  info.textContent = bad ? 'Nicht verstanden – bitte Minuten (z. B. 5) oder Minuten:Sekunden (z. B. 3:42) eingeben.'
-    : sec !== null && !/^\d+$/.test(input.value.trim()) ? `= ${sec < 60 ? `${sec} Sek.` : `${Math.floor(sec / 60)} Min.${sec % 60 ? ` ${sec % 60} Sek.` : ''}`} – live sehen alle, wie lange es noch läuft.`
+  info.textContent = bad ? 'Nicht verstanden, bitte Minuten (z. B. 5) oder Minuten:Sekunden (z. B. 3:42) eingeben.'
+    : sec !== null && !/^\d+$/.test(input.value.trim()) ? `= ${sec < 60 ? `${sec} Sek.` : `${Math.floor(sec / 60)} Min.${sec % 60 ? ` ${sec % 60} Sek.` : ''}`}, live sehen alle, wie lange es noch läuft.`
       : DURATION_INFO;
 }
 
@@ -301,11 +347,11 @@ function setDialogType(type) {
   form.dataset.section = CUE_TYPE[type]?.section ? 'yes' : '';
   form.dataset.type = type;
   $('#cue-color-info').textContent = CUE_TYPE[type]?.section
-    ? 'Gilt oben im Fortschrittsbalken der Live-Ansicht für alle Bausteine in diesem Akt, die keine eigene Farbe haben.'
-    : 'So erscheint der Baustein oben im Fortschrittsbalken der Live-Ansicht. Ohne eigene Farbe gilt die des Akts darüber.';
+    ? 'So sind in der Live-Ansicht die Blöcke aller Bausteine in diesem Akt gefüllt, die keine eigene Farbe haben.'
+    : 'So ist der Block dieses Bausteins in der Live-Ansicht und bei der Regie gefüllt. Ohne eigene Farbe gilt die des Akts darüber.';
 }
 
-/** Farbauswahl im Baustein-Dialog: keine · Vorschläge · eigene Farbe. */
+/** Farbauswahl im Baustein-Dialog: keine, Vorschläge oder eigene Farbe. */
 function colorPickerHtml(current = '') {
   const preset = CUE_COLORS.some((c) => c.value === current);
   const custom = current && !preset;
@@ -314,7 +360,7 @@ function colorPickerHtml(current = '') {
       <input type="radio" name="color" value="${esc(value)}" ${(value === current && !custom) || (value === 'custom' && custom) ? 'checked' : ''} aria-label="${esc(label)}">
       ${inner}
     </label>`;
-  return swatch('', 'Keine Farbe', '<span>–</span>')
+  return swatch('', 'Keine Farbe', icon('x'))
     + CUE_COLORS.map((c) => swatch(c.value, c.label)).join('')
     + `<label class="cue-swatch custom" title="Eigene Farbe">
         <input type="radio" name="color" value="custom" ${custom ? 'checked' : ''} aria-label="Eigene Farbe">
@@ -322,7 +368,7 @@ function colorPickerHtml(current = '') {
       </label>`;
 }
 
-async function openCueDialog({ eventId, cueId = null, type = 'programm', afterId = null }) {
+async function openCueDialog({ eventId, cueId = null, type = 'programm', afterId = null, field = '' }) {
   const event = await svc().getEvent(eventId);
   const cue = cueId ? event.cues.find((c) => c.id === cueId) : null;
   if (cueId && !cue) throw new Error('Diesen Baustein gibt es nicht mehr.');
@@ -337,7 +383,7 @@ async function openCueDialog({ eventId, cueId = null, type = 'programm', afterId
   const sectionCount = event.cues.filter(isSection).length;
   const defaultTitle = t === 'programm' ? '' : t === 'abschnitt' ? `${sectionCount + 1}. Akt` : CUE_TYPE[t].label;
   $('h2', dlg).textContent = cue ? 'Baustein bearbeiten' : `Neuer Baustein: ${CUE_TYPE[t]?.label ?? ''}`;
-  form.elements.type.innerHTML = CUE_TYPES.map((x) => `<option value="${x.id}" ${x.id === t ? 'selected' : ''}>${x.icon} ${esc(x.label)}</option>`).join('');
+  form.elements.type.innerHTML = CUE_TYPES.map((x) => `<option value="${x.id}" ${x.id === t ? 'selected' : ''}>${esc(x.label)}</option>`).join('');
   form.elements.title.value = cue?.title ?? defaultTitle;
   form.elements.time.value = cue?.time ?? '';
   form.elements.duration.value = formatDurationInput(cueSeconds(cue));
@@ -361,7 +407,8 @@ async function openCueDialog({ eventId, cueId = null, type = 'programm', afterId
   $('#cue-block-add', dlg).innerHTML = teams.slice(0, 8).map((x) => `<button type="button" class="chip team-chip" ${teamStyle(x)} data-action="add-cue-block" data-team="${esc(x)}">+ ${esc(x)}</button>`).join('')
     + '<button type="button" class="chip" data-action="add-cue-block">+ Anderes Team …</button>';
   dlg.showModal();
-  if (!cue) form.elements.title.select();
+  if (field) form.elements[field]?.focus();
+  else if (!cue) form.elements.title.select();
 }
 
 async function saveCue(e) {
@@ -395,10 +442,10 @@ async function saveCue(e) {
 async function openCopyScript() {
   const id = $('#event-view').dataset.event;
   const events = (await svc().listEvents()).filter((e) => e.id !== id && e.cues?.length);
-  if (!events.length) return toast('Bisher hat keine andere Veranstaltung ein Live-Script.', 'error');
+  if (!events.length) return toast('Bisher hat keine andere Veranstaltung einen Ablauf.', 'error');
   const dlg = $('#copy-script-dialog');
   dlg.dataset.event = id;
-  $('select', dlg).innerHTML = events.map((e) => `<option value="${esc(e.id)}">${esc(e.title)}${e.date ? ` (${esc(fmtDate(e.date))})` : ''} – ${plural(e.cues.length, 'Baustein', 'Bausteine')}</option>`).join('');
+  $('select', dlg).innerHTML = events.map((e) => `<option value="${esc(e.id)}">${esc(e.title)}${e.date ? ` (${esc(fmtDate(e.date))})` : ''}, ${plural(e.cues.length, 'Baustein', 'Bausteine')}</option>`).join('');
   dlg.showModal();
   return undefined;
 }
@@ -440,7 +487,7 @@ function updateImportPreview() {
   if (!text.trim()) { box.innerHTML = ''; return; }
   try {
     const { cues, warnings, title, source } = readAblauf(text);
-    box.innerHTML = `<p class="ablauf-ok">✓ ${source === 'text' ? 'Ablauf-Text' : 'JSON'} erkannt${title ? `: <strong>${esc(title)}</strong>` : ''} – ${esc(ablaufSummary(cues))}</p>
+    box.innerHTML = `<p class="ablauf-ok">${icon('check')} ${source === 'text' ? 'Ablauf-Text' : 'JSON'} erkannt${title ? `: <strong>${esc(title)}</strong>` : ''}, ${esc(ablaufSummary(cues))}</p>
       ${warnings.length ? `<ul class="ablauf-warn">${warnings.slice(0, 6).map((w) => `<li>${esc(w)}</li>`).join('')}${warnings.length > 6 ? `<li>… und ${warnings.length - 6} weitere</li>` : ''}</ul>` : ''}`;
     submit.disabled = false;
   } catch (err) {
@@ -459,7 +506,7 @@ async function submitImport(e) {
   try {
     const result = await svc().importScript(dlg.dataset.event, f.ablauf.value, { mode, fileName: dlg.dataset.fileName });
     dlg.close();
-    toast(`Ablauf importiert: ${ablaufSummary(result.event.cues.slice(mode === 'replace' ? 0 : -result.imported))}.${result.warnings.length ? ` ${plural(result.warnings.length, 'Hinweis', 'Hinweise')} – bitte kurz prüfen.` : ''}`);
+    toast(`Ablauf importiert: ${ablaufSummary(result.event.cues.slice(mode === 'replace' ? 0 : -result.imported))}.${result.warnings.length ? ` ${plural(result.warnings.length, 'Hinweis', 'Hinweise')}, bitte kurz prüfen.` : ''}`);
   } catch (err) { ctx.handleError(err); }
 }
 
@@ -483,7 +530,7 @@ async function copyText(text, done) {
     area.select();
     const ok = document.execCommand?.('copy');
     area.remove();
-    toast(ok ? done : 'Kopieren hat nicht geklappt – bitte den Export als Datei nehmen.', ok ? 'info' : 'error');
+    toast(ok ? done : 'Kopieren hat nicht geklappt, bitte den Export als Datei nehmen.', ok ? 'info' : 'error');
   }
 }
 
@@ -509,7 +556,11 @@ const cueOf = (el) => el.closest('[data-cue]').dataset.cue;
 registerActions({
   'add-cue': (el) => openCueDialog({ eventId: eventIdNow(), type: el.dataset.type }),
   'insert-cue': (el) => openCueDialog({ eventId: eventIdNow(), afterId: cueOf(el), type: $(`[data-cue="${cueOf(el)}"]`)?.dataset.section !== undefined ? 'szene' : 'programm' }),
-  'edit-cue': (el) => openCueDialog({ eventId: eventIdNow(), cueId: cueOf(el) }),
+  'edit-cue': (el) => openCueDialog({ eventId: eventIdNow(), cueId: cueOf(el), field: el.dataset.field }),
+  // Baustein antippen: rechts (am Handy unten) steht alles dazu; noch einmal antippen schließt.
+  'select-cue': (el) => { selected.cue = selected.cue === cueOf(el) ? null : cueOf(el); return ctx.render(); },
+  'close-cue': () => { selected.cue = null; return ctx.render(); },
+  'cue-color-set': (el) => svc().updateCue(eventIdNow(), cueOf(el), { color: el.dataset.color }),
   'move-cue': async (el) => {
     const event = await svc().getEvent(eventIdNow());
     const index = event.cues.findIndex((c) => c.id === cueOf(el));
@@ -585,7 +636,11 @@ registerActions({
 
 registerChanges({
   // Farbe der Zeile passt sich an, während man das Team eintippt.
-  'cue-block-team': (el) => el.closest('.cue-block-row').style.setProperty('--th', teamHue(el.value)),
+  'cue-block-team': (el) => {
+    const row = el.closest('.cue-block-row');
+    row.style.setProperty('--th', teamHue(el.value));
+    row.dataset.tc = teamColor(el.value);
+  },
   'cue-script': () => updateScriptInfo(),
   'cue-duration': () => updateDurationInfo(),
   'cue-type': (el) => setDialogType(el.value),

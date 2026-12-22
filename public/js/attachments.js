@@ -63,7 +63,8 @@ export function fmtBytes(n) {
   return `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
 }
 
-const ICON = { pdf: '📄', image: '🖼️', text: '📝', audio: '🎵', video: '🎬', file: '📎' };
+/** Name des Symbols (icon() in ui.js) je Dateiart. */
+const ICON = { pdf: 'file', image: 'camera', text: 'note', audio: 'music', video: 'video', file: 'clip' };
 export const attachmentIcon = (att) => ICON[attachmentInfo(att.name).kind] ?? ICON.file;
 
 /**

@@ -33,7 +33,7 @@ test('Termine prüfen: sortiert, leere Zeilen weg, Fehler bei Unsinn', () => {
   assert.deepEqual(list.filter((s) => s.type === 'show').map((s) => sessionTitle(event, s)), ['Show 1', 'Show 2', 'Show 3']);
   assert.equal(sessionTitle(event, list.find((s) => s.label)), 'Generalprobe');
   assert.equal(sessionTitle(event, list.find((s) => s.type === 'aufbau')), 'Aufbau');
-  assert.equal(sessionsSummary(event), 'Aufbau · 4 Proben · 3 Shows · Abbau');
+  assert.equal(sessionsSummary(event), 'Aufbau, 4 Proben, 3 Shows, Abbau');
   assert.equal(sessionDays(event).length, 6);
   assert.equal(sanitizeSessions([{ type: 'quatsch', date: '2027-01-01' }])[0].type, 'sonst');
   assert.throws(() => sanitizeSessions([{ date: '1.3.2027' }]), /Datum/);

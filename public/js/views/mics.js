@@ -19,7 +19,7 @@ import {
   MIC_FIELDS, MIC_PREFIXES, MAX_MIC_ROWS,
 } from '../../shared/mics.js';
 import { scriptRoles } from '../../shared/script.js';
-import { $, $$, esc, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, fmtDate, fmtDateTime } from '../ui.js';
+import { $, $$, esc, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, fmtDate, fmtDateTime, icon } from '../ui.js';
 
 let ctx;
 const svc = () => ctx.backend.service;
@@ -44,23 +44,6 @@ export function initMics(context) {
   });
 }
 
-/** Kachel auf der Übersicht. */
-export function micsTile(event) {
-  const s = micSummary(event);
-  if (!s.mics) return { value: '–', sub: ctx.canEdit() ? 'Mikrofone eintragen' : 'Noch nichts eingetragen' };
-  return {
-    value: `${s.assigned}/${s.mics}`,
-    sub: s.free ? `${plural(s.free, 'Mikrofon', 'Mikrofone')} frei` : 'Alle Mikrofone vergeben',
-    tone: s.free ? '' : 'ok',
-  };
-}
-
-/** Zahl am Reiter. */
-export function micsBadge(event) {
-  const s = micSummary(event);
-  return s.mics ? `<span class="count">${s.assigned}/${s.mics}</span>` : '';
-}
-
 // ---------- Reiter ----------
 
 export async function sectionMics(event) {
@@ -70,7 +53,7 @@ export async function sectionMics(event) {
 
 function micsOff() {
   return `
-    <section class="card pad">
+    <section class="panel start-box">
       <h2>Mikrofon-Belegung</h2>
       <p>Für diese Veranstaltung ist die Mikrofon-Belegung ausgeschaltet.</p>
       <p class="muted small">Bei größeren Theaterstücken hilft eine Tabelle, wer welches Mikrofon trägt. Einschalten lässt sie sich auch beim Bearbeiten der Veranstaltung.</p>
@@ -84,9 +67,9 @@ async function micsEmpty(event) {
   const others = events.filter((e) => e.id !== event.id && micRows(e).some(micRowUsed));
   const roles = scriptRoles(event);
   return `
-    <section class="card pad mic-start">
+    <section class="panel start-box">
       <h2>Mikrofone eintragen</h2>
-      <p class="muted">Tragt ein, wer welches Mikrofon trägt – mit Kanal am Pult, Rolle und in welchen Szenen. Teilen sich zwei ein Mikrofon, steht es einfach in zwei Zeilen.</p>
+      <p class="muted">Tragt ein, wer welches Mikrofon trägt, mit Kanal am Pult, Rolle und in welchen Szenen. Teilen sich zwei ein Mikrofon, steht es einfach in zwei Zeilen.</p>
       <h3>Wie viele Mikrofone habt ihr?</h3>
       <form id="mic-start-form" class="row mic-start-row">
         <label class="narrow">Anzahl<input name="count" type="number" min="1" max="${MAX_MIC_ROWS}" value="8" inputmode="numeric"></label>
@@ -97,7 +80,7 @@ async function micsEmpty(event) {
         <button class="btn primary" data-action="mics-create">Mikrofone anlegen</button>
         <button class="btn" data-action="mics-add-row">Einzeln eintragen</button>
       </div>
-      <p class="muted small">Ergibt „Headset 1“, „Headset 2“ … – Namen lassen sich danach in der Tabelle ändern.</p>
+      <p class="muted small">Ergibt „Headset 1“, „Headset 2“ … Namen lassen sich danach in der Tabelle ändern.</p>
       ${roles.length ? `
         <hr>
         <h3>Oder für jede Rolle aus dem Textbuch eine Zeile</h3>
@@ -108,7 +91,7 @@ async function micsEmpty(event) {
         <h3>Oder von einer anderen Veranstaltung übernehmen</h3>
         <div class="row mic-copy">
           <select id="mic-copy-from" aria-label="Veranstaltung">
-            ${others.map((e) => `<option value="${esc(e.id)}">${esc(e.title)}${e.date ? ` – ${esc(fmtDate(e.date))}` : ''} (${plural(micSummary(e).mics, 'Mikrofon', 'Mikrofone')})</option>`).join('')}
+            ${others.map((e) => `<option value="${esc(e.id)}">${esc(e.title)}${e.date ? `, ${esc(fmtDate(e.date))}` : ''} (${plural(micSummary(e).mics, 'Mikrofon', 'Mikrofone')})</option>`).join('')}
           </select>
           <label class="toggle"><input type="checkbox" id="mic-copy-people"> mit Personen und Rollen</label>
           <button class="btn" data-action="mics-copy">Übernehmen</button>
@@ -141,7 +124,7 @@ async function micTable(event) {
   const itemLink = (r) => {
     if (!r.itemId) return '';
     const item = byId.get(r.itemId);
-    return item ? `<a class="patch-link" href="#/inventar/${esc(item.id)}" title="Im Inventar öffnen: ${esc(item.name)}" aria-label="Im Inventar öffnen">↗</a>`
+    return item ? `<a class="patch-link" href="#/inventar/${esc(item.id)}" title="Im Inventar öffnen: ${esc(item.name)}" aria-label="Im Inventar öffnen">${icon('chevron')}</a>`
       : '<span class="pill" title="Der verknüpfte Eintrag wurde gelöscht">nicht mehr im Inventar</span>';
   };
   const key = (r, f) => `mic:${r.id}:${f}`;
@@ -149,7 +132,7 @@ async function micTable(event) {
     const { label, max } = MIC_FIELDS[field];
     return edit
       ? `<input data-field="${field}" data-change="mic-cell" data-focus-key="${esc(key(r, field))}" value="${esc(r[field])}" maxlength="${max}" placeholder="${esc(placeholder)}" aria-label="${esc(label)}"${list ? ` list="${list}" autocomplete="off"` : ''}${field === 'channel' ? ' inputmode="text"' : ''}>`
-      : `<span>${esc(r[field]) || '<span class="muted">–</span>'}</span>`;
+      : `<span>${esc(r[field]) || ''}</span>`;
   };
   const rowHtml = (r, i) => {
     const shared = r.mic && sum.shared.has(norm(r.mic));
@@ -166,15 +149,15 @@ async function micTable(event) {
       <td class="mic-scenes">${cell(r, 'scenes', 'Szenen, z. B. 1–4')}</td>
       <td class="mic-note">${cell(r, 'note', 'Notiz')}</td>
       ${edit ? `<td class="mic-actions">
-        <button type="button" class="seg ghost" data-action="mic-up" title="Nach oben" aria-label="Nach oben" ${i === 0 ? 'disabled' : ''}>↑</button>
-        <button type="button" class="seg ghost" data-action="mic-copy-row" title="Zeile für Wechsel kopieren (gleiches Mikrofon, andere Person)" aria-label="Für Wechsel kopieren">⧉</button>
-        <button type="button" class="seg ghost" data-action="mic-remove" title="Zeile entfernen" aria-label="Zeile entfernen">✕</button>
+        <button type="button" class="seg ghost" data-action="mic-up" title="Nach oben" aria-label="Nach oben" ${i === 0 ? 'disabled' : ''}>${icon('arrow-up')}</button>
+        <button type="button" class="seg ghost" data-action="mic-copy-row" title="Zeile für Wechsel kopieren (gleiches Mikrofon, andere Person)" aria-label="Für Wechsel kopieren">${icon('copy')}</button>
+        <button type="button" class="seg ghost" data-action="mic-remove" title="Zeile entfernen" aria-label="Zeile entfernen">${icon('x')}</button>
       </td>` : ''}
     </tr>`;
   };
 
   return `
-    <div class="patch-toolbar mic-toolbar">
+    <div class="tools-row">
       <span class="mic-stats">
         <span class="mic-stat"><b>${sum.mics}</b> ${sum.mics === 1 ? 'Mikrofon' : 'Mikrofone'}</span>
         <span class="mic-stat ${sum.free ? '' : 'ok'}"><b>${sum.assigned}</b> vergeben</span>
@@ -182,28 +165,28 @@ async function micTable(event) {
         ${sum.shared.size ? `<span class="mic-stat"><b>${sum.shared.size}</b> geteilt</span>` : ''}
       </span>
       <span class="spacer"></span>
-      <button class="btn" data-action="print-mics">Drucken</button>
-      ${edit ? `<button class="btn" data-action="mics-add-row">+ Mikrofon</button>` : ''}
+      <button class="btn" data-action="print-mics">${icon('printer')} Drucken</button>
+      ${edit ? `<button class="btn soft" data-action="mics-add-row">${icon('plus')} Mikrofon</button>` : ''}
     </div>
-    <p class="muted small patch-hint">${edit ? 'Gespeichert wird beim Verlassen eines Feldes, Enter springt eine Zeile tiefer. Teilen sich zwei ein Mikrofon: Zeile mit ⧉ kopieren.' : ''}</p>
+    <p class="muted small patch-hint">${edit ? 'Gespeichert wird beim Verlassen eines Feldes, Enter springt eine Zeile tiefer. Teilen sich zwei ein Mikrofon: Zeile kopieren.' : ''}</p>
     ${edit ? '' : loginHint('Zum Eintragen')}
     ${missingRoles.length ? `
       <div class="mic-notice warn-notice">
         <span><strong>Ohne Mikrofon:</strong> ${plural(missingRoles.length, 'Rolle', 'Rollen')} aus dem Textbuch.</span>
         <span class="chips">${missingRoles.map((r) => (edit
-          ? `<button type="button" class="chip" data-action="mic-add-role" data-role="${esc(r)}" title="In die nächste freie Zeile eintragen">+ ${esc(r)}</button>`
+          ? `<button type="button" class="chip" data-action="mic-add-role" data-role="${esc(r)}" title="In die nächste freie Zeile eintragen">${icon('plus')} ${esc(r)}</button>`
           : `<span class="chip">${esc(r)}</span>`)).join('')}</span>
       </div>` : ''}
-    ${doubles.length ? `<p class="muted small">ℹ︎ Mit mehr als einem Mikrofon: ${esc(doubles.join(', '))}</p>` : ''}
+    ${doubles.length ? `<p class="muted small">Mit mehr als einem Mikrofon: ${esc(doubles.join(', '))}</p>` : ''}
     <div class="patch-print-head">
-      <strong>Mikrofon-Belegung · ${esc(event.title)}</strong>
-      <span>${esc([event.date ? fmtDate(event.date) : '', event.location].filter(Boolean).join(' · '))}</span>
+      <strong>Mikrofon-Belegung, ${esc(event.title)}</strong>
+      <span>${esc([event.date ? fmtDate(event.date) : '', event.location].filter(Boolean).join(', '))}</span>
     </div>
     ${edit ? `
       <datalist id="mic-items">${choices.map((i) => `<option value="${esc(itemLabel(i))}"></option>`).join('')}</datalist>
       <datalist id="mic-people">${people.map((p) => `<option value="${esc(p)}"></option>`).join('')}</datalist>
       ${roles.length ? `<datalist id="mic-roles">${roles.map((r) => `<option value="${esc(r)}"></option>`).join('')}</datalist>` : ''}` : ''}
-    <section class="card pad mic-card">
+    <section class="mic-card">
       <table class="patch-table mic-table ${edit ? 'editable' : ''}">
         <thead><tr>
           <th scope="col" class="mic-n">Nr.</th><th scope="col" class="mic-name">Mikrofon</th><th scope="col" class="mic-channel">Kanal</th>

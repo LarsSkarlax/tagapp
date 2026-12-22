@@ -4,38 +4,35 @@ App der Veranstaltungstechnik-AG am AEG Sankt Augustin: Inventar, Lager, Veranst
 
 ## Bereiche
 
-Die App hat vier Hauptbereiche, jeder mit eigenen Reitern:
+Links steht das Menü (auf dem Handy unten als Leiste, der Knopf „Menü“ öffnet das ganze Menü):
 
-| Bereich | Reiter |
+| Bereich | Seiten |
 |---|---|
-| **Start** | Übersicht und Suche |
-| **Veranstaltungen** | Termine · Orte · Vorlagen (Kanalbelegung, Bühnen-Bausteine) |
-| **Inventar** | Geräte & Material · Lagerorte |
+| **Start** | Nächste Veranstaltung, Noch offen, Ausblick, Suche |
+| **Veranstaltungen** | Termine, Orte, Vorlagen (Kanalbelegung, Bühnen-Bausteine) |
+| **Inventar** | Geräte und Material, Lagerorte, Nachkaufen |
 | **Wissen** | Anleitungen |
+| **Aktuelle Veranstaltung** | Übersicht, Team, Geräte, Bühne, Kanäle, Mikrofone (wenn eingeschaltet), Ablauf, Rückkontrolle, jeweils mit Stand |
 
-Dazu oben rechts **Einstellungen (⚙︎)**: Dieses Gerät · Daten & Sicherung · Benutzer · Verlauf.
-
-Eine Veranstaltung hat ihre Reiter in Arbeitsreihenfolge: **Übersicht** · *Vorbereiten:* Team, Geräte, Bühne, Kanäle, Ablauf · *Danach:* Rückkontrolle. Der Verlauf steht unten auf der Übersicht.
+Darunter **Einstellungen** (Dieses Gerät, Daten und Sicherung, Benutzer, Papierkorb, Verlauf, Systemstatus), das eigene Konto, die Studio-Uhr und Hell/Dunkel.
 
 - **Start:** Die Übersicht beim Öffnen der App.
-  - **Nächste Veranstaltungen** mit Kalenderblatt („Heute“, „in 6 Tagen“) und wie viele Geräte eingeplant sind.
-  - **Rückkontrolle offen:** vergangene Veranstaltungen, bei denen noch nicht alles abgehakt ist, mit Fortschritt.
-  - **Nachkaufen** (Verbrauchsmaterial beim Mindestbestand) und **Nicht einsatzbereit** (defekt / in Reparatur).
-  - **Zuletzt geändert** (angemeldet), Zahlen zum Bestand, Lager und Sets zum Antippen.
-  - Schnell-Knöpfe „+ Veranstaltung“, „+ Gerät / Material“, „+ Anleitung“ (angemeldet).
-  - Die **Suche** steht ganz oben: ein Feld für alles (Name, Hersteller, Modell, Inventar-/Seriennummer, Notizen, Name von Wagen/Box/Set, Anleitungen). Jedes Ergebnis zeigt sofort, **wo das Gerät hingehört**, z. B. „📍 Kabelwagen 1 › Box 3 · rechts“ oder „📍 Technikraum › Funk-Case 1“.
+  - Oben die **laufende oder nächste Veranstaltung** mit Terminen und Knöpfen direkt zu Live-Ansicht, Regie und allen Seiten.
+  - **Noch offen:** was vor der Veranstaltung noch fehlt (freie Plätze im Team, Mikrofone ohne Person, leerer Bühnenplan …), jeweils mit Knopf direkt dorthin.
+  - **Nächste Veranstaltungen** und **Zuletzt geändert** (angemeldet).
+  - **Suche** für alles (Name, Hersteller, Modell, Inventar-/Seriennummer, Notizen, Name von Wagen/Box/Set, Anleitungen) und der Knopf **Neu**. Jedes Ergebnis zeigt sofort, **wo das Gerät hingehört**.
 - **Inventar:** Einträge anlegen, bearbeiten, löschen. Jeder Eintrag hat eine **Art**:
   - *Gerät* – Name, Kategorie, Anzahl, Hersteller, Modell, Inventar-/Seriennummer, Zustand.
-  - *Verbrauchsmaterial* (Gaffa, Batterien, Kabelbinder …) – **Bestand** mit Einheit („Rollen“) und **Mindestbestand**. Auf der Seite des Materials bucht man mit −1/+1 oder „Buchen …“ (entnommen, aufgefüllt, gezählt, mit Notiz). Ist der Bestand beim Mindestbestand oder darunter, erscheint es als „Nachkaufen“ (auf der Startseite und als Filter „⚠︎ Nachkaufen“ im Inventar).
+  - *Verbrauchsmaterial* (Gaffa, Batterien, Kabelbinder …) – **Bestand** mit Einheit („Rollen“) und **Mindestbestand**. Auf der Seite des Materials bucht man mit −1/+1 oder „Buchen …“ (entnommen, aufgefüllt, gezählt, mit Notiz). Ist der Bestand beim Mindestbestand oder darunter, erscheint es als „Nachkaufen“ (eigene Seite im Menü unter Inventar).
   - *Set / Case* – ein fest bestücktes Flight Case. Auf seiner Seite sieht man den **Inhalt**, legt neue Teile an oder legt vorhandene Geräte hinein. Teile eines Sets gehören dorthin, wo das Set steht. Bei Veranstaltungen nimmt man das Set mit einem Haken samt Inhalt mit und hakt es bei der Rückkontrolle mit „✓ Komplett da“ auf einmal ab.
 
   Für alle: **Lagerort** (Wagen/Box oder Set) und Platz, **Notizen**, **Fotos** (Kamera oder Galerie, bis zu 12, werden automatisch verkleinert), verknüpfte **Anleitungen**, Verlauf und die Veranstaltungen, bei denen es dabei war. Filter nach Art, Kategorie und Lagerort. **Excel-Export** (.xlsx) mit den Blättern „Inventar“, „Nach Lagerort“ (Packliste je Wagen/Box), „Nach Kategorie“, „Sets“ (Packliste je Case) und „Nachkaufen“ (Einkaufsliste).
 - **Inventar › Lagerorte:** Lagerorte als Baum, z. B. *Kabelwagen 1* mit *Box 1 – XLR*, *Box 2 – Strom*. Auf der Seite eines Wagens sieht man jede Box mit allem, was hineingehört, und kann direkt Geräte hinzufügen.
-- **Veranstaltungen:** eigener Bereich mit Unter-Reitern
+- **Veranstaltungen:** eigener Bereich, jede Veranstaltung mit eigenen Seiten
   - *Übersicht* (Datum, Beginn, Ort, Notizen)
-  - *Team* (wer ist dabei?): Beim Anlegen legt man fest, wie viele Leute je Rolle gebraucht werden (z. B. 1× Licht, 1× Ton, 3× Auf-/Abbau). Alle bekommen eine **Push-Benachrichtigung** und tragen sich mit „Ich bin dabei“ für eine Rolle ein. Man sieht, welche Plätze besetzt und welche frei sind; „📣 Erinnern“ schickt eine neue Nachricht mit den freien Rollen. Admins können andere ein- und austragen. Offene Plätze stehen auch auf der Startseite unter **„Leute gesucht“** (für alle ohne Benachrichtigungen). Siehe [Push-Benachrichtigungen](#push-benachrichtigungen).
+  - *Team* (wer ist dabei?): Beim Anlegen legt man fest, wie viele Leute je Rolle gebraucht werden (z. B. 1× Licht, 1× Ton, 3× Auf-/Abbau). Alle bekommen eine **Push-Benachrichtigung** und tragen sich mit „Ich bin dabei“ für eine Rolle ein. Man sieht, welche Plätze besetzt und welche frei sind; „Alle erinnern“ schickt eine neue Nachricht mit den freien Rollen. Admins können andere ein- und austragen. Offene Plätze stehen auch auf der Startseite unter **„Noch offen“** (für alle ohne Benachrichtigungen). Siehe [Push-Benachrichtigungen](#push-benachrichtigungen).
   - *Geräte* (was kommt mit, in welcher Anzahl)
-  - *Ablauf* (das Live-Script im Baukasten: Bausteine wie Einlass, Moderation, Musik, Umbau, Pause mit Uhrzeit, Dauer, Hinweis für alle und **Anweisungen je Team** – z. B. Licht „LX 12 – Bühne warm“, Ton „Funk 1 auf“). Während der Veranstaltung schaltet die **Regie** weiter (großer GO-Knopf, Tastatur oder Presenter-Fernbedienung), und alle Geräte zeigen in der **Live-Ansicht** sofort, was jetzt dran ist und was als Nächstes kommt – gefiltert nach den Team-Labels der Person, mit „Dein nächster Einsatz“. Ablauf aus einer anderen Veranstaltung übernehmen geht mit einem Klick. Für **Theater** gibt es Akte/Abschnitte (zuklappbar, mit Suche und Kompakt-Ansicht) und je Szene ein **Textbuch** mit dem Text der Rollen (`NAME: Text`, `(Regieanweisung)`, `@Licht (LX 14): Mondlicht`). Die Regie geht darin Zeile für Zeile weiter, alle Geräte scrollen mit; Schauspieler wählen ihre Rolle und sehen „Dein nächster Text“, die Technik „Gleich für dich“.
+  - *Ablauf* (das Live-Script im Baukasten: Bausteine wie Einlass, Moderation, Musik, Umbau, Pause mit Uhrzeit, Dauer, Hinweis für alle und **Anweisungen je Team** – z. B. Licht „LX 12 – Bühne warm“, Ton „Funk 1 auf“). Während der Veranstaltung schaltet die **Regie** weiter (großer GO-Knopf, Tastatur oder Presenter-Fernbedienung), und alle Geräte zeigen in der **Live-Ansicht** sofort, was jetzt dran ist und was als Nächstes kommt – gefiltert nach den Team-Labels der Person, mit „Dein nächster Einsatz“. Mit „Nach unten“ rutscht die Leiste mit Uhrzeit und Blöcken an den unteren Rand, damit das Textbuch ganz oben steht. Ablauf aus einer anderen Veranstaltung übernehmen geht mit einem Klick. Für **Theater** gibt es Akte/Abschnitte (zuklappbar, mit Suche und Kompakt-Ansicht) und je Szene ein **Textbuch** mit dem Text der Rollen (`NAME: Text`, `(Regieanweisung)`, `@Licht (LX 14): Mondlicht`). Die Regie geht darin Zeile für Zeile weiter, alle Geräte scrollen mit; Schauspieler wählen ihre Rolle und sehen „Dein nächster Text“, die Technik „Gleich für dich“.
   - *Kanäle* (Kanalbelegung von **Mischpult und Stagebox**: beim Anlegen wählt man die Geräte aus – Standard-Geräte oder feste Vorlagen wie das **Allen&Heath SQ5** mit den echten Anschlussnamen (16× XLR, USB, ST3, ST1/ST2 rein; 12× XLR, A/B Out, AES Out raus). Pro Veranstaltung eine Tabelle je Gerät, welcher Ein- und Ausgang wofür benutzt wird – Verwendung, Gerät/Quelle mit Vorschlägen aus dem Inventar, 48 V, Notiz. Anzahl der Ein-/Ausgänge unter Veranstaltungen › Vorlagen bzw. pro Veranstaltung einstellbar, weitere Geräte wie eine zweite Stagebox ergänzbar, von einer anderen Veranstaltung übernehmen, drucken. Übersicht mit Geräte-Leiste, Filter Ein-/Ausgänge, einklappbaren Geräten und hohem Kontrast hell/dunkel.)
   - *Mikrofone* (nur wenn beim Anlegen oder Bearbeiten eingeschaltet, für größere Theaterstücke): Tabelle, wer welches Funkmikrofon trägt – Mikrofon (Vorschläge aus dem Inventar), Kanal, Person, Rolle (Vorschläge aus dem Textbuch), Szenen, Notiz. Mehrere Leute pro Mikrofon für Wechsel, Rollen ohne Mikrofon werden angezeigt, von einer anderen Veranstaltung übernehmen, drucken. In der Live-Ansicht sieht nur, wer das Team „Mikros“ wählt, je Szene die gebrauchten Mikrofone.
   - *Rückkontrolle* (nach der Veranstaltung abhaken: ✓ vorhanden, ✗ fehlt, ! beschädigt, Anzahl zurück, Notiz; bei jedem Gerät steht, wer es wann markiert hat). Sets als Block mit „✓ Komplett da“. Bei Verbrauchsmaterial trägt man ein, wie viel zurückkommt – der Rest gilt als verbraucht und wird beim Abschließen vom Bestand abgebucht.
@@ -44,9 +41,10 @@ Eine Veranstaltung hat ihre Reiter in Arbeitsreihenfolge: **Übersicht** · *Vor
 - **Wissen:** Anleitungen und Tipps der AG („Mischpult einschalten“, „Funkstrecken koppeln“), sortiert nach Bereich (z. B. Licht, Ton, Stage). Einfache Formatierung: `# Überschrift`, `- Liste`, `1. Schritt`, `> Hinweis`, `**fett**`, Links. Anleitungen lassen sich mit Geräten und Sets verknüpfen und erscheinen dann auch auf deren Seite.
   - **Dateien anhängen:** PDF-Handbücher, Fotos, Text, Audio/Video oder beliebige andere Dateien (z. B. Szenen-Dateien vom Pult), bis zu 20 pro Anleitung mit je 25 MB. Hochladen mit „+ Datei“, schon beim Schreiben im Dialog oder am Computer per Ziehen auf die Seite. PDFs, Bilder, Text, Audio und Video lassen sich mit „Ansehen“ direkt in der App öffnen (auf Android-Handys ohne eingebauten PDF-Betrachter öffnet „Öffnen“ die Datei), alles andere wird heruntergeladen. Die Dateinamen werden bei der Suche mit durchsucht.
   - **Mitgeliefert:** Die erste Anleitung „So funktioniert die App“ erklärt alle Funktionen. Sie ist bei jedem neuen Datenbestand dabei und wird bei bestehenden einmalig ergänzt. Sie lässt sich bearbeiten oder löschen (und im Wissen wieder hinzufügen). Der Text steht in `public/shared/guide.js`; wer ihn dort ändert und `GUIDE_REVISION` erhöht, aktualisiert ihn überall, wo niemand ihn selbst bearbeitet hat.
-- **Einstellungen (⚙︎):** **Dieses Gerät** (Benachrichtigungen, Darstellung, Installieren) · **Daten & Sicherung** (Speicherort, Datei, Sicherung) · **Benutzer** mit **Team-Labels** (z. B. Licht, Ton, Stage – mit Übersicht „wer macht was“) · **Verlauf** aller Änderungen.
-- **Dark Mode:** Mond-/Sonnen-Knopf oben oder unter Einstellungen (Automatisch/Dunkel/Hell). Das dunkle Design ist extra gedimmt für die Arbeit hinter der Bühne.
-- **Bedienung je Gerät:** Am Computer stehen die Bereiche oben in der Kopfzeile, auf dem Handy als Leiste unten (mit dem Daumen erreichbar). Dialoge kommen auf dem Handy von unten. Geräte ohne Foto bekommen in Listen ein farbiges Kürzel (Farbe je Kategorie).
+- **Einstellungen:** **Dieses Gerät** (Benachrichtigungen, Darstellung, Installieren) · **Daten & Sicherung** (Speicherort, Datei, Sicherung) · **Benutzer** mit **Team-Labels** (z. B. Licht, Ton, Stage – mit Übersicht „wer macht was“) · **Verlauf** aller Änderungen.
+- **Dark Mode:** Mond-/Sonnen-Knopf links unten im Menü oder unter Einstellungen (Automatisch/Dunkel/Hell). Das dunkle Design ist extra gedimmt für die Arbeit hinter der Bühne.
+- **Bedienung je Gerät:** Am Computer und auf dem iPad quer steht das Menü links, auf dem Handy als Leiste unten (mit dem Daumen erreichbar). Dialoge kommen auf dem Handy von unten.
+- **Schrift:** Geist (SIL Open Font License, `public/fonts/`), liegt in der App und funktioniert auch offline.
 
 ## Push-Benachrichtigungen
 

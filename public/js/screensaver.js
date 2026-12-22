@@ -119,7 +119,7 @@ function tick() {
     for (const n of ['start', 'to-start', 'end', 'to-end']) setTile(n, '--:--');
   } else {
     const day = dayText(x.date, now);
-    setTile('start', x.start ? clockOf(x.start) : '--:--', x.start ? day : `${day} · keine Uhrzeit`);
+    setTile('start', x.start ? clockOf(x.start) : '--:--', x.start ? day : `${day}, keine Uhrzeit`);
     if (x.start) {
       const ms = x.start - now;
       const st = countdownState(ms);

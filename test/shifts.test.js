@@ -92,7 +92,7 @@ test('Text der Benachrichtigung', () => {
   };
   const n = shiftNotification(event, { dateText: 'Sa., 6.12.' });
   assert.equal(n.title, 'Neue Veranstaltung: Sommerkonzert');
-  assert.equal(n.body, 'Sa., 6.12. · 18:30 Uhr · Aula\nGesucht: 3× Auf-/Abbau\nTippen, um dich einzutragen.');
+  assert.equal(n.body, 'Sa., 6.12., 18:30 Uhr, Aula\nGesucht: 3× Auf-/Abbau\nTippen, um dich einzutragen.');
   assert.equal(n.url, '#/veranstaltungen/e1/team');
   assert.equal(n.tag, 'event-e1');
   assert.match(shiftNotification(event, { reminder: true }).title, /^Noch Leute gesucht/);
