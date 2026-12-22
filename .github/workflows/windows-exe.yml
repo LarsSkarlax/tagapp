@@ -1,0 +1,96 @@
+# Baut die fertige Windows-EXE des Servers („TechnikAG-Server.exe“).
+#
+# - Bei jedem Pull Request: bauen, kurz starten und testen. Die EXE hängt als
+#   „Artifact“ am Lauf (Actions → Lauf → unten „TechnikAG-Server“).
+# - Bei jedem Push auf main: zusätzlich als GitHub-Release veröffentlichen.
+#   Download immer unter:
+#   https://github.com/LarsSkarlax/tagapp/releases/latest/download/TechnikAG-Server.exe
+name: Windows-EXE
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-exe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Die Tests laufen auf Linux (wie der bisherige Server, u. a. prüfen sie
+  # Unix-Dateirechte, die es unter Windows nicht gibt).
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: EXE bauen
+        run: npm run build:exe
+
+      - name: EXE kurz starten und prüfen
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force probe | Out-Null
+          Copy-Item dist/TechnikAG-Server.exe probe/
+          $env:BROWSER_OEFFNEN = 'nie'
+          $env:PORT = '3999'
+          $p = Start-Process -FilePath probe/TechnikAG-Server.exe -WorkingDirectory probe -PassThru `
+            -RedirectStandardOutput probe/out.txt -RedirectStandardError probe/err.txt
+          $ok = $false
+          for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
+            Start-Sleep -Seconds 1
+            try {
+              $r = Invoke-WebRequest -UseBasicParsing http://localhost:3999/
+              $ok = $r.StatusCode -eq 200 -and $r.Content -match 'Technik AG'
+            } catch {}
+          }
+          Stop-Process -Id $p.Id -Force
+          Get-Content probe/out.txt, probe/err.txt
+          if (-not $ok) { throw 'Die EXE antwortet nicht.' }
+          if (-not (Test-Path probe/Technik-AG-Daten)) { throw 'Datenordner fehlt.' }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TechnikAG-Server
+          path: dist/TechnikAG-Server.exe
+          retention-days: 14
+
+      - name: Als Release veröffentlichen
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -e "import('./public/shared/releases.js').then(m => console.log(m.APP_VERSION))")
+          TAG="server-v$VERSION"
+          node -e "import('./public/shared/releases.js').then(m => { const r = m.RELEASES[0]; console.log('**' + r.title + '**\n\n' + r.items.map(i => '- ' + i).join('\n') + '\n\n---\n\n**So geht es:** TechnikAG-Server.exe herunterladen, in einen eigenen Ordner legen (z. B. Dokumente\\\\Technik AG) und doppelklicken. Anleitung: siehe README, Abschnitt „Server unter Windows“.') })" > notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/TechnikAG-Server.exe --clobber
+            gh release edit "$TAG" --notes-file notes.md --latest
+          else
+            gh release create "$TAG" dist/TechnikAG-Server.exe --target "$GITHUB_SHA" \
+              --title "Technik AG – Version $VERSION" --notes-file notes.md --latest
+          fi

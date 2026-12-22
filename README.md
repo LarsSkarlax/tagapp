@@ -80,7 +80,7 @@ Der Server liefert Anhänge mit festem Dateityp aus (`nosniff`); HTML, SVG und u
 
 ## Sicherheit
 
-- **Schutz-Header:** Der Server schickt eine Content-Security-Policy (Skripte nur aus Dateien der App, keine Inline-Skripte, kein Einbetten durch fremde Seiten), `nosniff`, `X-Frame-Options`, `Cross-Origin-Opener-Policy` und `Permissions-Policy`. Deshalb steht auch das kleine Start-Skript in `public/js/boot.js` statt im HTML. Ein Test stellt sicher, dass `index.html` ohne Inline-Skripte auskommt.
+- **Schutz-Header:** Der Server schickt eine Content-Security-Policy (Skripte nur aus Dateien der App, keine Inline-Skripte, kein Einbetten durch fremde Seiten), `nosniff`, `X-Frame-Options`, ``Permissions-Policy` und über https auch `Cross-Origin-Opener-Policy`. Deshalb steht auch das kleine Start-Skript in `public/js/boot.js` statt im HTML. Ein Test stellt sicher, dass `index.html` ohne Inline-Skripte auskommt.
 - **Passwörter:** PBKDF2-SHA256 mit 600.000 Durchläufen (OWASP-Empfehlung), ältere Hashes werden beim nächsten Anmelden erneuert. Neue Passwörter brauchen mindestens 8 Zeichen. Wer das eigene Passwort ändert, meldet alle anderen Geräte ab.
 - **Updates:** Dependabot (`.github/dependabot.yml`) meldet sich wöchentlich mit Pull Requests für Updates der Abhängigkeiten. `npm audit` meldet derzeit keine Lücken.
 
@@ -112,6 +112,27 @@ Der Server liefert Anhänge mit festem Dateityp aus (`nosniff`); HTML, SVG und u
 | **Gemeinsamer Server** | Ein kleiner Node.js-Server speichert alles in `data/inventar.json`. Alle Geräte, die die App über den Server öffnen, sehen denselben Stand und bekommen Änderungen der anderen sofort angezeigt (Echtzeit-Kanal). Nötig für das Live-Script auf mehreren Geräten. | Mehrere Geräte gleichzeitig, z. B. beim Abbauen nach einer Veranstaltung. |
 
 Die App erkennt automatisch, ob sie von einem Server geladen wurde. Ältere Datenstände werden beim Laden automatisch ins neue Format übernommen.
+
+## Server unter Windows (fertige EXE)
+
+Am einfachsten läuft der gemeinsame Server auf einem Windows-PC mit **einer einzigen Datei**. Node.js, Befehle oder Vorwissen braucht es dafür nicht.
+
+1. **[TechnikAG-Server.exe herunterladen](https://github.com/LarsSkarlax/tagapp/releases/latest/download/TechnikAG-Server.exe)** (immer die neueste Version, alle Versionen unter [Releases](https://github.com/LarsSkarlax/tagapp/releases)).
+2. In einen **eigenen Ordner** legen, z. B. `Dokumente\Technik AG`. Daneben entstehen der Ordner `Technik-AG-Daten` (alle Daten, Fotos, Anhänge) und die Datei `einstellungen.txt`.
+3. **Doppelklicken.** Beim ersten Mal warnt Windows evtl. „Der Computer wurde durch Windows geschützt“: auf **„Weitere Informationen“** → **„Trotzdem ausführen“** klicken (die EXE ist nicht kostenpflichtig signiert). Fragt die **Firewall**, **„Zugriff zulassen“** anklicken, sonst kommen Handys und iPads nicht an den Server.
+4. Das schwarze Fenster zeigt alles Nötige:
+   - die Adresse **auf diesem PC** (`http://localhost:3000`) und die Adresse **für alle anderen Geräte im WLAN**, z. B. `http://192.168.178.23:3000`, dazu einen **QR-Code** zum Scannen mit dem Handy,
+   - beim ersten Start den **Einrichtungs-Code** für den ersten Admin (der Browser öffnet sich dann von selbst),
+   - wo die Daten liegen.
+5. **Fenster offen lassen**, solange die App gebraucht wird. Schließen beendet den Server. Nicht ins Fenster klicken: Windows hält den Server sonst an (Titel zeigt „Auswählen“) – dann Esc drücken.
+
+- **Update:** neue EXE herunterladen und die alte damit **ersetzen** (gleicher Ordner). Die Daten bleiben.
+- **Sichern:** den Ordner `Technik-AG-Daten` kopieren (oder in der App *Einstellungen › Daten & Sicherung*).
+- **Einstellungen** (Port, fester Einrichtungs-Code, Lesen ohne Anmeldung, Push-Kontakt) stehen kommentiert in `einstellungen.txt`. `#` wegnehmen, Wert ändern, Server neu starten.
+- **Automatisch mit Windows starten:** `Win+R` → `shell:startup` → dort eine Verknüpfung zur EXE ablegen.
+- **Gut zu wissen:** Damit die Adresse gleich bleibt, im Router dem PC eine feste IP geben. Über `http://` im WLAN funktioniert alles außer **Push-Benachrichtigungen** und **„Als App installieren“** – das verlangen die Browser nur über `https://`.
+
+**Selbst bauen:** `npm install`, dann `npm run build:exe` (auf Windows) → `dist/TechnikAG-Server.exe`. GitHub Actions ([.github/workflows/windows-exe.yml](.github/workflows/windows-exe.yml)) baut die EXE bei jedem Pull Request zum Testen und veröffentlicht sie bei jedem Push auf `main` als Release. Der Startpunkt der EXE ist `src/windows/start.js`.
 
 ## Starten
 

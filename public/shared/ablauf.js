@@ -15,6 +15,7 @@
 //        { "type": "abschnitt", "title": "1. Akt" },
 //        { "type": "szene", "title": "Szene 1 – Marktplatz", "time": "19:05", "duration": 12,
 //          "notes": "Hinweis für alle", "color": "#3b82f6",   (Farbe, optional)
+//          "groups": ["Tanz 5b"],                             (wer auftritt, optional)
 //          (sekundengenau, z. B. ein Song mit 3:42: zusätzlich "durationSec": 222)
 //          "blocks": [ { "team": "Licht", "ref": "LX 1", "text": "Bühne warm" } ],   zu Beginn
 //          "lines":  [ { "kind": "dialog", "speaker": "ROMEO", "text": "…" },
@@ -34,6 +35,7 @@
 //      Zeit: 19:05 · Dauer: 12               (je eine Zeile, beides optional; Dauer auch 3:42 = Min:Sek)
 //      Hinweis: Nebel vorher an
 //      Farbe: #3b82f6                        (optional, Farbe im Live-Fortschrittsbalken)
+//      Gruppen: Tanz 5b, Chor                (optional, wer auftritt – Countdown in der Live-Ansicht)
 //      @Licht (LX 1): Bühne warm             -> Anweisung zu Beginn
 //      Textbuch:                             ab hier das Textbuch (wie im Baustein-Dialog)
 //      ROMEO: …
@@ -42,7 +44,7 @@
 
 import {
   CUE_TYPES, CUE_TYPE, LINE_KINDS, MAX_CUES, MAX_DURATION_SEC, sanitizeCue, parseScript, formatScript, isSection,
-  parseDuration, cueSeconds, durationText, cueColorValue,
+  parseDuration, cueSeconds, durationText, cueColorValue, sanitizeGroups, cueGroups, MAX_GROUPS_PER_CUE,
 } from './script.js';
 
 export const ABLAUF_FORMAT = 'technik-ag-ablauf';
@@ -68,6 +70,7 @@ export function cueToExchange(cue, { withIds = true } = {}) {
   }
   if (cue.notes) out.notes = cue.notes;
   if (cue.color) out.color = cue.color;
+  if (!isSection(cue) && cueGroups(cue).length) out.groups = [...cueGroups(cue)];
   if (cue.blocks?.length) out.blocks = cue.blocks.map((b) => ({ ...(withIds ? { id: b.id } : {}), team: b.team, ...(b.ref ? { ref: b.ref } : {}), text: b.text }));
   if (cue.lines?.length) {
     out.lines = cue.lines.map((l) => {
@@ -119,6 +122,7 @@ export function ablaufToText(doc) {
     const seconds = cueSeconds(cue);
     if (seconds !== null) out.push(`Dauer: ${durationText(seconds)}`);
     if (cue.color) out.push(`Farbe: ${cue.color}`);
+    if (cueGroups(cue).length) out.push(`Gruppen: ${cueGroups(cue).map(oneLine).join(', ')}`);
     if (cue.notes) notes(cue.notes);
     for (const b of cue.blocks ?? []) out.push(`@${oneLine(b.team)}${b.ref ? ` (${oneLine(b.ref)})` : ''}: ${oneLine(b.text)}`);
     if (cue.lines?.length) out.push('Textbuch:', formatScript(cue.lines));
@@ -126,7 +130,7 @@ export function ablaufToText(doc) {
   return `${out.join('\n')}\n`;
 }
 
-const FIELD = /^(art|typ|zeit|uhrzeit|beginn|dauer|farbe|hinweis|notiz|notizen)\s*:\s*(.*)$/i;
+const FIELD = /^(art|typ|zeit|uhrzeit|beginn|dauer|farbe|gruppen?|auftritt|hinweis|notiz|notizen)\s*:\s*(.*)$/i;
 const TECH = /^@\s*([^:(]{1,30}?)\s*(?:\(([^)]{0,24})\))?\s*:\s*(.*)$/;
 const SPEAKERISH = /^[^\s:@([\d][^:]{0,39}?\s*:/;
 
@@ -170,6 +174,7 @@ export function parseAblaufText(source = '') {
       if (key === 'art' || key === 'typ') cue.type = value;
       else if (key === 'dauer') cue.duration = value;
       else if (key === 'farbe') cue.color = value;
+      else if (key.startsWith('gruppe') || key === 'auftritt') cue.groups = value;
       else if (key.startsWith('hinweis') || key.startsWith('notiz')) { cue.notes = cue.notes ? `${cue.notes}\n${value}` : value; lastField = 'notes'; }
       else cue.time = value;
       // „Zeit: 19:05 · Dauer: 5“ in einer Zeile
@@ -292,6 +297,8 @@ export function readAblauf(input) {
     }
     let color = '';
     try { color = cueColorValue(c.color); } catch { warnings.push(`${where(i, c)}: Farbe „${c.color}“ nicht verstanden – weggelassen.`); }
+    let groups = [];
+    try { groups = sanitizeGroups(c.groups); } catch (err) { warnings.push(`${where(i, c)}: Gruppen – ${err.message} Weggelassen.`); }
     const blocks = Array.isArray(c.blocks) ? c.blocks.filter((b) => b && typeof b === 'object').map((b) => ({ id: b.id, team: b.team, ref: b.ref, text: b.text })) : [];
     let lines;
     if (typeof c.scriptText === 'string') lines = parseScript(c.scriptText);
@@ -315,6 +322,7 @@ export function readAblauf(input) {
       ...(seconds % 60 ? { durationSec: seconds } : {}),
       notes: c.notes ?? '',
       ...(color ? { color } : {}),
+      ...(groups.length ? { groups } : {}),
       blocks,
       lines,
     };
@@ -376,6 +384,7 @@ export const ABLAUF_SCHEMA = {
         durationSec: { type: 'integer', minimum: 0, maximum: MAX_DURATION_SEC, description: 'Genaue Dauer in Sekunden (optional, z. B. 222 für einen Song mit 3:42). Geht vor duration.' },
         notes: text(2000, 'Hinweis für alle.'),
         color: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$', description: 'Farbe im Fortschrittsbalken der Live-Ansicht, z. B. #3b82f6 (optional). Bei einem Akt gilt sie für alle Bausteine darin ohne eigene Farbe.' },
+        groups: { type: 'array', maxItems: MAX_GROUPS_PER_CUE, items: { type: 'string', maxLength: 40 }, description: 'Wer in diesem Baustein auftritt (optional), z. B. ["Tanz 5b", "Chor"] – keine Rollen im Textbuch. In der Live-Ansicht sieht jede Gruppe, wann sie dran ist.' },
         blocks: { type: 'array', maxItems: 20, items: { $ref: '#/$defs/block' }, description: 'Anweisungen an die Teams zu Beginn des Bausteins.' },
         lines: { type: 'array', maxItems: 1500, items: { $ref: '#/$defs/line' }, description: 'Textbuch: Zeile für Zeile.' },
       },
@@ -440,6 +449,7 @@ Regeln:
 - "blocks" sind Anweisungen an die Teams zu Beginn des Bausteins (Licht-Stimmung, Mikrofone, Requisiten, Umbau).
 - Teams: ${teams.join(', ')} (weitere nur, wenn nötig). "ref" (Cue-Nummer wie "LX 4" oder "SQ 2") nur, wenn sie im Skript steht oder fortlaufend vergeben werden soll.
 - "time" (HH:MM) und "duration" (Minuten) nur angeben, wenn sie bekannt oder gut geschätzt sind.
+- Treten Gruppen ohne Text im Textbuch auf (Tanzgruppe, Chor, Band), sie als "groups" am Baustein angeben, z. B. "groups": ["Tanz 5b"] – nicht als Rollen.
 - Steht bei Musik, Tanz oder Video die genaue Länge im Skript (z. B. „Song 3:42“), sie als "durationSec" in Sekunden angeben (3:42 = 222).
 - Nichts erfinden, was nicht im Skript steht oder sich direkt daraus ergibt (z. B. Blackout am Szenenende, Musik, die im Text vorkommt).
 

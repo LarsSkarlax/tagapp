@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 20;
+export const GUIDE_REVISION = 23;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -134,7 +134,7 @@ Im Reiter **Ablauf** einer Veranstaltung plant ihr vorab, was wann passiert – 
 
 1. Unten bei „Baustein hinzufügen“ eine Art wählen: Akt / Abschnitt, Szene, Programmpunkt, Moderation, Musik / Auftritt, Rede, Video, Umbau, Pause, Einlass oder Ende.
 2. Titel, geplante **Uhrzeit** und **Dauer** eintragen. Fehlt die Uhrzeit, rechnet die App sie aus dem Baustein davor aus („ca. 19:10“). Die Dauer geht in Minuten („5“) oder sekundengenau als Minuten:Sekunden („3:42“) – ideal für **Songs, Tänze und Videos**: Dann sehen live alle, wie lange das Stück noch läuft. Unter **Farbe** kannst du dem Baustein eine Farbe geben – so erscheint er oben im Fortschrittsbalken der Live-Ansicht. Gibst du einem Akt eine Farbe, gilt sie für alle Bausteine darin ohne eigene Farbe.
-3. Einen **Hinweis für alle** schreiben, z. B. „Schulleitung kommt von links“.
+3. Einen **Hinweis für alle** schreiben, z. B. „Schulleitung kommt von links“. Tritt eine Gruppe auf, die keinen Text im Textbuch hat (Tanzgruppe, Chor, Band), sie unter **Wer tritt auf?** eintragen – mehrere mit Komma. Das ist freiwillig und nur für den Gruppen-Bildschirm in der Live-Ansicht (siehe unten).
 4. Unter **Anweisungen je Team** mit „+ Licht“, „+ Ton“, „+ Stage“ … festlegen, was jedes Team tun muss. „Cue-Nr.“ ist z. B. die Nummer am Lichtpult oder der Track.
 5. Mit ↑ ↓ sortieren, mit ＋ einen Baustein dahinter einfügen, mit ⧉ kopieren. Mehrere Leute können gleichzeitig an verschiedenen Bausteinen arbeiten.
 
@@ -155,12 +155,13 @@ So schreibt man das Textbuch – eine Zeile pro Einsatz:
 
 - **Regie** (Admins und Mitglieder mit **Regie-Recht**): großer **GO**-Knopf schaltet zum nächsten Baustein, „◀ Zurück“ einen zurück, „▶ Hierhin“ springt. Am Laptop geht das auch mit Leertaste, Pfeiltasten oder einer **Presenter-Fernbedienung** (Bild↓/Bild↑). Klicken zwei Leute gleichzeitig, wird trotzdem nur einmal weitergeschaltet.
 - Wurde die Musik oder das Video erst nach dem GO gestartet, zählt **⟲ Zeit neu** die Restzeit ab jetzt.
-- Hat ein Baustein ein Textbuch, geht die Regie darin **Zeile für Zeile** weiter: mit ▼ / ▲, den Pfeiltasten ↓ / ↑ oder durch Antippen einer Zeile. Alle Geräte scrollen mit.
+- Hat ein Baustein ein Textbuch, geht die Regie darin **Zeile für Zeile** weiter: mit ▼ / ▲, den Pfeiltasten ↓ / ↑ oder durch Antippen einer Zeile. Dabei zählen nur **Text und Regieanweisungen** – die Technik-Zeilen dazwischen überspringt die Regie (die sind für die Teams). Alle Geräte scrollen ruhig mit.
 - **Live-Ansicht** für die Crew (auch für Gäste), aufgebaut wie ein Show-Monitor:
   - **Kopfleiste** mit Uhrzeit und wie lange die Show schon läuft – hat der laufende Baustein eine Dauer, steht dort auch groß die **Restzeit** (auch im Vollbild), darunter ein **Fortschrittsbalken** über alle Bausteine (rot bzw. groß mit Rahmen = jetzt, blass = erledigt, orange unterstrichen = da hat dein Team etwas zu tun; Bausteine mit eigener Farbe erscheinen in dieser Farbe).
   - **Anweisungen für:** Teams antippen (Licht, Ton …). Angemeldete sehen automatisch die Anweisungen ihrer **Team-Labels** (siehe Einstellungen › Benutzer). „Alle Teams“ zeigt alles.
   - **JETZT**: der laufende Baustein mit Nummer und **Restzeit** („Noch 2:19“, darunter „1:23 von 3:42“; wird zum Schluss gelb und blinkt, bei Überzeit rot) – ohne Dauer steht dort, wie lange er schon läuft, Hinweis für alle, **deine Anweisungen**, **„Gleich für dich“** (z. B. der nächste Lichtwechsel im Text) und das Textbuch mit der Zeile, an der die Regie steht.
   - Rechts daneben (auf dem Handy darunter): **Als Nächstes** – hat dein Team dort etwas zu tun, heißt es **„Achtung · Standby“** und ist orange. Mit Dauer steht dort, in wie vielen Minuten und Sekunden es losgeht. Dazu **„Dein nächster Einsatz“** (auch mit „ca. …“, wenn alle Dauern davor bekannt sind) und die Bausteine **danach**.
+  - **Gerät für eine Gruppe** (z. B. ein iPad hinter der Bühne für die Tanzgruppe): Stehen bei Bausteinen Gruppen unter „Wer tritt auf?“, gibt es rechts neben „Anweisungen für“ ein kleines Auswahlfeld **👯 Für Gruppe …**. Gruppe wählen – das Gerät merkt sie sich. Die Live-Ansicht bleibt wie gewohnt (ohne Technik-Anweisungen), oben steht aber dauerhaft, wann die Gruppe dran ist: „Euer Auftritt: 6. Last Christmas · 3 Bausteine davor“, dann **„Als Nächstes seid ihr dran – bereit machen!“** und **„Ihr seid dran!“**. Sind die Dauern davor eingetragen, steht dort auch ein „ca. 3:20“. Die Bausteine der Gruppe sind im Fortschrittsbalken und in der Liste orange markiert. Zurück: im Auswahlfeld „Keine Gruppe“.
   - Unten der ganze **Ablauf** als Liste mit Uhrzeit, Dauer, den beteiligten Teams und deinen Anweisungen. Erledigte Bausteine werden zugeklappt.
   - **Vollbild** (Knopf oben rechts neben der Uhr): blendet Kopfzeile und Menü der App aus und schaltet das Vollbild des Browsers ein. Auf Laptop und iPad quer passt dann alles Wichtige auf einen Bildschirm – Uhr, Laufzeit, Fortschritt, JETZT mit Anweisungen und Textbuch, Als Nächstes und Danach –, lange Texte scrollen in ihrer Karte. Geht auch in der Regie. Beenden: Knopf „Beenden“ oder Esc. Auf dem iPhone gibt es kein Browser-Vollbild; als App auf dem Home-Bildschirm läuft sie aber ohnehin ohne Browserleiste.
 - Läuft ein Live-Script, steht es auch ganz oben auf der Startseite und als roter **● Live**-Knopf in der Kopfzeile. Der Bildschirm bleibt in der Live-Ansicht an.
@@ -204,10 +205,11 @@ Das Format im Überblick:
 
 - **type:** abschnitt (Akt / Abschnitt), szene, programm, moderation, musik, rede, video, umbau, pause, einlass, ende.
 - **time** (HH:MM) und **duration** (Minuten) sind freiwillig; sekundengenau (z. B. ein Song mit 3:42) zusätzlich **durationSec** in Sekunden (222). **notes** = Hinweis für alle.
+- **groups** = wer in diesem Baustein auftritt (freiwillig), z. B. ["Tanz 5b", "Chor"].
 - **blocks** = Anweisungen an die Teams zu Beginn, mit **ref** = Cue-Nummer am Pult.
 - **lines** = Textbuch: **dialog** (mit **speaker**), **direction** (Regieanweisung), **tech** (Technik-Einsatz an dieser Stelle, mit **team**).
 
-Der **Ablauf-Text** ist dasselbe zum Lesen und Abtippen: \`# 1. Akt\` für einen Abschnitt, \`## Szene 1 – Auf dem Schiff\` für einen Baustein, darunter \`Art: Szene\`, \`Zeit: 19:05\`, \`Dauer: 9\` (oder \`Dauer: 3:42\` = Minuten:Sekunden), \`Farbe: #3b82f6\`, \`Hinweis: …\`, Anweisungen als \`@Licht (LX 10): Blackout\` und nach \`Textbuch:\` der Text wie im Baustein.
+Der **Ablauf-Text** ist dasselbe zum Lesen und Abtippen: \`# 1. Akt\` für einen Abschnitt, \`## Szene 1 – Auf dem Schiff\` für einen Baustein, darunter \`Art: Szene\`, \`Zeit: 19:05\`, \`Dauer: 9\` (oder \`Dauer: 3:42\` = Minuten:Sekunden), \`Farbe: #3b82f6\`, \`Gruppen: Tanz 5b, Chor\`, \`Hinweis: …\`, Anweisungen als \`@Licht (LX 10): Blackout\` und nach \`Textbuch:\` der Text wie im Baustein.
 
 # Kanalbelegung
 
@@ -290,6 +292,7 @@ Unter [Einstellungen](#/einstellungen) (⚙︎):
 
 - **Nur auf diesem Gerät:** Ohne Server speichert die App im Browser. Am Computer kann sie in Chrome/Edge zusätzlich direkt in eine **JSON-Datei** speichern. Auf iPad/Android geht das über „Sicherung speichern“ und „Sicherung einlesen“.
 - **Gemeinsamer Server:** Wird die App über den Server im WLAN geöffnet, sehen alle Geräte denselben Stand. Änderungen der anderen und das Weiterschalten der Regie erscheinen sofort.
+- **Server unter Windows:** Die fertige **TechnikAG-Server.exe** (auf GitHub unter „Releases“) einfach doppelklicken. Das Fenster zeigt die Adresse für alle Geräte im WLAN samt QR-Code und beim ersten Start den Einrichtungs-Code. Die Daten liegen im Ordner „Technik-AG-Daten“ neben der EXE, das Fenster muss offen bleiben.
 - **Fotos und Datei-Anhänge** liegen nur in der App (im Browser bzw. auf dem Server in den Ordnern \`data/bilder\` und \`data/anhaenge\`). Sie sind nicht in der JSON-Datei von „Sicherung speichern“ und nicht im Excel-Export, aber in den automatischen Sicherungen des Servers.
 
 > Ohne Server ist die Anmeldung nur eine Sperre in der App. Wirklich geschützt sind die Daten erst mit dem gemeinsamen Server hinter HTTPS.

@@ -14,6 +14,9 @@
 //     durationSec: 222 (nur bei sekundengenauer Dauer, z. B. Song 3:42; duration ist dann 4),
 //     color: '#e11d48' (optional, Farbe im Fortschrittsbalken der Live-Ansicht; bei Akten erben
 //            die Bausteine darin die Farbe, wenn sie selbst keine haben – siehe cueColors),
+//     groups: ['Tanz 5b', 'Chor'] (optional: wer in diesem Baustein auftritt – Tanzgruppen,
+//            Chor, Band … Keine Rollen im Textbuch, nur für den Countdown „Wann sind wir dran?“
+//            in der Live-Ansicht, siehe nextGroupCue),
 //     blocks: [ { id, team: 'Licht', ref: 'LX 12', text: 'Bühne warm' }, … ],   zu Beginn
 //     lines:  [ Zeile, … ],                                                     Textbuch
 //     version, createdAt, updatedAt, updatedBy }
@@ -54,6 +57,7 @@ export const MAX_CUES = 500;
 export const MAX_BLOCKS_PER_CUE = 20;
 export const MAX_LINES_PER_CUE = 1500;
 export const LINE_KINDS = ['dialog', 'direction', 'tech'];
+export const MAX_GROUPS_PER_CUE = 12;
 
 export const LIVE_STATUSES = ['off', 'running', 'ended'];
 export const LIVE_STATUS_LABEL = { off: 'Noch nicht gestartet', running: 'Live', ended: 'Beendet' };
@@ -292,9 +296,67 @@ export function sanitizeCue(input = {}, newId = () => globalThis.crypto.randomUU
     durationSec: seconds !== null && seconds % 60 ? seconds : null,
     notes: str(input.notes, 'Hinweis für alle', { max: 2000 }),
     color: cueColorValue(input.color),
+    groups: section ? [] : sanitizeGroups(input.groups),
     blocks,
     lines: sanitizeLines(rawLines, oldLines, newId),
   };
+}
+
+// ---------- Auftritts-Gruppen ----------
+
+/**
+ * „Tanz 5b, Chor“ oder ['Tanz 5b', 'Chor'] -> ['Tanz 5b', 'Chor'].
+ * Doppelte (auch in anderer Schreibweise) fallen weg.
+ */
+export function sanitizeGroups(value) {
+  const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,;\n]/) : [];
+  const out = [];
+  for (const g of raw) {
+    const name = str(typeof g === 'string' ? g.replace(/\s+/g, ' ') : '', 'Gruppe', { max: 40 });
+    if (name && !out.some((x) => same(x, name))) out.push(name);
+  }
+  if (out.length > MAX_GROUPS_PER_CUE) throw new ScriptValidationError(`Höchstens ${MAX_GROUPS_PER_CUE} Gruppen pro Baustein.`);
+  return out;
+}
+
+/** Die Gruppen eines Bausteins (ältere Bausteine haben das Feld noch nicht). */
+export const cueGroups = (cue) => (Array.isArray(cue?.groups) ? cue.groups : []);
+
+/** Tritt die Gruppe in diesem Baustein auf? */
+export const cueHasGroup = (cue, group) => Boolean(group) && cueGroups(cue).some((g) => same(g, group));
+
+/** Alle Gruppen im Ablauf (Reihenfolge des ersten Auftritts). */
+export function scriptGroups(event) {
+  const out = [];
+  for (const cue of event.cues ?? []) for (const g of cueGroups(cue)) if (!out.some((x) => same(x, g))) out.push(g);
+  return out;
+}
+
+/**
+ * Wann ist die Gruppe dran? Ab dem laufenden Baustein (vor dem Start ab dem
+ * ersten) der nächste Auftritt:
+ * -> { cue, index, distance (so viele Bausteine kommen noch davor, der laufende mitgezählt),
+ *      now (läuft gerade), later (so viele Auftritte danach noch) }
+ * oder null (kein Auftritt mehr bzw. Show vorbei).
+ */
+export function nextGroupCue(event, group) {
+  if (!group) return null;
+  const st = liveState(event);
+  if (st.status === 'ended') return null;
+  const cues = event.cues ?? [];
+  const from = st.status === 'running' ? st.index : 0;
+  let distance = 0;
+  let hit = null;
+  let later = 0;
+  for (let i = Math.max(0, from); i < cues.length; i++) {
+    if (isSection(cues[i])) continue;
+    if (cueHasGroup(cues[i], group)) {
+      if (hit) later += 1;
+      else hit = { cue: cues[i], index: i, distance, now: st.status === 'running' && i === st.index };
+    }
+    if (!hit) distance += 1;
+  }
+  return hit ? { ...hit, later } : null;
 }
 
 // ---------- Farben ----------
@@ -449,6 +511,26 @@ export function liveState(event) {
   };
 }
 
+/** Text oder Regieanweisung (keine Technik-Zeile): durch diese Zeilen geht die Regie. */
+export const isStageLine = (l) => l?.kind === 'dialog' || l?.kind === 'direction';
+
+/**
+ * Für „Zeile 5 von 30“: nur Text und Regieanweisungen gezählt.
+ * -> { number (0 = noch vor der ersten), total, hasNext, hasPrev }
+ */
+export function stageLinePosition(lines = [], lineIndex = -1) {
+  let number = 0;
+  let total = 0;
+  let hasNext = false;
+  lines.forEach((l, i) => {
+    if (!isStageLine(l)) return;
+    total += 1;
+    if (i <= lineIndex) number += 1;
+    else hasNext = true;
+  });
+  return { number, total, hasNext, hasPrev: lineIndex >= 0 };
+}
+
 /**
  * Der nächste Cue NACH `fromIndex`, bei dem eins der Teams etwas zu tun hat.
  * -> { cue, index, distance (in Bausteinen) } oder null. Ohne Teams immer null.
@@ -550,14 +632,19 @@ export function applyLiveAction(event, { action, cueId, lineId, from, fromLine }
       live.lineId = lineId || null;
       break;
     }
+    // Die Regie geht nur durch Text und Regieanweisungen – die Technik-Zeilen
+    // dazwischen überspringt sie (die sind Sache der Teams).
     case 'nextLine': {
-      if (state.status !== 'running' || !lines.length) break;
-      live.lineId = lines[Math.min(lines.length - 1, state.lineIndex + 1)].id;
+      if (state.status !== 'running') break;
+      const i = lines.findIndex((l, n) => n > state.lineIndex && isStageLine(l));
+      if (i >= 0) live.lineId = lines[i].id;
       break;
     }
     case 'prevLine': {
       if (state.status !== 'running' || !lines.length) break;
-      live.lineId = state.lineIndex > 0 ? lines[state.lineIndex - 1].id : null;
+      let i = state.lineIndex - 1;
+      while (i >= 0 && !isStageLine(lines[i])) i -= 1;
+      live.lineId = i >= 0 ? lines[i].id : null;
       break;
     }
     case 'stop':

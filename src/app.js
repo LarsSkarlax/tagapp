@@ -12,7 +12,8 @@ import { shiftNotification } from '../public/shared/shifts.js';
 import { LoginGuard } from './login-guard.js';
 import { BackupService } from './backup/BackupService.js';
 
-const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+// Die fertige Windows-EXE packt die Dateien woanders hin und übergibt publicDir.
+const defaultPublicDir = () => path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
 /**
  * Baut die Server-App. Der Server ist OPTIONAL: Die Web-App funktioniert auch
@@ -47,6 +48,7 @@ export function createApp(store, {
   imageDir = 'data/bilder', attachmentDir = 'data/anhaenge', pushFile = 'data/push.json', push,
   publicRead = false, setupCode = null, trustProxy = false, loginGuard = new LoginGuard(),
   backupDir = path.join(path.dirname(path.resolve(imageDir)), 'sicherungen'), backups: backupService,
+  publicDir = defaultPublicDir(),
 } = {}) {
   const base = new InventoryService(store);
   const images = new ImageStore(imageDir);
@@ -84,9 +86,12 @@ export function createApp(store, {
     res.set('Referrer-Policy', 'same-origin');
     res.set('X-Frame-Options', 'SAMEORIGIN');
     res.set('Content-Security-Policy', CSP);
-    res.set('Cross-Origin-Opener-Policy', 'same-origin');
     res.set('Permissions-Policy', 'geolocation=(), microphone=(), payment=(), usb=(), camera=(self)');
-    if (req.secure) res.set('Strict-Transport-Security', 'max-age=15552000');
+    // Diese beiden wirken nur über https (über http:// im Schul-WLAN meldet der Browser sonst einen Fehler).
+    if (req.secure) {
+      res.set('Cross-Origin-Opener-Policy', 'same-origin');
+      res.set('Strict-Transport-Security', 'max-age=15552000');
+    }
     next();
   });
   app.use(express.json({ limit: '15mb' }));

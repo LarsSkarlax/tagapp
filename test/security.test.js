@@ -39,7 +39,7 @@ test('Schutz-Header: Skripte nur aus der App, kein Einbetten von fremden Seiten'
     assert.match(csp, /frame-ancestors 'self'/);
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN');
-    assert.equal(res.headers.get('cross-origin-opener-policy'), 'same-origin');
+    assert.equal(res.headers.get('cross-origin-opener-policy'), null, 'nur über https');
     assert.equal(res.headers.get('x-powered-by'), null);
   }
 });

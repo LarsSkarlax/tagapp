@@ -97,6 +97,15 @@
           "pattern": "^#[0-9a-fA-F]{6}$",
           "description": "Farbe im Fortschrittsbalken der Live-Ansicht, z. B. #3b82f6 (optional). Bei einem Akt gilt sie für alle Bausteine darin ohne eigene Farbe."
         },
+        "groups": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "description": "Wer in diesem Baustein auftritt (optional), z. B. [\"Tanz 5b\", \"Chor\"] – keine Rollen im Textbuch. In der Live-Ansicht sieht jede Gruppe, wann sie dran ist."
+        },
         "blocks": {
           "type": "array",
           "maxItems": 20,

@@ -325,6 +325,11 @@
       </div>
       <p class="muted small not-section" id="cue-duration-info">Ohne Uhrzeit rechnet die App sie aus dem Baustein davor (Uhrzeit + Dauer) aus. Bei Musik, Tanz oder Video die genaue Länge eintragen (z. B. 3:42) – dann sehen live alle, wie lange es noch läuft.</p>
       <label>Hinweis für alle<textarea name="notes" rows="2" maxlength="2000" placeholder="z. B. Schulleitung kommt von links auf die Bühne"></textarea></label>
+      <div class="not-section cue-groups-field">
+        <label>Wer tritt auf? (optional)<input name="groups" maxlength="500" autocomplete="off" placeholder="z. B. Tanz 5b, Chor" aria-describedby="cue-groups-info"></label>
+        <div class="chips" id="cue-group-add"></div>
+        <p class="muted small" id="cue-groups-info">Für Tanzgruppen, Chor oder Band – keine Rollen im Textbuch. Mehrere mit Komma trennen. In der Live-Ansicht kann man ein Gerät auf eine Gruppe stellen (Feld „👯 Für Gruppe …“): Oben steht dann immer, wann sie dran ist.</p>
+      </div>
       <fieldset class="cue-color-field">
         <legend>Farbe <span class="muted small">(optional)</span></legend>
         <div class="cue-colors" id="cue-colors" role="radiogroup" aria-label="Farbe"></div>
