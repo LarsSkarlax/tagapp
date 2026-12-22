@@ -11,7 +11,8 @@ import { PushService } from './push/PushService.js';
 import { shiftNotification } from '../public/shared/shifts.js';
 import { LoginGuard } from './login-guard.js';
 
-const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+// Die fertige Windows-EXE packt die Dateien woanders hin und übergibt publicDir.
+const defaultPublicDir = () => path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
 /**
  * Baut die Server-App. Der Server ist OPTIONAL: Die Web-App funktioniert auch
@@ -42,6 +43,7 @@ const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
 export function createApp(store, {
   imageDir = 'data/bilder', attachmentDir = 'data/anhaenge', pushFile = 'data/push.json', push,
   publicRead = false, setupCode = null, trustProxy = false, loginGuard = new LoginGuard(),
+  publicDir = defaultPublicDir(),
 } = {}) {
   const base = new InventoryService(store);
   const images = new ImageStore(imageDir);

@@ -219,3 +219,18 @@ test('Ablauf-Format: Farbe in JSON und Ablauf-Text', () => {
   assert.equal(bad.cues[0].color, undefined);
   assert.match(bad.warnings.join(' '), /Farbe „knallrot“/);
 });
+
+test('Ablauf-Format: Auftritts-Gruppen hin und zurück (JSON und Text)', async () => {
+  const s = new InventoryService(new MemoryStore(), { actor: () => LARS });
+  const ev = await s.createEvent({ title: 'Feier' });
+  await s.addCue(ev.id, { title: 'Tanz', groups: 'Tanz 5b, Chor' });
+  const doc = exportAblauf(await s.getEvent(ev.id));
+  assert.deepEqual(doc.cues[0].groups, ['Tanz 5b', 'Chor']);
+  const text = ablaufToText(doc);
+  assert.match(text, /^Gruppen: Tanz 5b, Chor$/m);
+  assert.deepEqual(readAblauf(text).cues[0].groups, ['Tanz 5b', 'Chor']);
+  assert.deepEqual(readAblauf(JSON.stringify(doc)).cues[0].groups, ['Tanz 5b', 'Chor']);
+  const bad = readAblauf(JSON.stringify({ ...doc, cues: [{ title: 'X', groups: ['y'.repeat(50)] }] }));
+  assert.equal(bad.cues[0].groups, undefined);
+  assert.match(bad.warnings.join(' '), /Gruppen/);
+});

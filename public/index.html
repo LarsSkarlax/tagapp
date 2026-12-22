@@ -19,6 +19,14 @@
       var t = localStorage.getItem('technik-inventar:theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
       if (localStorage.getItem('technik-inventar:contrast') === 'high') document.documentElement.dataset.contrast = 'high';
     } catch (e) {}
+    // crypto.randomUUID gibt es nur über https oder localhost. Im Schul-WLAN läuft der
+    // Server (z. B. die Windows-EXE) aber unter http://192.168…, deshalb hier nachrüsten.
+    if (window.crypto && !crypto.randomUUID) crypto.randomUUID = function () {
+      var b = crypto.getRandomValues(new Uint8Array(16)), h = [];
+      b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+      for (var i = 0; i < 16; i++) h.push((b[i] + 256).toString(16).slice(1));
+      return h.slice(0, 4).join('') + '-' + h.slice(4, 6).join('') + '-' + h.slice(6, 8).join('') + '-' + h.slice(8, 10).join('') + '-' + h.slice(10).join('');
+    };
   </script>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="js/app.js"></script>
@@ -336,6 +344,11 @@
       </div>
       <p class="muted small not-section" id="cue-duration-info">Ohne Uhrzeit rechnet die App sie aus dem Baustein davor (Uhrzeit + Dauer) aus. Bei Musik, Tanz oder Video die genaue Länge eintragen (z. B. 3:42) – dann sehen live alle, wie lange es noch läuft.</p>
       <label>Hinweis für alle<textarea name="notes" rows="2" maxlength="2000" placeholder="z. B. Schulleitung kommt von links auf die Bühne"></textarea></label>
+      <div class="not-section cue-groups-field">
+        <label>Wer tritt auf? (optional)<input name="groups" maxlength="500" autocomplete="off" placeholder="z. B. Tanz 5b, Chor" aria-describedby="cue-groups-info"></label>
+        <div class="chips" id="cue-group-add"></div>
+        <p class="muted small" id="cue-groups-info">Für Tanzgruppen, Chor oder Band – keine Rollen im Textbuch. Mehrere mit Komma trennen. In der Live-Ansicht kann man ein Gerät auf eine Gruppe stellen (Feld „👯 Für Gruppe …“): Oben steht dann immer, wann sie dran ist.</p>
+      </div>
       <fieldset class="cue-color-field">
         <legend>Farbe <span class="muted small">(optional)</span></legend>
         <div class="cue-colors" id="cue-colors" role="radiogroup" aria-label="Farbe"></div>
