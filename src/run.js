@@ -35,6 +35,8 @@ export function readConfig(env = process.env, defaults = {}) {
     attachmentDir: get('ATTACHMENT_DIR') ?? path.join(dataDir, 'anhaenge'),
     // Push-Abos der Geräte und der Schlüssel des Servers (nicht in der Sicherung).
     pushFile: get('PUSH_FILE') ?? path.join(dataDir, 'push.json'),
+    // Automatische Sicherungen (Zeitplan stellen Admins in der App ein).
+    backupDir: get('BACKUP_DIR') ?? path.join(dataDir, 'sicherungen'),
     publicRead: PUBLIC_READ,
     trustProxy: TRUST_PROXY,
     // Den ersten Admin darf nur anlegen, wer diesen Code kennt. Ohne SETUP_CODE
@@ -51,6 +53,7 @@ export function startServer(config, { publicDir } = {}) {
   const store = new JsonFileStore(config.dataFile);
   const app = createApp(store, {
     imageDir: config.imageDir, attachmentDir: config.attachmentDir, pushFile: config.pushFile,
+    ...(config.backupDir ? { backupDir: config.backupDir } : {}),
     publicRead: config.publicRead, setupCode: config.setupCode, trustProxy: config.trustProxy,
     ...(publicDir ? { publicDir } : {}),
   });
@@ -63,8 +66,11 @@ export function startServer(config, { publicDir } = {}) {
       try {
         hasUsers = !!(await store.read()).users?.length;
       } catch { /* Datei kaputt – meldet sich beim ersten Zugriff */ }
+      // Jede Minute: fällige Sicherung anlegen und abgelaufene Einträge im Papierkorb löschen.
+      app.locals.backups.start({ onTick: () => app.locals.purgeTrash() });
       const stop = () => {
         app.locals.liveHub.close();
+        app.locals.backups.stop();
         server.close(() => process.exit(0));
         setTimeout(() => process.exit(0), 2000).unref();
       };

@@ -45,7 +45,7 @@
 //     Stand speichern will, bekommt einen ConflictError statt still die
 //     Änderung eines anderen zu überschreiben.
 
-import { hashPassword, verifyPassword, randomHex, sha256 } from './auth.js';
+import { hashPassword, verifyPassword, needsRehash, randomHex, sha256 } from './auth.js';
 import { GUIDE_ID, GUIDE_REVISION, guideArticle } from './guide.js';
 import { sanitizeCue, emptyLive, applyLiveAction, MAX_CUES, liveState } from './script.js';
 import { readAblauf, exportAblauf, cueToExchange } from './ablauf.js';
@@ -60,6 +60,8 @@ import {
   presetElements, VENUE_PRESETS, MAX_VENUES, MAX_PLANS, MAX_ELEMENTS, stagePlans,
 } from './stage.js';
 import { micFields, newMicRow, MAX_MIC_ROWS, micRowUsed } from './mics.js';
+import { isTrashExpired, trashSummary, trashFiles, trashTypeLabel } from './trash.js';
+import { backupSettings, sanitizeBackupSettings as checkBackupSettings, backupSettingsText } from './backup.js';
 
 export const SCHEMA_VERSION = 7;
 
@@ -136,6 +138,8 @@ export const SUGGESTED_TEAMS = ['Licht', 'Ton', 'Mikros', 'Stage', 'Video', 'Lei
 const MAX_TEAMS = 10;
 
 const SESSION_DAYS = 30;
+// Gilt nur für neue Passwörter; bestehende kürzere funktionieren weiter.
+export const MIN_PASSWORD = 8;
 const MAX_HISTORY = 5000;
 
 export class ValidationError extends Error {
@@ -160,7 +164,7 @@ export function emptyData() {
   return {
     schemaVersion: SCHEMA_VERSION, revision: 0,
     // Ein frischer Bestand bringt die Anleitung zur App gleich mit.
-    items: [], locations: [], events: [], venues: [], articles: [guideArticle(now())], users: [], sessions: [], history: [],
+    items: [], locations: [], events: [], venues: [], articles: [guideArticle(now())], users: [], sessions: [], history: [], trash: [],
   };
 }
 
@@ -518,7 +522,7 @@ function sanitizeUsername(value) {
 }
 
 function checkPassword(pw) {
-  if (typeof pw !== 'string' || pw.length < 6) throw new ValidationError('Das Passwort muss mindestens 6 Zeichen lang sein.');
+  if (typeof pw !== 'string' || pw.length < MIN_PASSWORD) throw new ValidationError(`Das Passwort muss mindestens ${MIN_PASSWORD} Zeichen lang sein.`);
   if (pw.length > 200) throw new ValidationError('Das Passwort ist zu lang.');
   return pw;
 }
@@ -648,6 +652,22 @@ export class InventoryService {
     if (data.history.length > MAX_HISTORY) data.history.splice(0, data.history.length - MAX_HISTORY);
   }
 
+  /** Legt einen gelöschten Datensatz in den Papierkorb (shared/trash.js). -> id des Eintrags */
+  #toTrash(data, user, type, record, ctx = {}) {
+    data.trash ??= [];
+    const entry = {
+      id: newId(), type, entityId: record.id, name: record.name ?? record.title ?? '',
+      deletedAt: now(), deletedBy: userRef(user), data: structuredClone(record), ctx,
+    };
+    data.trash.unshift(entry);
+    return entry.id;
+  }
+
+  /** Nur zum Prüfen von Rechten von außen (z. B. Sicherungen auf dem Server). */
+  async assertAdmin() {
+    return this.#requireAdmin();
+  }
+
   // ======================= Anmeldung & Benutzer =======================
 
   async hasUsers() {
@@ -682,8 +702,11 @@ export class InventoryService {
     if (!user || !ok) throw new AuthError('Benutzername oder Passwort falsch.');
     const token = randomHex(32);
     const tokenHash = await sha256(token);
+    // Ältere Passwort-Hashes mit weniger Durchläufen still auf den neuen Stand bringen.
+    const rehash = needsRehash(user.password) ? await hashPassword(String(password)) : null;
     await this.store.transaction((data) => {
       const ts = Date.now();
+      if (rehash) { const u = data.users.find((x) => x.id === user.id); if (u) u.password = rehash; }
       data.sessions = data.sessions.filter((s) => s.expiresAt > ts);
       data.sessions.push({ tokenHash, userId: user.id, createdAt: new Date(ts).toISOString(), expiresAt: ts + SESSION_DAYS * 86400000 });
     });
@@ -737,9 +760,10 @@ export class InventoryService {
    * ändern. Alle anderen (auch Gäste) nur den eigenen Namen, die eigenen
    * Labels und das eigene Passwort (dafür muss das aktuelle Passwort
    * mitgeschickt werden). Setzt ein Admin ein Passwort neu, werden alle
-   * Geräte dieser Person abgemeldet.
+   * Geräte dieser Person abgemeldet. Ändert man das eigene Passwort, werden
+   * alle ANDEREN Geräte abgemeldet (`keepToken` = Anmeldung dieses Geräts).
    */
-  async updateUser(id, input = {}, expectedVersion) {
+  async updateUser(id, input = {}, expectedVersion, { keepToken = null } = {}) {
     const actor = await this.#requireLogin();
     const isAdmin = actor.role === 'admin';
     const self = actor.id === id;
@@ -758,6 +782,7 @@ export class InventoryService {
       }
       pw = await hashPassword(input.password);
     }
+    const keepHash = keepToken ? await sha256(keepToken) : null;
 
     return this.store.transaction((data) => {
       const user = find(data.users, id, 'Benutzer');
@@ -785,7 +810,7 @@ export class InventoryService {
       if (pw) {
         user.password = pw;
         changes.push('Passwort geändert');
-        if (!self) data.sessions = data.sessions.filter((s) => s.userId !== user.id);
+        data.sessions = data.sessions.filter((s) => s.userId !== user.id || (self && s.tokenHash === keepHash));
       }
       if (!data.users.some((u) => u.active && u.role === 'admin')) {
         throw new ValidationError('Es muss mindestens einen aktiven Admin geben.');
@@ -873,11 +898,12 @@ export class InventoryService {
       const moved = data.items.filter((i) => i.locationId === id);
       for (const item of moved) { item.locationId = location.parentId; touch(item, user); }
       data.locations = data.locations.filter((l) => l.id !== id);
+      const trashId = this.#toTrash(data, user, 'location', location, { path, movedIds: moved.map((i) => i.id) });
       this.#log(data, user, {
         type: 'location', entityId: id, entityName: path, action: 'delete', relatedIds: moved.map((i) => i.id),
         text: moved.length ? `Lagerort gelöscht, ${moved.length} Geräte eine Ebene höher verschoben` : 'Lagerort gelöscht',
       });
-      return { id, movedItems: moved.length };
+      return { id, movedItems: moved.length, trashId };
     });
   }
 
@@ -931,16 +957,22 @@ export class InventoryService {
       data.items = data.items.filter((i) => i.id !== id);
       // Teile eines gelöschten Sets bleiben dort, wo das Set lag.
       const contents = data.items.filter((i) => i.setId === id);
+      const trashCtx = {
+        contents: contents.map((c) => ({ id: c.id, locationId: c.locationId ?? null })),
+        articleIds: data.articles.filter((a) => a.itemIds.includes(id)).map((a) => a.id),
+      };
       for (const c of contents) { c.setId = null; c.locationId = item.locationId ?? null; touch(c, user); }
       for (const a of data.articles) a.itemIds = a.itemIds.filter((x) => x !== id);
+      const trashId = this.#toTrash(data, user, 'item', item, trashCtx);
       this.#log(data, user, {
         type: 'item', entityId: id, entityName: item.name, action: 'delete', relatedIds: contents.map((c) => c.id),
         text: item.kind === 'set'
           ? `Set gelöscht${contents.length ? `, ${contents.length} Teile liegen jetzt direkt am Lagerort des Sets` : ''}`
           : `${KIND_LABEL[item.kind] ?? 'Gerät'} gelöscht`,
       });
-      // Die Fotos selbst liegen woanders; der Aufrufer räumt sie anhand dieser Liste weg.
-      return { id, images: item.images ?? [], movedItems: contents.length };
+      // Die Fotos bleiben, solange das Gerät im Papierkorb liegt. `images` ist
+      // deshalb leer (ältere Aufrufer räumen anhand dieser Liste Fotos weg).
+      return { id, images: [], movedItems: contents.length, trashId };
     });
   }
 
@@ -1127,8 +1159,9 @@ export class InventoryService {
     return this.store.transaction((data) => {
       const event = find(data.events, id, 'Veranstaltung');
       data.events = data.events.filter((e) => e.id !== id);
+      const trashId = this.#toTrash(data, user, 'event', event);
       this.#log(data, user, { type: 'event', entityId: id, entityName: event.title, action: 'delete', text: 'Veranstaltung gelöscht' });
-      return { id };
+      return { id, trashId };
     });
   }
 
@@ -1429,6 +1462,7 @@ export class InventoryService {
       const index = event.cues.findIndex((c) => c.id === cueId);
       if (index < 0) throw new NotFoundError('Baustein nicht gefunden.');
       const [cue] = event.cues.splice(index, 1);
+      this.#toTrash(data, user, 'cue', cue, { eventId, eventTitle: event.title, index });
       // Steht die Regie gerade auf diesem Cue, geht es mit dem nächsten weiter.
       if (event.live.cueId === cueId) {
         const next = event.cues[index] ?? event.cues[index - 1] ?? null;
@@ -1692,6 +1726,7 @@ export class InventoryService {
       const event = find(data.events, eventId, 'Veranstaltung');
       const patch = this.#patchOf(event);
       const device = find(patch.devices, deviceId, 'Gerät');
+      this.#toTrash(data, user, 'patchDevice', device, { eventId, eventTitle: event.title, index: patch.devices.indexOf(device) });
       patch.devices = patch.devices.filter((d) => d.id !== deviceId);
       this.#patchLog(data, user, event, `Kanalbelegung: Gerät „${device.name}“ entfernt`);
       return event;
@@ -1909,8 +1944,9 @@ export class InventoryService {
         }
       }
       data.venues = data.venues.filter((v) => v.id !== id);
+      const trashId = this.#toTrash(data, user, 'venue', venue);
       this.#log(data, user, { type: 'venue', entityId: id, entityName: venue.name, action: 'delete', text: 'Ort gelöscht' });
-      return { id };
+      return { id, trashId };
     });
   }
 
@@ -2013,6 +2049,7 @@ export class InventoryService {
       const event = find(data.events, eventId, 'Veranstaltung');
       const stage = this.#stageOf(event);
       const plan = find(stage.plans, planId, 'Bühnenplan');
+      this.#toTrash(data, user, 'stagePlan', plan, { eventId, eventTitle: event.title, index: stage.plans.indexOf(plan) });
       stage.plans = stage.plans.filter((p) => p.id !== planId);
       this.#stageLog(data, user, event, `Bühnenplan „${plan.name}“ gelöscht`);
       return event;
@@ -2182,9 +2219,10 @@ export class InventoryService {
       const article = find(data.articles, id, 'Anleitung');
       checkVersion(article, expectedVersion, 'Diese Anleitung');
       data.articles = data.articles.filter((a) => a.id !== id);
+      const trashId = this.#toTrash(data, user, 'article', article);
       this.#log(data, user, { type: 'article', entityId: id, entityName: article.title, action: 'delete', relatedIds: article.itemIds, text: 'Anleitung gelöscht' });
-      // Die Dateien selbst liegen woanders; der Aufrufer räumt sie anhand dieser Liste weg.
-      return { id, attachments: article.attachments ?? [] };
+      // Die Dateien bleiben, solange die Anleitung im Papierkorb liegt.
+      return { id, attachments: [], trashId };
     });
   }
 
@@ -2249,6 +2287,206 @@ export class InventoryService {
     return null;
   }
 
+  // ======================= Papierkorb =======================
+  // Siehe shared/trash.js. Ansehen und wiederherstellen dürfen alle, die
+  // ändern dürfen. Endgültig löschen und leeren nur Admins.
+
+  async listTrash() {
+    await this.#requireUser();
+    const { trash = [] } = await this.store.read();
+    return trash.filter((e) => !isTrashExpired(e)).map(trashSummary);
+  }
+
+  /**
+   * Legt einen Eintrag zurück. `id` ist die id des Papierkorb-Eintrags oder
+   * die des gelöschten Datensatzes (dann der zuletzt gelöschte). Liefert
+   * { type, id, name, eventId? }.
+   */
+  async restoreTrash(id) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      data.trash ??= [];
+      const entry = data.trash.find((e) => e.id === id) ?? data.trash.find((e) => e.entityId === id);
+      if (!entry || isTrashExpired(entry)) throw new NotFoundError('Das liegt nicht (mehr) im Papierkorb.');
+      const result = this.#restore(data, user, entry);
+      data.trash = data.trash.filter((e) => e !== entry);
+      return result;
+    });
+  }
+
+  #restore(data, user, entry) {
+    const record = structuredClone(entry.data);
+    const ctx = entry.ctx ?? {};
+    const ts = now();
+    const exists = (list) => list.some((r) => r.id === record.id);
+    const already = () => new ValidationError(`„${entry.name}“ gibt es schon wieder.`);
+    const restored = () => { record.version = (record.version ?? 0) + 1; record.updatedAt = ts; record.updatedBy = userRef(user); };
+    const eventFor = () => {
+      const event = data.events.find((e) => e.id === ctx.eventId);
+      if (event) return event;
+      const inTrash = data.trash.some((e) => e.type === 'event' && e.entityId === ctx.eventId);
+      throw new ValidationError(inTrash
+        ? `Die Veranstaltung „${ctx.eventTitle ?? ''}“ liegt selbst im Papierkorb. Bitte zuerst sie wiederherstellen.`
+        : `Die Veranstaltung „${ctx.eventTitle ?? ''}“ gibt es nicht mehr.`);
+    };
+    const log = (type, entityId, entityName, extra = {}) => this.#log(data, user, {
+      type, entityId, entityName, action: 'restore', text: `${trashTypeLabel(entry.type)} „${entry.name}“ aus dem Papierkorb wiederhergestellt`, ...extra,
+    });
+
+    switch (entry.type) {
+      case 'item': {
+        if (exists(data.items)) throw already();
+        if (record.locationId && !data.locations.some((l) => l.id === record.locationId)) record.locationId = null;
+        if (record.setId && !data.items.some((i) => i.id === record.setId && i.kind === 'set')) record.setId = null;
+        restored();
+        data.items.push(record);
+        // Teile, die noch dort liegen, wo das Set lag, kommen wieder hinein.
+        for (const c of ctx.contents ?? []) {
+          const part = data.items.find((i) => i.id === c.id);
+          if (part && !part.setId && (part.locationId ?? null) === (record.locationId ?? null)) {
+            part.setId = record.id; part.locationId = c.locationId; touch(part, user);
+          }
+        }
+        for (const a of data.articles) if ((ctx.articleIds ?? []).includes(a.id) && !a.itemIds.includes(record.id)) a.itemIds.push(record.id);
+        log('item', record.id, record.name);
+        return { type: 'item', id: record.id, name: record.name };
+      }
+      case 'event': {
+        if (exists(data.events)) throw already();
+        restored();
+        data.events.push(record);
+        log('event', record.id, record.title);
+        return { type: 'event', id: record.id, name: record.title };
+      }
+      case 'article': {
+        if (exists(data.articles)) throw already();
+        record.itemIds = (record.itemIds ?? []).filter((x) => data.items.some((i) => i.id === x));
+        restored();
+        data.articles.push(record);
+        log('article', record.id, record.title);
+        return { type: 'article', id: record.id, name: record.title };
+      }
+      case 'location': {
+        if (exists(data.locations)) throw already();
+        if (record.parentId && !data.locations.some((l) => l.id === record.parentId)) record.parentId = null;
+        restored();
+        data.locations.push(record);
+        for (const itemId of ctx.movedIds ?? []) {
+          const item = data.items.find((i) => i.id === itemId);
+          if (item && !item.setId && (item.locationId ?? null) === (record.parentId ?? null)) { item.locationId = record.id; touch(item, user); }
+        }
+        log('location', record.id, entry.name);
+        return { type: 'location', id: record.id, name: record.name };
+      }
+      case 'venue': {
+        if (exists(data.venues)) throw already();
+        restored();
+        data.venues.push(record);
+        log('venue', record.id, record.name);
+        return { type: 'venue', id: record.id, name: record.name };
+      }
+      case 'cue': {
+        const event = eventFor();
+        if (exists(event.cues)) throw already();
+        if (event.cues.length >= MAX_CUES) throw new ValidationError(`Höchstens ${MAX_CUES} Bausteine.`);
+        event.cues.splice(Math.min(ctx.index ?? event.cues.length, event.cues.length), 0, record);
+        touch(event, user, ts);
+        log('event', event.id, event.title);
+        return { type: 'cue', id: record.id, name: record.title, eventId: event.id };
+      }
+      case 'stagePlan': {
+        const event = eventFor();
+        const stage = this.#stageOf(event);
+        if (exists(stage.plans)) throw already();
+        if (stage.plans.length >= MAX_PLANS) throw new ValidationError(`Höchstens ${MAX_PLANS} Bühnenpläne.`);
+        stage.plans.splice(Math.min(ctx.index ?? stage.plans.length, stage.plans.length), 0, record);
+        touch(event, user, ts);
+        log('event', event.id, event.title);
+        return { type: 'stagePlan', id: record.id, name: record.name, eventId: event.id };
+      }
+      case 'patchDevice': {
+        const event = eventFor();
+        const patch = this.#patchOf(event);
+        if (exists(patch.devices)) throw already();
+        if (patch.devices.length >= MAX_PATCH_DEVICES) throw new ValidationError(`Höchstens ${MAX_PATCH_DEVICES} Geräte.`);
+        patch.devices.splice(Math.min(ctx.index ?? patch.devices.length, patch.devices.length), 0, record);
+        touch(event, user, ts);
+        log('event', event.id, event.title);
+        return { type: 'patchDevice', id: record.id, name: record.name, eventId: event.id };
+      }
+      default:
+        throw new ValidationError('Diesen Eintrag kann die App nicht wiederherstellen.');
+    }
+  }
+
+  /**
+   * Endgültig löschen: einen Eintrag (`id`) oder alles (`id` leer). Nur Admins.
+   * Liefert { removed, images, attachments } – die Dateien räumt der Aufrufer weg.
+   */
+  async deleteFromTrash(id = null) {
+    const user = await this.#requireAdmin();
+    return this.store.transaction((data) => {
+      data.trash ??= [];
+      const gone = id ? data.trash.filter((e) => e.id === id) : data.trash;
+      if (id && !gone.length) throw new NotFoundError('Das liegt nicht (mehr) im Papierkorb.');
+      data.trash = id ? data.trash.filter((e) => e.id !== id) : [];
+      if (gone.length) {
+        this.#log(data, user, {
+          type: 'trash', entityId: id, entityName: 'Papierkorb', action: 'delete',
+          text: id ? `${trashTypeLabel(gone[0].type)} „${gone[0].name}“ endgültig gelöscht` : `Papierkorb geleert (${gone.length} Einträge)`,
+        });
+      }
+      return { removed: gone.length, ...this.#filesStillUnused(data, gone) };
+    });
+  }
+
+  /**
+   * Räumt abgelaufene Einträge (älter als TRASH_DAYS) weg. Braucht keine
+   * Anmeldung (läuft auf dem Server nach Zeitplan, im Browser beim Start).
+   * Liefert { removed, images, attachments }.
+   */
+  async purgeExpiredTrash(nowMs = Date.now()) {
+    const { trash = [] } = await this.store.read();
+    if (!trash.some((e) => isTrashExpired(e, nowMs))) return { removed: 0, images: [], attachments: [] };
+    return this.store.transaction((data) => {
+      const gone = (data.trash ?? []).filter((e) => isTrashExpired(e, nowMs));
+      data.trash = (data.trash ?? []).filter((e) => !isTrashExpired(e, nowMs));
+      return { removed: gone.length, ...this.#filesStillUnused(data, gone) };
+    });
+  }
+
+  /** Dateien der weggeworfenen Einträge, die nirgends sonst mehr gebraucht werden. */
+  #filesStillUnused(data, gone) {
+    const { images, attachments } = trashFiles(gone);
+    const keep = trashFiles(data.trash ?? []);
+    const used = new Set([
+      ...data.items.flatMap((i) => (i.images ?? []).map((x) => x.id)),
+      ...data.articles.flatMap((a) => (a.attachments ?? []).map((x) => x.id)),
+      ...keep.images.map((x) => x.id), ...keep.attachments.map((x) => x.id),
+    ]);
+    return { images: images.filter((x) => !used.has(x.id)), attachments: attachments.filter((x) => !used.has(x.id)) };
+  }
+
+  // ======================= Automatische Sicherung (Server) =======================
+
+  async getBackupSettings() {
+    await this.#requireAdmin();
+    return backupSettings((await this.store.read()).backupSettings);
+  }
+
+  async setBackupSettings(input = {}) {
+    const user = await this.#requireAdmin();
+    const next = validated(checkBackupSettings)(input);
+    return this.store.transaction((data) => {
+      const old = backupSettings(data.backupSettings);
+      data.backupSettings = next;
+      if (JSON.stringify(old) !== JSON.stringify(next)) {
+        this.#log(data, user, { type: 'backup', entityId: null, entityName: 'Sicherung', action: 'update', text: `Automatische Sicherung: ${backupSettingsText(next)}` });
+      }
+      return next;
+    });
+  }
+
   // ======================= Sicherung =======================
 
   /** Kompletter Bestand inkl. Benutzern (ohne Anmelde-Sitzungen). Nur Admins. */
@@ -2272,7 +2510,7 @@ export class InventoryService {
     const clean = migrate(imported);
     return this.store.transaction((data) => {
       data.schemaVersion = clean.schemaVersion;
-      for (const key of ['items', 'locations', 'events', 'articles', 'users', 'history', 'venues']) data[key] = clean[key];
+      for (const key of ['items', 'locations', 'events', 'articles', 'users', 'history', 'venues', 'trash']) data[key] = clean[key];
       for (const key of ['patchDefaults', 'stageTypes']) if (clean[key]) data[key] = clean[key]; else delete data[key];
       const ids = new Set(data.users.map((u) => u.id));
       data.sessions = data.sessions.filter((s) => ids.has(s.userId));

@@ -11,6 +11,7 @@ if (!hasUsers) console.log(`Noch keine Benutzer. Einrichtungs-Code für den erst
 console.log(`Daten werden gespeichert in: ${store.filePath}`);
 console.log(`Fotos werden gespeichert in: ${path.resolve(config.imageDir)}`);
 console.log(`Datei-Anhänge werden gespeichert in: ${path.resolve(config.attachmentDir)}`);
+console.log(`Automatische Sicherungen liegen in: ${path.resolve(config.backupDir)}`);
 
 // Beim Beenden (Strg+C) die offenen Echtzeit-Verbindungen schließen.
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, stop);

@@ -581,6 +581,10 @@ dialog.wide textarea { min-height: 40vh; }
 #toasts { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: 8px; z-index: 50; width: min(480px, calc(100vw - 24px)); }
 .toast { background: var(--toast-bg); color: var(--toast-text); border: 1px solid var(--line); padding: 11px 16px; border-radius: 12px; font-weight: 550; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
 .toast-error { background: var(--toast-error); }
+.toast-with-action { display: flex; align-items: center; gap: 12px; }
+.toast-action { margin-left: auto; flex: none; background: transparent; color: inherit; border: 1px solid currentColor; border-radius: 8px; padding: 5px 12px; font: inherit; font-weight: 700; cursor: pointer; min-height: 34px; }
+.toast-action:hover { background: rgba(127, 127, 127, .18); }
+.toast-action:disabled { opacity: .5; cursor: default; }
 @media (max-width: 760px) { #toasts { bottom: calc(84px + env(safe-area-inset-bottom)); } }
 
 /* ---------- Lager, Gerät, Verlauf ---------- */
@@ -2128,3 +2132,19 @@ details.unassigned > summary { list-style: none; }
 details.unassigned > summary::-webkit-details-marker { display: none; }
 details.unassigned > summary::before { content: '▸'; color: var(--muted); transition: transform .15s; }
 details.unassigned[open] > summary::before { transform: rotate(90deg); }
+
+/* ---------- Papierkorb und automatische Sicherung ---------- */
+.trash-entry, .backup-entry { cursor: default; }
+.trash-entry .item-main { flex: 1; }
+.trash-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--chip, rgba(127, 127, 127, .12)); color: var(--muted); }
+.trash-icon .ico { width: 20px; height: 20px; }
+.backup-state { margin: 10px 0 14px; line-height: 1.5; }
+.backup-row { gap: 12px; margin: 6px 0 12px; flex-wrap: wrap; }
+.backup-row > label { flex: 1; min-width: 150px; }
+.backup-dir { word-break: break-all; }
+.backup-list { margin-top: 8px; }
+@media (max-width: 600px) {
+  .trash-entry, .backup-entry { flex-direction: column; align-items: stretch; }
+  .trash-icon { display: none; }
+  .trash-entry .item-side, .backup-entry .item-side { max-width: none; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; }
+}

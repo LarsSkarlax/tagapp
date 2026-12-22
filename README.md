@@ -68,9 +68,21 @@ Push gibt es nur mit dem **gemeinsamen Server** (er verschickt die Nachrichten) 
 Fotos und die Dateien im Wissen werden **nur intern** gespeichert und sind weder im Excel-Export noch in der JSON-Sicherung enthalten (dort steht nur, welche Dateien es gibt):
 - ohne Server im Browser (IndexedDB, getrennt von den übrigen Daten),
 - mit Server als Dateien in den Ordnern `data/bilder/` (änderbar mit `IMAGE_DIR`) und `data/anhaenge/` (änderbar mit `ATTACHMENT_DIR`).
-Wer sie sichern will, kopiert diese Ordner.
+Mit Server sind sie in den automatischen Sicherungen enthalten (siehe unten).
 
 Der Server liefert Anhänge mit festem Dateityp aus (`nosniff`); HTML, SVG und unbekannte Typen gibt es nur zum Herunterladen, damit aus einer hochgeladenen Datei kein Skript im Namen der App laufen kann.
+
+## Papierkorb und automatische Sicherung
+
+- **Papierkorb:** Gelöschte Geräte, Veranstaltungen, Anleitungen, Lagerorte, Orte, Ablauf-Bausteine, Bühnenpläne und Kanal-Geräte liegen 30 Tage in `data.trash` (Logik in `public/shared/trash.js` und `InventoryService`). Fotos und Anhänge werden erst gelöscht, wenn der Eintrag endgültig weg ist (nach 30 Tagen automatisch oder durch einen Admin).
+- **Automatische Sicherung (nur Server):** Der Server legt nach Zeitplan einen Ordner pro Sicherung an (`src/backup/BackupService.js`): `inventar.json` (alles außer Anmelde-Sitzungen), `info.json`, `bilder/` und `anhaenge/`. Fotos und Anhänge werden als harte Links abgelegt, sie kosten also keinen zusätzlichen Platz. Zeitplan (täglich/wöchentlich/alle 12 h/alle 6 h, Uhrzeit, Anzahl) stellen Admins in der App ein, Standard: täglich 18:00, die letzten 30. Verpasste Sicherungen holt der Server beim nächsten Start nach, ohne Änderung legt er keine neue an. Ordner: `data/sicherungen` neben der Datendatei (änderbar mit `BACKUP_DIR`). Die Uhrzeit gilt in der Zeitzone des Servers; läuft er in Docker/Coolify, `TZ=Europe/Berlin` setzen. Vor dem Einlesen einer Sicherung und vor dem Wiederherstellen sichert der Server den aktuellen Stand.
+- Am besten den Ordner `sicherungen` zusätzlich regelmäßig auf ein anderes Laufwerk kopieren.
+
+## Sicherheit
+
+- **Schutz-Header:** Der Server schickt eine Content-Security-Policy (Skripte nur aus Dateien der App, keine Inline-Skripte, kein Einbetten durch fremde Seiten), `nosniff`, `X-Frame-Options`, ``Permissions-Policy` und über https auch `Cross-Origin-Opener-Policy`. Deshalb steht auch das kleine Start-Skript in `public/js/boot.js` statt im HTML. Ein Test stellt sicher, dass `index.html` ohne Inline-Skripte auskommt.
+- **Passwörter:** PBKDF2-SHA256 mit 600.000 Durchläufen (OWASP-Empfehlung), ältere Hashes werden beim nächsten Anmelden erneuert. Neue Passwörter brauchen mindestens 8 Zeichen. Wer das eigene Passwort ändert, meldet alle anderen Geräte ab.
+- **Updates:** Dependabot (`.github/dependabot.yml`) meldet sich wöchentlich mit Pull Requests für Updates der Abhängigkeiten. `npm audit` meldet derzeit keine Lücken.
 
 ## Anmeldung und Rechte
 
@@ -145,12 +157,12 @@ Dann auf dem iPad/Handy `http://<IP-des-Rechners>:3000` öffnen. Für den Dauerb
 Die App läuft als normaler Node-Dienst (`npm start`, Node 20+). Wichtig:
 
 - `HOST=0.0.0.0`, `PORT=3000` und `TRUST_PROXY=1` (Coolify/Traefik steht davor; nur so stimmen IP-Adressen für die Passwort-Bremse und das `Secure`-Cookie).
-- Den Ordner `data/` als **dauerhaftes Volume** einbinden (Daten, Fotos, Anhänge, Push-Schlüssel). Sonst ist nach jedem Neu-Deploy alles weg.
+- Den Ordner `data/` als **dauerhaftes Volume** einbinden (Daten, Fotos, Anhänge, Sicherungen, Push-Schlüssel). Sonst ist nach jedem Neu-Deploy alles weg.
 - Nach dem ersten Start im Protokoll (Coolify → Logs) den **Einrichtungs-Code** ablesen, die Seite öffnen und den ersten Admin anlegen. Oder vorher `SETUP_CODE` setzen.
 - `VAPID_SUBJECT=mailto:…` für Push setzen (siehe oben). HTTPS übernimmt Coolify.
 - `PUBLIC_READ` **nicht** setzen – sonst kann jeder im Internet das Inventar lesen.
 
-Weitere Einstellungen über Umgebungsvariablen: `PORT` (Standard 3000), `DATA_FILE` (Standard `data/inventar.json`), `IMAGE_DIR` (Fotos), `ATTACHMENT_DIR` (Datei-Anhänge, Standard `data/anhaenge` neben der Datendatei), `PUSH_FILE` (Push-Abos und -Schlüssel, Standard `data/push.json`) `VAPID_SUBJECT` (Kontaktadresse für die Push-Dienste, siehe oben), `PUBLIC_READ` (Lesen ohne Anmeldung), `SETUP_CODE` (fester Einrichtungs-Code) und `TRUST_PROXY` (hinter einem Reverse-Proxy).
+Weitere Einstellungen über Umgebungsvariablen: `PORT` (Standard 3000), `DATA_FILE` (Standard `data/inventar.json`), `IMAGE_DIR` (Fotos), `ATTACHMENT_DIR` (Datei-Anhänge, Standard `data/anhaenge` neben der Datendatei), `PUSH_FILE` (Push-Abos und -Schlüssel, Standard `data/push.json`), `BACKUP_DIR` (automatische Sicherungen, Standard `data/sicherungen`), `VAPID_SUBJECT` (Kontaktadresse für die Push-Dienste, siehe oben), `PUBLIC_READ` (Lesen ohne Anmeldung), `SETUP_CODE` (fester Einrichtungs-Code) und `TRUST_PROXY` (hinter einem Reverse-Proxy).
 
 **Ohne Server:** Der Ordner `public/` ist eine reine statische Web-App und kann z. B. über GitHub Pages veröffentlicht werden. Dann speichert jedes Gerät für sich. (Installierbar als App und offline-fähig ist sie nur über `https://` oder `localhost`.)
 

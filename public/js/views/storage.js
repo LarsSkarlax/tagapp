@@ -3,7 +3,7 @@
 
 import { locationIndex, placeIndex } from '../../shared/inventory.js';
 import {
-  $, esc, toast, confirmDialog, registerActions, changedBy, locationOptions, locationLinks, loginHint, countText, icon, areaHead, AREA_TABS,
+  $, esc, toast, confirmDialog, registerActions, changedBy, locationOptions, locationLinks, loginHint, countText, icon, areaHead, AREA_TABS, trashToast
 } from '../ui.js';
 import { thumbHtml } from '../images.js';
 import { itemSide } from './inventory.js';
@@ -179,13 +179,15 @@ async function saveLocation(e) {
 
 async function deleteLocation() {
   const dlg = $('#location-dialog');
-  if (!(await confirmDialog('Diesen Lagerort löschen? Geräte darin werden eine Ebene höher eingeordnet.', 'Löschen', true))) return;
+  if (!(await confirmDialog('Diesen Lagerort löschen? Geräte darin werden eine Ebene höher eingeordnet. Der Lagerort liegt danach 30 Tage im Papierkorb, beim Wiederherstellen kommen die Geräte zurück.', 'Löschen', true))) return;
   try {
     const locations = await svc().listLocations();
     const parent = locations.find((l) => l.id === dlg.dataset.id)?.parentId;
     const res = await svc().deleteLocation(dlg.dataset.id, Number(dlg.dataset.version));
     dlg.close();
-    toast(res.movedItems ? `Gelöscht. ${res.movedItems} Geräte wurden eine Ebene höher eingeordnet.` : 'Gelöscht.');
+    const name = $('form', dlg).elements.name?.value ?? '';
+    if (res.movedItems) toast(`${res.movedItems} Geräte wurden eine Ebene höher eingeordnet.`);
+    trashToast(svc(), name, res.trashId ?? dlg.dataset.id);
     if (location.hash === `#/lager/${dlg.dataset.id}`) location.hash = parent ? `#/lager/${parent}` : '#/lager';
   } catch (err) { ctx.handleError(err); }
 }

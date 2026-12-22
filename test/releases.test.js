@@ -18,5 +18,6 @@ test('Neuigkeiten sind absteigend sortiert und vollständig', () => {
     assert.ok(r.title && r.items.length, `Version ${r.version}`);
   }
   assert.deepEqual(releasesSince(APP_VERSION), []);
-  assert.deepEqual(releasesSince(APP_VERSION - 2).map((r) => r.version), [APP_VERSION, APP_VERSION - 1]);
+  // Versionen dürfen Lücken haben (parallele Pull Requests zählen verschieden hoch).
+  assert.deepEqual(releasesSince(RELEASES[2].version).map((r) => r.version), [RELEASES[0].version, RELEASES[1].version]);
 });

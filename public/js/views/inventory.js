@@ -12,7 +12,7 @@ import { inventoryToXlsx } from '../../shared/excel-export.js';
 import { saveFile } from '../storage/file-sync.js';
 import {
   $, $$, esc, fmtDate, today, toast, confirmDialog, registerActions, registerChanges, groupBy,
-  changedBy, locationOptions, placeLinks, placeOptions, historyHtml, loginHint, amount, stockPill, plural, icon, areaHead, AREA_TABS,
+  changedBy, locationOptions, placeLinks, placeOptions, historyHtml, loginHint, amount, stockPill, plural, icon, areaHead, AREA_TABS, trashToast
 } from '../ui.js';
 
 const state = { search: '', category: '', locationId: '', kind: '', filtersOpen: false };
@@ -336,14 +336,16 @@ async function deleteItem() {
   const items = await svc().listItems();
   const contents = items.filter((i) => i.setId === dlg.dataset.id).length;
   const question = contents
-    ? `Dieses Set löschen? Die ${contents} Teile darin bleiben erhalten und gehören danach dorthin, wo das Set stand.`
-    : 'Diesen Eintrag wirklich löschen? Vergangene Veranstaltungen behalten ihren Eintrag.';
+    ? `Dieses Set löschen? Die ${contents} Teile darin bleiben erhalten und gehören danach dorthin, wo das Set stand. Das Set liegt danach 30 Tage im Papierkorb.`
+    : 'Diesen Eintrag löschen? Er liegt danach 30 Tage im Papierkorb. Vergangene Veranstaltungen behalten ihren Eintrag.';
   if (!(await confirmDialog(question, 'Löschen', true))) return;
   try {
     const res = await svc().deleteItem(dlg.dataset.id, Number(dlg.dataset.version));
     await ctx.backend.images.purge(res.images);
     dlg.close();
-    toast('Gelöscht.');
+    const name = $('form', dlg).elements.name?.value ?? '';
+    const back = location.hash;
+    trashToast(svc(), name, res.trashId ?? dlg.dataset.id, { onRestore: () => { if (back.startsWith('#/inventar/')) location.hash = back; } });
     if (location.hash.startsWith('#/inventar/')) location.hash = '#/inventar';
   } catch (err) { dlg.close(); ctx.handleError(err); }
 }

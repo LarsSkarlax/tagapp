@@ -4,7 +4,9 @@
 // vielen Durchläufen und zufälligem Salz) "gehasht". Anmelde-Tokens werden
 // ebenfalls nur als Hash abgelegt.
 
-const ITERATIONS = 150_000;
+// OWASP-Empfehlung für PBKDF2-SHA256 (2023). Ältere Hashes (150.000) werden
+// beim nächsten Anmelden automatisch erneuert (needsRehash).
+const ITERATIONS = 600_000;
 const enc = new TextEncoder();
 const subtle = () => globalThis.crypto.subtle;
 
@@ -34,6 +36,11 @@ export async function verifyPassword(password, stored) {
   let diff = hash.length ^ stored.hash.length;
   for (let i = 0; i < hash.length && i < stored.hash.length; i++) diff |= hash.charCodeAt(i) ^ stored.hash.charCodeAt(i);
   return diff === 0;
+}
+
+/** Wurde dieses Passwort mit weniger Durchläufen gespeichert als heute üblich? */
+export function needsRehash(stored) {
+  return Boolean(stored?.salt) && (stored.iterations ?? 150_000) < ITERATIONS;
 }
 
 export async function sha256(text) {

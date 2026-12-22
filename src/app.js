@@ -10,6 +10,7 @@ import { LiveHub } from './live-hub.js';
 import { PushService } from './push/PushService.js';
 import { shiftNotification } from '../public/shared/shifts.js';
 import { LoginGuard } from './login-guard.js';
+import { BackupService } from './backup/BackupService.js';
 
 // Die fertige Windows-EXE packt die Dateien woanders hin und übergibt publicDir.
 const defaultPublicDir = () => path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -39,10 +40,14 @@ const defaultPublicDir = () => path.join(path.dirname(fileURLToPath(import.meta.
  *               (steht beim Start im Server-Protokoll). null = ohne Code.
  *   trustProxy  hinter einem Reverse-Proxy (Coolify/Traefik, nginx …), damit
  *               IP-Adressen und https richtig erkannt werden.
+ *   backupDir   Ordner für die automatischen Sicherungen (Standard: neben
+ *               dem Foto-Ordner „sicherungen“). Die Automatik startet
+ *               server.js über `app.locals.backups.start()`.
  */
 export function createApp(store, {
   imageDir = 'data/bilder', attachmentDir = 'data/anhaenge', pushFile = 'data/push.json', push,
   publicRead = false, setupCode = null, trustProxy = false, loginGuard = new LoginGuard(),
+  backupDir = path.join(path.dirname(path.resolve(imageDir)), 'sicherungen'), backups: backupService,
   publicDir = defaultPublicDir(),
 } = {}) {
   const base = new InventoryService(store);
@@ -50,18 +55,43 @@ export function createApp(store, {
   const files = new AttachmentStore(attachmentDir);
   const hub = new LiveHub();
   const pushService = push ?? new PushService(pushFile);
+  const backups = backupService ?? new BackupService({ store, imageDir, attachmentDir, dir: backupDir });
   const app = express();
   app.locals.liveHub = hub;
   app.locals.push = pushService;
+  app.locals.backups = backups;
+  // Papierkorb: Abgelaufenes endgültig löschen, samt Fotos und Anhängen.
+  app.locals.purgeTrash = async () => {
+    const res = await base.purgeExpiredTrash();
+    for (const img of res.images) await images.delete(img.id);
+    for (const att of res.attachments) await files.delete(att.id);
+    if (res.removed) hub.publish({ type: 'change', revision: await base.revision() });
+    return res;
+  };
   app.disable('x-powered-by');
   if (trustProxy) app.set('trust proxy', trustProxy);
 
   // Grundlegende Schutz-Header für alle Antworten.
+  // Content-Security-Policy: Die App lädt Skripte nur von sich selbst. Selbst
+  // wenn es jemand schafft, HTML in einen Text zu schmuggeln, läuft darin kein
+  // Skript. Inline-Styles (style="…") braucht die Oberfläche, Inline-Skripte nicht.
+  const CSP = [
+    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:", "media-src 'self' blob:", "font-src 'self'", "connect-src 'self'",
+    "worker-src 'self'", "manifest-src 'self'", "frame-src 'self' blob:", "object-src 'none'",
+    "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'",
+  ].join('; ');
   app.use((req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Referrer-Policy', 'same-origin');
     res.set('X-Frame-Options', 'SAMEORIGIN');
-    if (req.secure) res.set('Strict-Transport-Security', 'max-age=15552000');
+    res.set('Content-Security-Policy', CSP);
+    res.set('Permissions-Policy', 'geolocation=(), microphone=(), payment=(), usb=(), camera=(self)');
+    // Diese beiden wirken nur über https (über http:// im Schul-WLAN meldet der Browser sonst einen Fehler).
+    if (req.secure) {
+      res.set('Cross-Origin-Opener-Policy', 'same-origin');
+      res.set('Strict-Transport-Security', 'max-age=15552000');
+    }
     next();
   });
   app.use(express.json({ limit: '15mb' }));
@@ -170,7 +200,7 @@ export function createApp(store, {
   }));
   app.get('/api/users', route((s) => s.listUsers()));
   app.post('/api/users', route((s, req) => s.createUser(req.body), 201));
-  app.put('/api/users/:id', route((s, req) => s.updateUser(req.params.id, req.body, ver(req))));
+  app.put('/api/users/:id', route((s, req) => s.updateUser(req.params.id, req.body, ver(req), { keepToken: req.token })));
 
   // Verlauf
   app.get('/api/history', route((s, req) => s.listHistory(req.query)));
@@ -394,9 +424,57 @@ export function createApp(store, {
     } catch (err) { return next(err); }
   });
 
+  // Papierkorb (shared/trash.js): ansehen/wiederherstellen alle, die ändern
+  // dürfen; endgültig löschen nur Admins. Erst dann verschwinden die Dateien.
+  const dropFiles = async (res) => {
+    for (const img of res.images) await images.delete(img.id);
+    for (const att of res.attachments) await files.delete(att.id);
+    return { removed: res.removed };
+  };
+  app.get('/api/trash', route((s) => s.listTrash()));
+  app.post('/api/trash/:id/restore', route((s, req) => s.restoreTrash(req.params.id)));
+  app.delete('/api/trash/:id', route(async (s, req) => dropFiles(await s.deleteFromTrash(req.params.id))));
+  app.delete('/api/trash', route(async (s) => dropFiles(await s.deleteFromTrash())));
+
+  // Automatische Sicherungen auf dem Server (backup/BackupService.js). Nur Admins.
+  const byOf = (req) => (req.user ? { id: req.user.id, name: req.user.displayName } : null);
+  app.get('/api/backups', route(async (s) => { await s.assertAdmin(); return backups.status(); }));
+  app.put('/api/backups/settings', route(async (s, req) => {
+    await s.setBackupSettings(req.body);
+    return backups.status();
+  }));
+  app.post('/api/backups', route(async (s, req) => {
+    await s.assertAdmin();
+    return backups.create('manual', { by: byOf(req) });
+  }, 201));
+  app.get('/api/backups/:name/download', async (req, res, next) => {
+    try {
+      await req.service.assertAdmin();
+      const data = await backups.readData(req.params.name);
+      res.set('Content-Type', 'application/json; charset=utf-8');
+      res.set('Content-Disposition', `attachment; filename="technik-ag-${req.params.name}.json"`);
+      res.send(JSON.stringify(data, null, 2));
+    } catch (err) { next(err); }
+  });
+  app.post('/api/backups/:name/restore', route(async (s, req) => {
+    await s.assertAdmin();
+    const data = await backups.readData(req.params.name);
+    await backups.create('vor-wiederherstellen', { by: byOf(req) });
+    const restoredFiles = await backups.restoreFiles(req.params.name);
+    return { ...(await s.importData(data)), restoredFiles };
+  }));
+  app.delete('/api/backups/:name', route(async (s, req) => { await s.assertAdmin(); return backups.remove(req.params.name); }));
+
   // Sicherung & Excel
   app.get('/api/export', route((s) => s.exportData()));
-  app.post('/api/import', route((s, req) => s.importData(req.body)));
+  app.post('/api/import', route(async (s, req) => {
+    // Vorher den aktuellen Stand sichern – falls die falsche Datei erwischt wurde.
+    if (await s.hasUsers() && Array.isArray(req.body?.items)) {
+      await s.assertAdmin();
+      await backups.create('vor-einlesen', { by: byOf(req) });
+    }
+    return s.importData(req.body);
+  }));
   app.get('/api/export/inventar.xlsx', async (req, res, next) => {
     try {
       const bytes = inventoryToXlsx(await req.service.listItems(), await req.service.listLocations());

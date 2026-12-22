@@ -21,13 +21,40 @@ export function groupBy(list, keyFn) {
   return map;
 }
 
-export function toast(message, kind = 'info') {
+export function toast(message, kind = 'info', { action } = {}) {
   const el = Object.assign(document.createElement('div'), { className: `toast toast-${kind}`, textContent: message });
+  // Optional ein Knopf in der Meldung, z. B. „Rückgängig“ nach dem Löschen.
+  if (action) {
+    el.classList.add('toast-with-action');
+    const btn = Object.assign(document.createElement('button'), { type: 'button', className: 'toast-action', textContent: action.label });
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try { await action.run(); el.remove(); } catch (err) { btn.disabled = false; toast(err.message ?? String(err), 'error'); }
+    });
+    el.append(btn);
+  }
   // Höchstens zwei Meldungen gleichzeitig, sonst wird der Bildschirm zugestellt.
   const box = $('#toasts');
   while (box.children.length >= 2) box.firstChild.remove();
   box.append(el);
-  setTimeout(() => el.remove(), kind === 'error' ? 6000 : 3000);
+  setTimeout(() => el.remove(), kind === 'error' ? 6000 : action ? 8000 : 3000);
+}
+
+/**
+ * Nach dem Löschen: „„X“ liegt im Papierkorb · Rückgängig“. `id` ist die id
+ * des Papierkorb-Eintrags oder des gelöschten Datensatzes.
+ */
+export function trashToast(service, name, id, { onRestore } = {}) {
+  toast(name ? `„${name}“ liegt jetzt im Papierkorb.` : 'In den Papierkorb gelegt.', 'info', {
+    action: {
+      label: 'Rückgängig',
+      run: async () => {
+        const res = await service.restoreTrash(id);
+        toast('Wiederhergestellt.');
+        onRestore?.(res);
+      },
+    },
+  });
 }
 
 export function confirmDialog(message, okLabel = 'OK', danger = false) {

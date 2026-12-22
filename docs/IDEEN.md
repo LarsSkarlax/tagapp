@@ -58,6 +58,6 @@ Sortiert grob danach, was als Nächstes am meisten bringt. Nichts davon ist fest
 
 - Automatische Tests im Browser (Playwright) und GitHub Actions, die bei jedem Pull Request laufen.
 - Veröffentlichung von `public/` über GitHub Pages für die reine Offline-Variante.
-- **Sicherung mit Dateien:** Fotos und Datei-Anhänge optional mit in die Sicherung packen (z. B. als ZIP).
-- Automatische Sicherungen des Servers (täglich, z. B. die letzten 30 Tage aufheben).
+- **Sicherung mit Dateien zum Herunterladen:** Die automatischen Sicherungen des Servers enthalten Fotos und Anhänge schon; als ZIP herunterladen geht noch nicht (bisher nur die Daten als JSON).
+- **Papierkorb erweitern:** auch Mikrofon-Zeilen, Bühnen-Elemente und Fotos einzeln wiederherstellen.
 - Barrierefreiheit prüfen (Bildschirmleser, Tastaturbedienung) und englische Übersetzung.

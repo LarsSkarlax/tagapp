@@ -248,6 +248,20 @@ export class RemoteService {
 
   exportData() { return this.#call('GET', '/export'); }
   importData(data) { return this.#call('POST', '/import', data); }
+
+  // Papierkorb (abgelaufene Einträge räumt der Server selbst weg)
+  listTrash() { return this.#call('GET', '/trash'); }
+  restoreTrash(id) { return this.#call('POST', `/trash/${encodeURIComponent(id)}/restore`, {}); }
+  deleteFromTrash(id = null) { return this.#call('DELETE', id ? `/trash/${encodeURIComponent(id)}` : '/trash'); }
+  async purgeExpiredTrash() { return { removed: 0, images: [], attachments: [] }; }
+
+  // Automatische Sicherungen (nur mit Server, nur Admins)
+  backupStatus() { return this.#call('GET', '/backups'); }
+  setBackupSettings(settings) { return this.#call('PUT', '/backups/settings', settings); }
+  createBackup() { return this.#call('POST', '/backups', {}); }
+  restoreBackup(name) { return this.#call('POST', `/backups/${encodeURIComponent(name)}/restore`, {}); }
+  deleteBackup(name) { return this.#call('DELETE', `/backups/${encodeURIComponent(name)}`); }
+  backupDownloadUrl(name) { return `${this.baseUrl}/api/backups/${encodeURIComponent(name)}/download`; }
 }
 
 function blobToDataUrl(blob) {

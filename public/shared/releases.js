@@ -7,10 +7,20 @@
 // Links im Text (Markdown-artig [Text](#/pfad)) werden im Hinweis anklickbar.
 // Ein Test prüft, dass APP_VERSION, der neueste Eintrag und sw.js zusammenpassen.
 
-export const APP_VERSION = 28;
+export const APP_VERSION = 29;
 
 /** Neueste zuerst. */
 export const RELEASES = [
+  {
+    version: 29,
+    date: '2026-12-22',
+    title: 'Papierkorb und automatische Sicherung',
+    items: [
+      'Gelöschtes liegt jetzt 30 Tage im [Papierkorb](#/einstellungen/papierkorb). Direkt nach dem Löschen gibt es „Rückgängig“, später „Wiederherstellen“ – mit Fotos, Anhängen, Ablauf und allem Drum und Dran.',
+      'Der Server sichert alles automatisch, auch Fotos und Datei-Anhänge. Admins stellen unter [Daten & Sicherung](#/einstellungen/daten) ein, wie oft und wie viele Sicherungen aufgehoben werden, und können jeden Stand wiederherstellen.',
+      'Mehr Sicherheit: strengere Schutzregeln im Browser, neue Passwörter mit mindestens 8 Zeichen, und wer sein Passwort ändert, meldet damit alle anderen Geräte ab.',
+    ],
+  },
   {
     version: 28,
     date: '2026-12-22',

@@ -20,7 +20,7 @@ import {
 } from '../../shared/script.js';
 import { readAblauf, exportAblauf, ablaufToText, ablaufSummary, aiPrompt } from '../../shared/ablauf.js';
 import { saveFile } from '../storage/file-sync.js';
-import { $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, today, icon } from '../ui.js';
+import { $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, today, icon, trashToast } from '../ui.js';
 
 let ctx;
 const svc = () => ctx.backend.service;
@@ -518,8 +518,10 @@ registerActions({
   'duplicate-cue': (el) => svc().duplicateCue(eventIdNow(), cueOf(el)),
   'delete-cue': async (el) => {
     const title = $('.cue-title', el.closest('[data-cue]'))?.textContent ?? '';
-    if (!(await confirmDialog(`Baustein „${title}“ löschen?`, 'Löschen', true))) return;
-    await svc().deleteCue(eventIdNow(), cueOf(el));
+    if (!(await confirmDialog(`Baustein „${title}“ löschen? Er liegt danach 30 Tage im Papierkorb.`, 'Löschen', true))) return;
+    const cueId = cueOf(el);
+    await svc().deleteCue(eventIdNow(), cueId);
+    trashToast(svc(), title, cueId);
   },
   'copy-script': openCopyScript,
   'ablauf-open': openAblaufDialog,

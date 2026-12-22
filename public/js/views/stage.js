@@ -24,7 +24,7 @@ import {
 } from '../../shared/stage.js';
 import { patchDevices, channelRows } from '../../shared/patch.js';
 import {
-  $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, icon, renderGate, areaHead, AREA_TABS,
+  $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, icon, renderGate, areaHead, AREA_TABS, trashToast
 } from '../ui.js';
 
 let ctx;
@@ -1122,9 +1122,10 @@ registerActions({
     const dlg = $('#stage-plan-dialog');
     const name = $('form', dlg).elements.name.value;
     dlg.close();
-    if (!(await confirmDialog(`Bühnenplan „${name}“ mit allen Elementen löschen?`, 'Löschen', true))) return;
+    if (!(await confirmDialog(`Bühnenplan „${name}“ mit allen Elementen löschen? Er liegt danach 30 Tage im Papierkorb.`, 'Löschen', true))) return;
     await svc().deleteStagePlan(dlg.dataset.event, dlg.dataset.plan);
-    toast('Bühnenplan gelöscht.');
+    const planId = dlg.dataset.plan;
+    trashToast(svc(), name, planId, { onRestore: (res) => { state.planByEvent[res.eventId] = planId; ctx.render(); } });
   },
   'stage-new-venue': () => openVenueDialog(null),
   'stage-edit-venue': (el) => openVenueDialog(el.dataset.venue),
@@ -1142,8 +1143,8 @@ registerActions({
     const used = venueUsage(dlg.dataset.venue, await svc().listEvents()).length;
     const msg = `Ort „${name}“ löschen?${used ? ` ${plural(used, 'Bühnenplan behält', 'Bühnenpläne behalten')} eine Kopie davon.` : ''}`;
     if (!(await confirmDialog(msg, 'Löschen', true))) return;
-    await svc().deleteVenue(dlg.dataset.venue);
-    toast('Ort gelöscht.');
+    const res = await svc().deleteVenue(dlg.dataset.venue);
+    trashToast(svc(), name, res.trashId ?? dlg.dataset.venue);
     location.hash = '#/orte';
   },
   'stage-goto-plan': (el) => { state.planByEvent[el.dataset.event] = el.dataset.plan; },

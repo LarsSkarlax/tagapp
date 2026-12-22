@@ -17,7 +17,7 @@ import {
   DIRECTION_LABEL, MAX_CHANNELS, DEVICE_KINDS, DEVICE_MODELS, channelRows, channelUsed, deviceSummary, deviceKind,
   deviceModel, deviceTemplates, modelSummary, patchDevices, patchItemIds, patchUsedCount,
 } from '../../shared/patch.js';
-import { $, $$, esc, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, fmtDate, fmtDateTime, icon } from '../ui.js';
+import { $, $$, esc, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, fmtDate, fmtDateTime, icon, trashToast } from '../ui.js';
 import { isHighContrast } from '../theme.js';
 
 let ctx;
@@ -457,8 +457,9 @@ registerActions({
     const dlg = $('#patch-device-dialog');
     const name = $('form', dlg).elements.name.value;
     dlg.close();
-    if (!(await confirmDialog(`„${name}“ mit allen Einträgen aus der Kanalbelegung entfernen?`, 'Entfernen', true))) return;
+    if (!(await confirmDialog(`„${name}“ mit allen Einträgen aus der Kanalbelegung entfernen? Es liegt danach 30 Tage im Papierkorb.`, 'Entfernen', true))) return;
     await svc().deletePatchDevice(eventId(), dlg.dataset.device);
+    trashToast(svc(), name, dlg.dataset.device);
   },
   'print-patch': () => window.print(),
   'patch-add-items': async () => {
