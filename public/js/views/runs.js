@@ -33,7 +33,7 @@ function difference(real, planned) {
   if (planned === null) return '<span class="muted">neu</span>';
   const d = real - planned;
   if (Math.abs(d) < 5) return '<span class="muted">passt</span>';
-  return `<span class="${d > 0 ? 'run-longer' : 'run-shorter'}">${mmss(Math.abs(d))} ${d > 0 ? 'länger' : 'kürzer'}</span>`;
+  return `<span class="${d > 0 ? 'run-longer' : 'run-shorter'}">${d > 0 ? '+' : '−'}${mmss(Math.abs(d))}</span>`;
 }
 
 export function sectionRuns(event) {

@@ -2247,12 +2247,15 @@ dialog.wide#cue-dialog textarea.script-text { min-height: 34vh; font-family: ui-
 .run-table :is(th, td) { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; font-weight: inherit; }
 .run-table thead th { color: var(--muted); font-size: .93rem; font-weight: 550; }
 .run-table .run-check { width: 34px; padding-right: 0; }
-.run-title { display: flex; gap: 6px; overflow-wrap: anywhere; }
+.run-title { display: flex; gap: 6px; overflow-wrap: break-word; }
 .run-num { flex: none; min-width: 1.3em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .run-longer { color: var(--warn); } .run-shorter { color: var(--ok); }
 .run-diff { white-space: nowrap; }
 .run-table .no-time th { color: var(--muted); }
-@media (max-width: 600px) { .run-table :is(th, td) { padding: 9px 5px; } }
+@media (max-width: 600px) {
+  .run-table :is(th, td) { padding: 9px 4px; }
+  .run-table thead th { font-size: .82rem; }
+}
 
 /* ---------- Nicht gespeicherter Entwurf ---------- */
 .draft-offer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
