@@ -148,7 +148,7 @@ test('Bereit melden, GO auf zwei Geräten, echte Zeiten', async ({ page: regie, 
   await expect(crew.locator('.lv-now')).toContainText('Beendet');
   await regie.getByRole('link', { name: 'Echte Zeiten ansehen' }).click();
   const row = regie.locator('.run-table tr', { hasText: 'Begrüßung' });
-  await expect(row).toContainText('kürzer');
+  await expect(row.locator('.run-diff')).toHaveText(/^−1:\d\d$/);
   await regie.locator('[data-action="run-apply"]').click();
   await expect(regie.locator('.toast').last()).toContainText('in den Ablauf übernommen');
   const saved = await server.api('GET', `/events/${event.id}`);
