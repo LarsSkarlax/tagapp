@@ -72,6 +72,11 @@ jobs:
           if (-not $ok) { throw 'Die EXE antwortet nicht.' }
           if (-not (Test-Path probe/Technik-AG-Daten)) { throw 'Datenordner fehlt.' }
 
+      # Baut selbst zwei Versionen und lässt am Ende wieder die normale in dist/ liegen.
+      - name: Update von einer Version auf die nächste prüfen
+        run: node scripts/probe-update.mjs
+        timeout-minutes: 12
+
       - uses: actions/upload-artifact@v4
         with:
           name: TechnikAG-Server

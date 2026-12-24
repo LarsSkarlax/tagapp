@@ -12,7 +12,7 @@ import { backupSettings, backupDue, nextBackupAt } from '../../public/shared/bac
 // Datei bleibt aber in der Sicherung, auch wenn sie in der App gelöscht wird.
 // Geht das nicht (anderes Laufwerk), wird kopiert.
 const NAME = /^sicherung-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-\d+)?$/;
-const REASONS = new Set(['auto', 'manual', 'vor-einlesen', 'vor-wiederherstellen']);
+const REASONS = new Set(['auto', 'manual', 'vor-einlesen', 'vor-wiederherstellen', 'vor-update']);
 
 const pad = (n) => String(n).padStart(2, '0');
 const stamp = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;

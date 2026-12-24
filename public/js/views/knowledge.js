@@ -12,6 +12,7 @@ import { attachmentIcon, canPreview, fmtBytes } from '../attachments.js';
 import {
   $, $$, esc, fmtDate, toast, confirmDialog, registerActions, registerChanges, groupBy, changedBy, historyHtml, loginHint, plural, trashToast, icon, box, pageHead,
 } from '../ui.js';
+import { offerDraft, clearDraft, DRAFT_KEPT } from '../drafts.js';
 import { filterCheckList } from './inventory.js';
 
 const state = { search: '', topic: '' };
@@ -272,15 +273,28 @@ async function openArticleDialog(id, preset = {}) {
   $('details', form).open = Boolean(preset.itemIds?.length);
   dlg.dataset.id = id ?? '';
   dlg.dataset.version = article.version ?? '';
+  offerDraft(dlg, {
+    id: id ?? 'neu',
+    read: () => articleInput(form),
+    write: (v) => {
+      for (const f of ['title', 'topic', 'body']) form.elements[f].value = v[f] ?? '';
+      for (const box of $$('[name=itemIds]', form)) box.checked = v.itemIds.includes(box.value);
+      updateItemCount();
+    },
+  });
   dlg.showModal();
   form.elements.title.focus();
+}
+
+function articleInput(form) {
+  const data = new FormData(form);
+  return { title: data.get('title'), topic: data.get('topic'), body: data.get('body'), itemIds: data.getAll('itemIds') };
 }
 
 async function saveArticle(e) {
   e.preventDefault();
   const dlg = $('#article-dialog');
-  const data = new FormData(e.target);
-  const input = { title: data.get('title'), topic: data.get('topic'), body: data.get('body'), itemIds: data.getAll('itemIds') };
+  const input = articleInput(e.target);
   try {
     const files = [...$('#article-files').files].filter((f) => f.size);
     let id = dlg.dataset.id;
@@ -290,11 +304,12 @@ async function saveArticle(e) {
       id = (await svc().createArticle(input)).id;
       location.hash = `#/wissen/${id}`;
     }
+    clearDraft(dlg);
     dlg.close();
     toast('Gespeichert.');
     if (files.length) await uploadFiles(id, files);
   } catch (err) {
-    if (err.status === 409) dlg.close();
+    if (err.status === 409) { dlg.close(); err.message += ` ${DRAFT_KEPT}`; }
     ctx.handleError(err);
   }
 }
@@ -306,6 +321,7 @@ async function deleteArticle() {
     const id = dlg.dataset.id;
     const res = await svc().deleteArticle(id, Number(dlg.dataset.version));
     await ctx.backend.attachments.purge(res.attachments);
+    clearDraft(dlg);
     dlg.close();
     trashToast(svc(), $('form', dlg).elements.title?.value ?? '', res.trashId ?? id, { onRestore: () => { location.hash = `#/wissen/${id}`; } });
     location.hash = '#/wissen';

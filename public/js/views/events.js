@@ -29,6 +29,7 @@ import {
 import { sectionPatch } from './patch.js';
 import { sectionStage } from './stage.js';
 import { sectionMics } from './mics.js';
+import { sectionRuns, hasRuns } from './runs.js';
 import { micsEnabled } from '../../shared/mics.js';
 
 let ctx; // { backend, render, handleError, canEdit }
@@ -47,6 +48,7 @@ const SECTIONS = [
   { id: 'ablauf', label: 'Ablauf', icon: 'list', render: sectionScript },
   { id: 'rueckkontrolle', label: 'Rückkontrolle', short: 'Kontrolle', icon: 'check-square', render: sectionReturnCheck },
   { id: 'verlauf', label: 'Verlauf', icon: 'clock', hidden: true, render: sectionHistory },
+  { id: 'zeiten', label: 'Echte Zeiten', icon: 'clock', hidden: true, render: sectionRuns, when: hasRuns },
 ];
 
 /** Abschnitte einer Veranstaltung (für die Schnellsuche und die Startseite). `when(event)`: nur falls eingeschaltet. */
@@ -227,7 +229,7 @@ export async function viewEvent(id, sectionId) {
     phoneTitle: overview ? event.title : section.label,
     phoneSub: esc(overview ? facts : event.title),
     visit: event.title,
-    back: overview ? { href: '#/veranstaltungen', label: 'Alle Veranstaltungen' } : { href: base, label: event.title, always: section.id === 'verlauf' },
+    back: overview ? { href: '#/veranstaltungen', label: 'Alle Veranstaltungen' } : { href: base, label: event.title, always: Boolean(section.hidden) },
     actions: eventActions(event, t),
     actionsClass: overview ? '' : 'd-only',
   })}

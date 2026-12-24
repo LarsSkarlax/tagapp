@@ -16,13 +16,20 @@ import sea from 'node:sea';
 import QRCode from 'qrcode';
 import { readConfig, startServer } from '../run.js';
 import { APP_VERSION } from '../../public/shared/releases.js';
-import { SETTINGS_TEMPLATE, parseSettings, lanAddresses, urlFor, shouldOpenBrowser } from './helpers.js';
+import { UpdateService, cleanUp, FEED } from '../update/UpdateService.js';
+import { createHandover, UPDATE_ENV } from './handover.js';
+import { createAutostart } from './autostart.js';
+import { SETTINGS_TEMPLATE, parseSettings, lanAddresses, urlFor, shouldOpenBrowser, shouldCheckUpdates } from './helpers.js';
 
 const isExe = sea.isSea();
 // Neben der EXE (bzw. beim Ausprobieren im aktuellen Ordner).
 const baseDir = isExe ? path.dirname(process.execPath) : process.cwd();
 const dataDir = path.join(baseDir, 'Technik-AG-Daten');
 const settingsFile = path.join(baseDir, 'einstellungen.txt');
+
+// Von der alten Version beim Update gestartet? Dann steht hier, wohin die Prozessnummer soll.
+const updatePidFile = process.env[UPDATE_ENV];
+delete process.env[UPDATE_ENV];
 
 const c = {
   bold: (s) => `\x1b[1m${s}\x1b[22m`,
@@ -74,7 +81,43 @@ function openBrowser(url) {
   } catch { /* egal, die Adresse steht ja im Fenster */ }
 }
 
+/** Das Update-Paket für die App: nur in der fertigen EXE. */
+function updaterFor(config, getServer) {
+  if (!isExe) return undefined;
+  const exePath = process.execPath;
+  return (deps) => new UpdateService({
+    ...deps,
+    exePath,
+    version: APP_VERSION,
+    feed: process.env.UPDATE_FEED || FEED, // für Tests
+    // Auch wer die Datei umbenannt hat, bekommt das Update.
+    assetName: process.platform === 'win32' ? 'TechnikAG-Server.exe' : 'TechnikAG-Server',
+    autoCheck: shouldCheckUpdates(config.updateCheck),
+    autostart: process.platform === 'win32' ? createAutostart(exePath) : null,
+    handover: (info) => {
+      const { port, pause, resume } = getServer();
+      const host = ['0.0.0.0', '::'].includes(config.host) ? '127.0.0.1' : config.host;
+      console.log(`  Update auf Version ${info.version} wird gestartet, dieses Fenster schließt sich gleich …`);
+      return createHandover({
+        exePath, pidFile: path.join(dataDir, 'update.pid'), url: `http://${host}:${port}`, pause, resume,
+        finish: () => setTimeout(() => process.exit(0), 200),
+      })(info);
+    },
+  });
+}
+
+/** Startet den Server. Direkt nach einem Update kann der Anschluss noch einen Moment belegt sein. */
+async function startPatiently(config, options) {
+  for (let i = 0; ; i++) {
+    try { return await startServer(config, options); } catch (err) {
+      if (err.code !== 'EADDRINUSE' || !updatePidFile || i >= 20) throw err;
+      await new Promise((resolve) => { setTimeout(resolve, 1000); });
+    }
+  }
+}
+
 async function main() {
+  if (updatePidFile) { try { fs.writeFileSync(updatePidFile, String(process.pid)); } catch { /* egal */ } }
   console.log('');
   console.log(c.bold(`  Technik AG – Server  `) + c.dim(`(Version ${APP_VERSION})`));
   console.log(line);
@@ -91,7 +134,8 @@ async function main() {
 
   let started;
   try {
-    started = await startServer(config, { publicDir: publicDir ?? undefined });
+    config.updateCheck = settings.UPDATE_PRUEFEN ?? process.env.UPDATE_PRUEFEN;
+    started = await startPatiently(config, { publicDir: publicDir ?? undefined, updater: updaterFor(config, () => started) });
   } catch (err) {
     console.log('');
     if (err.code === 'EADDRINUSE') {
@@ -160,12 +204,18 @@ async function main() {
 
   console.log(`  Daten:          ${dataDir}`);
   console.log(`  Einstellungen:  ${settingsFile}`);
-  console.log(c.dim('  Zum Sichern den Ordner „Technik-AG-Daten“ kopieren. Für ein Update die'));
-  console.log(c.dim('  neue EXE einfach an dieselbe Stelle legen – die Daten bleiben erhalten.'));
+  console.log(c.dim('  Zum Sichern den Ordner „Technik-AG-Daten“ kopieren. Updates: in der App unter'));
+  console.log(c.dim('  Einstellungen › Systemstatus, oder die neue EXE an dieselbe Stelle legen.'));
   console.log(line);
   console.log('');
 
-  if (shouldOpenBrowser(settings.BROWSER_OEFFNEN ?? process.env.BROWSER_OEFFNEN, hasUsers)) openBrowser(local);
+  if (!updatePidFile && shouldOpenBrowser(settings.BROWSER_OEFFNEN ?? process.env.BROWSER_OEFFNEN, hasUsers)) openBrowser(local);
+
+  // Nach einem Update erst, wenn der alte Server sicher fertig ist: Er bräuchte seine EXE, falls er zurück muss.
+  if (isExe) setTimeout(() => cleanUp(process.execPath), updatePidFile ? 15000 : 0);
+  started.app.locals.update?.start({
+    onNewer: (v) => console.log(c.yellow(`  Neue Version ${v} verfügbar. In der App: Einstellungen › Systemstatus › Jetzt aktualisieren.`)),
+  });
 
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) {
     try { process.once(signal, stop); } catch { /* Signal gibt es nicht auf jedem System */ }

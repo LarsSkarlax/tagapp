@@ -1,0 +1,47 @@
+# Klickt die App in echten Browsern durch (e2e/): Chromium für Chrome, Edge und
+# Android, WebKit für Safari auf iPad, iPhone und Mac. Eigener Lauf, damit die
+# Windows-EXE nicht darauf wartet.
+name: Browser-Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: chrome
+            browser: chromium
+          - project: ipad-safari
+            browser: webkit
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx playwright test --project=${{ matrix.project }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-tests-${{ matrix.project }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7

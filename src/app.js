@@ -11,6 +11,8 @@ import { PushService } from './push/PushService.js';
 import { shiftNotification } from '../public/shared/shifts.js';
 import { LoginGuard } from './login-guard.js';
 import { BackupService } from './backup/BackupService.js';
+import { APP_VERSION } from '../public/shared/releases.js';
+import { EventDelta, sendJson } from './response-cache.js';
 
 // Die fertige Windows-EXE packt die Dateien woanders hin und übergibt publicDir.
 const defaultPublicDir = () => path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -49,6 +51,7 @@ export function createApp(store, {
   publicRead = false, setupCode = null, trustProxy = false, loginGuard = new LoginGuard(),
   backupDir = path.join(path.dirname(path.resolve(imageDir)), 'sicherungen'), backups: backupService,
   publicDir = defaultPublicDir(),
+  updater, // (deps) => UpdateService, nur in der Windows-EXE
 } = {}) {
   const base = new InventoryService(store);
   const images = new ImageStore(imageDir);
@@ -58,6 +61,13 @@ export function createApp(store, {
   const backups = backupService ?? new BackupService({ store, imageDir, attachmentDir, dir: backupDir });
   const app = express();
   app.locals.liveHub = hub;
+  const update = updater?.({
+    backup: (by) => backups.create('vor-update', { by }),
+    // Ein vor Stunden vergessener Lauf zählt nicht als Show.
+    showRunning: async () => (await base.eventsSnapshot()).events
+      .some((e) => e.live?.status === 'running' && Date.now() - Date.parse(e.live.startedAt) < 12 * 3600 * 1000),
+  }) ?? null;
+  app.locals.update = update;
   app.locals.push = pushService;
   app.locals.backups = backups;
   // Papierkorb: Abgelaufenes endgültig löschen, samt Fotos und Anhängen.
@@ -111,8 +121,10 @@ export function createApp(store, {
       const header = tokenOf(req);
       const cookie = cookieOf(req);
       req.token = header ?? (req.method === 'GET' || req.method === 'HEAD' ? cookie : null);
-      req.user = await base.userForToken(req.token);
-      if (req.user && header && cookie !== header) setCookie(req, res, header); // ältere Anmeldungen bekommen das Cookie nachgereicht
+      let extended = false;
+      req.user = await base.userForToken(req.token, { onExtend: () => { extended = true; } });
+      // Ältere Anmeldungen bekommen das Cookie nachgereicht, verlängerte ein neues.
+      if (req.user && (extended || (header && cookie !== header))) setCookie(req, res, req.token);
       else if (!req.user && cookie && req.token === cookie) clearCookie(req, res);
       req.service = new InventoryService(store, { actor: () => req.user });
       if (!publicRead && !req.user && !OPEN.has(req.path)) throw Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 });
@@ -125,18 +137,25 @@ export function createApp(store, {
   // außerdem alle verbundenen Geräte sofort Bescheid (außer bei An-/Abmelden).
   const route = (fn, status = 200) => async (req, res, next) => {
     try {
+      if (req.method === 'GET') {
+        // Revision VOR dem Lesen: Kommt gerade eine Änderung dazwischen, holt das Gerät
+        // sie beim nächsten Mal, statt den alten Stand für den neuen zu halten.
+        res.set('X-Revision', String(await base.revision()));
+        await sendJson(req, res.status(status), await fn(req.service, req));
+        return;
+      }
       const body = await fn(req.service, req);
       const revision = await base.revision();
       res.set('X-Revision', String(revision));
       res.status(status).json(body);
-      if (req.method !== 'GET' && !req.path.startsWith('/api/auth/') && !req.path.startsWith('/api/push/') && !req.noChange) {
-        hub.publish(req.liveMessage ? { ...req.liveMessage, revision } : { type: 'change', revision });
+      if (!req.path.startsWith('/api/auth/') && !req.path.startsWith('/api/push/') && !req.noChange) {
+        hub.publish(req.liveMessage ?? { type: 'change', revision });
       }
     } catch (err) { next(err); }
   };
   const ver = (req) => req.body?.version ?? req.query.version;
 
-  app.get('/api/health', route(async () => ({ ok: true, mode: 'server' })));
+  app.get('/api/health', route(async () => ({ ok: true, mode: 'server', version: APP_VERSION })));
   // Für Einstellungen › Systemstatus: läuft der Server rund? Nur für Angemeldete,
   // auch wenn Lesen ohne Anmeldung erlaubt ist (PUBLIC_READ).
   const startedAt = new Date();
@@ -255,7 +274,13 @@ export function createApp(store, {
   });
 
   // Veranstaltungen
-  app.get('/api/events', route((s) => s.listEvents()));
+  const eventDelta = new EventDelta();
+  app.get('/api/events', route(async (s, req) => {
+    const snapshot = await s.eventsSnapshot();
+    const from = req.get('X-Kenne-Revision');
+    const delta = eventDelta.changes(snapshot, from === undefined ? NaN : Number(from));
+    return delta ? { aenderungen: delta } : snapshot.events;
+  }));
   app.get('/api/events/:id', route((s, req) => s.getEvent(req.params.id)));
   app.post('/api/events', route((s, req) => s.createEvent(req.body), 201));
   app.put('/api/events/:id', route((s, req) => s.updateEvent(req.params.id, req.body, ver(req))));
@@ -302,11 +327,16 @@ export function createApp(store, {
   // Austauschformat „Technik AG Ablauf“ (shared/ablauf.js, Schema unter /ablauf-schema.json)
   app.get('/api/events/:id/script/export', route((s, req) => s.exportScript(req.params.id)));
   app.post('/api/events/:id/script/import', route((s, req) => s.importScript(req.params.id, req.body?.ablauf, { mode: req.body?.mode, fileName: req.body?.fileName })));
+  // Der neue Live-Stand geht direkt an alle Geräte, sie müssen nichts nachladen.
+  const announceLive = (req, { id, live, revision, full }) => {
+    req.liveMessage = { type: 'live', eventId: id, live, revision, full };
+    return { id, live, revision, full };
+  };
   app.post('/api/events/:id/live', route(async (s, req) => {
-    const result = await s.liveControl(req.params.id, req.body);
-    req.liveMessage = { type: 'live', eventId: result.id, live: result.live };
-    return result;
+    return announceLive(req, await s.liveControl(req.params.id, req.body));
   }));
+  app.post('/api/events/:id/ready', route(async (s, req) => announceLive(req, await s.setReady(req.params.id, req.body))));
+  app.post('/api/events/:id/run-times', route((s, req) => s.applyRunTimes(req.params.id, req.body)));
 
   // Kanalbelegung (Mischpult, Stagebox …)
   app.get('/api/patch-defaults', route((s) => s.getPatchDefaults()));
@@ -464,6 +494,25 @@ export function createApp(store, {
     return { ...(await s.importData(data)), restoredFiles };
   }));
   app.delete('/api/backups/:name', route(async (s, req) => { await s.assertAdmin(); return backups.remove(req.params.name); }));
+
+  // Update der Windows-EXE (nur Admins, siehe update/UpdateService.js)
+  const updateRoute = (fn, status) => route(async (s, req) => {
+    await s.assertAdmin();
+    req.noChange = true; // an den Daten ändert sich nichts
+    if (!update) {
+      if (req.method === 'GET') return { supported: false };
+      throw Object.assign(new Error('Dieser Server lässt sich nicht aus der App heraus aktualisieren.'), { status: 400 });
+    }
+    return fn(req);
+  }, status);
+  app.get('/api/update', updateRoute(() => update.status()));
+  app.post('/api/update/check', updateRoute(() => update.check()));
+  app.post('/api/update/install', updateRoute((req) => update.install({ by: byOf(req) }), 202));
+  app.put('/api/update/autostart', updateRoute(async (req) => {
+    if (!update.autostart) throw Object.assign(new Error('Das geht nur unter Windows.'), { status: 400 });
+    await update.autostart.set(Boolean(req.body?.on));
+    return update.status();
+  }));
 
   // Sicherung & Excel
   app.get('/api/export', route((s) => s.exportData()));

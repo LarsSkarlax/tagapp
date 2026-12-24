@@ -20,6 +20,9 @@ export const SETTINGS_TEMPLATE = `# Einstellungen für den Technik-AG-Server
 # Browser beim Start öffnen: immer, erster-start (Standard) oder nie.
 # BROWSER_OEFFNEN=erster-start
 
+# Zweimal am Tag bei GitHub nachsehen, ob es eine neue Version gibt: ja (Standard) oder nein.
+# UPDATE_PRUEFEN=nein
+
 # Nur auf diesem PC erreichbar machen (statt im ganzen Netzwerk):
 # HOST=127.0.0.1
 `;
@@ -66,6 +69,9 @@ export function lanAddresses(interfaces = {}) {
 export function urlFor(address, port) {
   return `http://${address}${Number(port) === 80 ? '' : `:${port}`}`;
 }
+
+/** Soll die EXE von selbst nach neuen Versionen sehen? */
+export const shouldCheckUpdates = (setting) => !['nein', '0', 'false', 'nie'].includes(String(setting ?? '').toLowerCase());
 
 /** Soll beim Start der Browser aufgehen? */
 export function shouldOpenBrowser(setting, hasUsers) {

@@ -48,6 +48,7 @@
 import { hashPassword, verifyPassword, needsRehash, randomHex, sha256 } from './auth.js';
 import { GUIDE_ID, GUIDE_REVISION, guideArticle } from './guide.js';
 import { sanitizeCue, emptyLive, applyLiveAction, MAX_CUES, liveState } from './script.js';
+import { recordRun, runTimes } from './runs.js';
 import { readAblauf, exportAblauf, cueToExchange } from './ablauf.js';
 import { sanitizeShifts as checkShifts, addToShift as addShiftPerson } from './shifts.js';
 import { sanitizeSessions as checkSessions, applySessionDates, showFor, sessionText, sessionTitle } from './sessions.js';
@@ -137,7 +138,8 @@ export function sanitizeFileName(name) {
 export const SUGGESTED_TEAMS = ['Licht', 'Ton', 'Mikros', 'Stage', 'Video', 'Leitung'];
 const MAX_TEAMS = 10;
 
-const SESSION_DAYS = 30;
+/** So lange bleibt man angemeldet, gerechnet ab der letzten Benutzung. */
+export const SESSION_DAYS = 30;
 // Gilt nur für neue Passwörter; bestehende kürzere funktionieren weiter.
 export const MIN_PASSWORD = 8;
 const MAX_HISTORY = 5000;
@@ -611,10 +613,21 @@ export class InventoryService {
   constructor(store, { actor } = {}) {
     this.store = store;
     this.actor = actor ?? (() => null);
+    this.extending = new Map(); // laufende Verlängerungen von Anmeldungen
   }
 
+  /**
+   * Der aktuelle Stand NUR zum Lesen. Der Server-Speicher gibt ihn ohne Kopie
+   * heraus (peek), das spart bei jeder Anfrage viel Zeit. Deshalb: nichts daran
+   * ändern, auch nicht sortieren – vorher kopieren.
+   */
+  #peek() { return this.store.peek ? this.store.peek() : this.store.read(); }
+
+  /** Ein einzelner Datensatz als eigene Kopie. */
+  #copy(record) { return this.store.peek ? structuredClone(record) : record; }
+
   async revision() {
-    return (await this.store.read()).revision;
+    return (await this.#peek()).revision;
   }
 
   // ---------- Rechte ----------
@@ -671,7 +684,7 @@ export class InventoryService {
   // ======================= Anmeldung & Benutzer =======================
 
   async hasUsers() {
-    return (await this.store.read()).users.length > 0;
+    return (await this.#peek()).users.length > 0;
   }
 
   /** Ganz am Anfang: Den ersten Benutzer (Admin) anlegen. */
@@ -709,25 +722,43 @@ export class InventoryService {
       if (rehash) { const u = data.users.find((x) => x.id === user.id); if (u) u.password = rehash; }
       data.sessions = data.sessions.filter((s) => s.expiresAt > ts);
       data.sessions.push({ tokenHash, userId: user.id, createdAt: new Date(ts).toISOString(), expiresAt: ts + SESSION_DAYS * 86400000 });
-    });
+    }, { quiet: true });
     return { token, user: publicUser(user) };
   }
 
   async logout(token) {
     if (!token) return { ok: true };
     const tokenHash = await sha256(token);
-    await this.store.transaction((data) => { data.sessions = data.sessions.filter((s) => s.tokenHash !== tokenHash); });
+    await this.store.transaction((data) => { data.sessions = data.sessions.filter((s) => s.tokenHash !== tokenHash); }, { quiet: true });
     return { ok: true };
   }
 
-  /** Wer gehört zu diesem Token? -> Benutzer oder null */
-  async userForToken(token) {
+  /**
+   * Wer gehört zu diesem Token? -> Benutzer oder null.
+   * `onExtend` wird aufgerufen, wenn die Anmeldung dabei verlängert wurde.
+   */
+  async userForToken(token, { onExtend } = {}) {
     if (!token) return null;
     const tokenHash = await sha256(token);
-    const data = await this.store.read();
+    const data = await this.#peek();
     const session = data.sessions.find((s) => s.tokenHash === tokenHash && s.expiresAt > Date.now());
     const user = session && data.users.find((u) => u.id === session.userId && u.active);
+    if (!user) return null;
+    // Wer die App benutzt, bleibt angemeldet: höchstens einmal am Tag verlängern.
+    if (session.expiresAt - Date.now() < (SESSION_DAYS - 1) * 86400000) await this.#extendSession(tokenHash).then(() => onExtend?.(), () => {});
     return publicUser(user);
+  }
+
+  /** Anmeldung ab jetzt wieder volle 30 Tage gültig. */
+  #extendSession(tokenHash) {
+    // Beim Öffnen der App kommen viele Anfragen gleichzeitig: nur einmal speichern.
+    if (!this.extending.has(tokenHash)) {
+      this.extending.set(tokenHash, this.store.transaction((data) => {
+        const s = data.sessions.find((x) => x.tokenHash === tokenHash);
+        if (s) s.expiresAt = Date.now() + SESSION_DAYS * 86400000;
+      }, { quiet: true }).finally(() => this.extending.delete(tokenHash)));
+    }
+    return this.extending.get(tokenHash);
   }
 
   async listUsers() {
@@ -829,7 +860,7 @@ export class InventoryService {
   /** Neueste zuerst. `entityId`: nur Einträge zu diesem Gerät/Ort/dieser Veranstaltung. */
   async listHistory({ entityId, limit = 100, before } = {}) {
     await this.#requireLogin();
-    const { history } = await this.store.read();
+    const { history } = await this.#peek();
     const out = [];
     for (let i = history.length - 1; i >= 0 && out.length < Number(limit); i--) {
       const h = history[i];
@@ -843,7 +874,7 @@ export class InventoryService {
   // ======================= Lager =======================
 
   async listLocations() {
-    return (await this.store.read()).locations;
+    return (await this.#peek()).locations;
   }
 
   async createLocation(input = {}) {
@@ -910,12 +941,12 @@ export class InventoryService {
   // ======================= Inventar =======================
 
   async listItems() {
-    const { items } = await this.store.read();
-    return items.sort((a, b) => a.category.localeCompare(b.category, 'de') || a.name.localeCompare(b.name, 'de'));
+    const { items } = await this.#peek();
+    return [...items].sort((a, b) => a.category.localeCompare(b.category, 'de') || a.name.localeCompare(b.name, 'de'));
   }
 
   async getItem(id) {
-    return find((await this.store.read()).items, id, 'Eintrag');
+    return this.#copy(find((await this.#peek()).items, id, 'Eintrag'));
   }
 
   async createItem(input) {
@@ -1089,12 +1120,17 @@ export class InventoryService {
 
   /** Neueste/kommende zuerst. */
   async listEvents() {
-    const { events } = await this.store.read();
-    return events.sort((a, b) => (b.date || b.createdAt).localeCompare(a.date || a.createdAt));
+    return (await this.eventsSnapshot()).events;
+  }
+
+  /** Alle Veranstaltungen und die Revision, zu der sie gehören (für den Server). */
+  async eventsSnapshot() {
+    const { events, revision } = await this.#peek();
+    return { revision, events: [...events].sort((a, b) => (b.date || b.createdAt).localeCompare(a.date || a.createdAt)) };
   }
 
   async getEvent(id) {
-    return find((await this.store.read()).events, id, 'Veranstaltung');
+    return this.#copy(find((await this.#peek()).events, id, 'Veranstaltung'));
   }
 
   /** `itemIds` (optional): Geräte, die gleich mit eingeplant werden. */
@@ -1600,6 +1636,7 @@ export class InventoryService {
         const show = shows.find((x) => x.id === live.sessionId);
         if (show) show.liveAt = ts;
       }
+      recordRun(event, event.live, live, { action: input.action, ts });
       event.live = live;
       if (before !== after || input.action === 'reset') {
         const show = shows.find((x) => x.id === live.sessionId);
@@ -1607,7 +1644,47 @@ export class InventoryService {
           + (show && after !== 'off' ? ` (${sessionText(event, show)})` : '');
         this.#cueLog(data, user, event, text);
       }
-      return { id: event.id, live };
+      // Für die anderen Geräte: Hat sich nur `live` geändert (full: false), setzen sie es
+      // direkt ein und müssen nichts nachladen (js/storage/remote-service.js).
+      return { id: event.id, live, revision: (data.revision ?? 0) + 1, full: before !== after || input.action === 'reset' };
+    });
+  }
+
+  /** Vor dem Start: Ein Team meldet sich bereit (oder nimmt es zurück). Darf jeder, der mitarbeitet. */
+  async setReady(eventId, { team, ready = true } = {}) {
+    const user = await this.#requireUser();
+    const [name] = labels([team], 'Team');
+    if (!name) throw new ValidationError('Bitte ein Team angeben.');
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      if (liveState(event).status !== 'off') throw new ConflictError('Das Live-Script läuft schon.', { id: event.id, live: event.live });
+      const others = (event.live.ready ?? []).filter((r) => r.team.toLowerCase() !== name.toLowerCase());
+      if (others.length >= 30) throw new ValidationError('Zu viele Teams.');
+      event.live = { ...event.live, ready: ready ? [...others, { team: name, at: now(), by: userRef(user) }] : others };
+      return { id: event.id, live: event.live, revision: (data.revision ?? 0) + 1, full: false };
+    });
+  }
+
+  /** Übernimmt gemessene Zeiten aus einem Lauf als Dauer in den Ablauf (shared/runs.js). */
+  async applyRunTimes(eventId, { runId, cueIds } = {}) {
+    const user = await this.#requireUser();
+    if (!Array.isArray(cueIds) || !cueIds.length) throw new ValidationError('Bitte mindestens einen Baustein auswählen.');
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      if (liveState(event).status === 'running') throw new ValidationError('Während die Show läuft, bleiben die Zeiten, wie sie sind. Bitte erst beenden.');
+      const run = (event.runs ?? []).find((r) => r.id === runId);
+      if (!run) throw new NotFoundError('Diesen Lauf gibt es nicht mehr.');
+      let count = 0;
+      for (const { cueId, sec } of runTimes(run)) {
+        const cue = cueIds.includes(cueId) && event.cues.find((c) => c.id === cueId);
+        if (!cue) continue;
+        Object.assign(cue, cueFields({ ...cue, durationSec: sec }, cue.lines));
+        touch(cue, user);
+        count += 1;
+      }
+      if (!count) throw new ValidationError('Für diese Bausteine gibt es in dem Lauf keine Zeiten.');
+      this.#cueLog(data, user, event, `Live-Script: echte Zeiten für ${count === 1 ? 'einen Baustein' : `${count} Bausteine`} übernommen`);
+      return event;
     });
   }
 
@@ -1888,8 +1965,8 @@ export class InventoryService {
 
   /** Orte nach Name. Lesen darf jeder. */
   async listVenues() {
-    const { venues } = await this.store.read();
-    return venues.sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+    const { venues } = await this.#peek();
+    return [...venues].sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
   }
 
   async getVenue(id) {
@@ -2163,8 +2240,8 @@ export class InventoryService {
 
   /** Alle Anleitungen, nach Bereich und Titel sortiert. Lesen darf jeder. */
   async listArticles() {
-    const { articles } = await this.store.read();
-    return articles.sort((a, b) => (!a.topic - !b.topic) || a.topic.localeCompare(b.topic, 'de')
+    const { articles } = await this.#peek();
+    return [...articles].sort((a, b) => (!a.topic - !b.topic) || a.topic.localeCompare(b.topic, 'de')
       || a.title.localeCompare(b.title, 'de', { numeric: true }));
   }
 

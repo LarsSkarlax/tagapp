@@ -56,7 +56,7 @@ Sortiert grob danach, was als Nächstes am meisten bringt. Nichts davon ist fest
 
 ## Technik / Qualität
 
-- Automatische Tests im Browser (Playwright) und GitHub Actions, die bei jedem Pull Request laufen.
+- **Browser-Tests ausbauen** (`e2e/`): Kanalbelegung, Bühnenplan, Mikrofone, Handy-Größe.
 - Veröffentlichung von `public/` über GitHub Pages für die reine Offline-Variante.
 - **Sicherung mit Dateien zum Herunterladen:** Die automatischen Sicherungen des Servers enthalten Fotos und Anhänge schon; als ZIP herunterladen geht noch nicht (bisher nur die Daten als JSON).
 - **Papierkorb erweitern:** auch Mikrofon-Zeilen, Bühnen-Elemente und Fotos einzeln wiederherstellen.

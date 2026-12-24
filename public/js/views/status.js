@@ -9,6 +9,7 @@ import {
   bytesText, durationText, withTimeout,
 } from '../diagnostics.js';
 import { releaseHtml } from '../whatsnew.js';
+import { serverUpdateHtml, loadServerUpdate } from './server-update.js';
 import { $, esc, toast, fmtDateTime, registerActions, icon } from '../ui.js';
 
 let ctx;
@@ -35,7 +36,7 @@ async function collect() {
   const { backend } = ctx;
   const svc = backend.service;
   const server = backend.kind === 'server';
-  const [ping, sys, storage, offline, push, counts, serverBackups] = await Promise.all([
+  const [ping, sys, storage, offline, push, counts, serverBackups, serverUpdate] = await Promise.all([
     server ? pingServer() : null,
     server && ctx.user() ? withTimeout(svc.systemInfo?.(), 4000) : null,
     storageInfo(),
@@ -43,9 +44,10 @@ async function collect() {
     withTimeout(backend.push.state(), 4000, 'unsupported'),
     withTimeout(Promise.all([svc.listItems(), svc.listEvents(), svc.listLocations(), svc.listArticles()]), 5000),
     server && ctx.user()?.role === 'admin' ? withTimeout(svc.backupStatus?.(), 4000) : null,
+    withTimeout(loadServerUpdate(), 4000),
   ]);
   return {
-    server, ping, sys, storage, offline, push, counts, serverBackups,
+    server, ping, sys, storage, offline, push, counts, serverBackups, serverUpdate,
     connected: backend.isConnected(),
     offsetSec: server ? Math.round((backend.serverNow() - Date.now()) / 1000) : 0,
     backup: lastBackup(),
@@ -75,6 +77,7 @@ function problems(s) {
     && Date.parse(sb.nextAt) < Date.now()) {
     list.push({ level: 'warn', text: sb.backups[0] ? `Die letzte Sicherung des Servers ist ${ago(sb.backups[0].createdAt)} angelegt worden.` : 'Der Server hat noch keine Sicherung angelegt.' });
   }
+  if (s.serverUpdate?.newer) list.push({ level: 'warn', text: `Für den Server gibt es Version ${s.serverUpdate.latest}.` });
   if (updateCheck?.newer) list.push({ level: 'warn', text: `Version ${updateCheck.latest} ist verfügbar, bitte neu laden.` });
   if (s.errors.length) list.push({ level: 'warn', text: `${s.errors.length === 1 ? 'Ein Fehler ist' : `${s.errors.length} Fehler sind`} seit dem Start aufgetreten (siehe unten).` });
   return list;
@@ -104,6 +107,8 @@ export async function sectionStatus() {
       </div>
       ${updateCheck && !updateCheck.newer ? `<p class="muted small">${updateCheck.latest ? `Das ist die neueste Version (${updateCheck.latest}).` : 'Die neueste Version konnte gerade nicht abgefragt werden.'}</p>` : ''}
     </section>`;
+
+  const server = serverUpdateHtml(s.serverUpdate);
 
   const app = `
     <section class="panel st-card">
@@ -168,7 +173,7 @@ export async function sectionStatus() {
 
   return `
     ${summary}
-    <div class="cols even"><div class="stack">${conn}${errs}</div><div class="stack">${app}${data}</div></div>
+    <div class="cols even"><div class="stack">${server}${conn}${errs}</div><div class="stack">${app}${data}</div></div>
     ${news}`;
 }
 
@@ -202,7 +207,7 @@ registerActions({
   'status-refresh': () => { ctx.render(); toast('Neu geprüft.'); },
   'status-update': async () => {
     toast('Suche nach Updates …');
-    const latest = await latestVersion();
+    const [latest] = await Promise.all([latestVersion(), loadServerUpdate({ check: true })]);
     updateCheck = { latest, newer: Boolean(latest && latest > APP_VERSION) };
     // Den Service Worker gleich mit aktualisieren, damit die neue Version offline bereitliegt.
     if (updateCheck.newer) navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {});

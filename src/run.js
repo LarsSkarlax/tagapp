@@ -49,13 +49,14 @@ export function readConfig(env = process.env, defaults = {}) {
  * Startet den Server. Löst auf, sobald er lauscht, und gibt zurück, ob schon
  * Benutzer angelegt sind (sonst braucht es den Einrichtungs-Code).
  */
-export function startServer(config, { publicDir } = {}) {
+export function startServer(config, { publicDir, updater } = {}) {
   const store = new JsonFileStore(config.dataFile);
   const app = createApp(store, {
     imageDir: config.imageDir, attachmentDir: config.attachmentDir, pushFile: config.pushFile,
     ...(config.backupDir ? { backupDir: config.backupDir } : {}),
     publicRead: config.publicRead, setupCode: config.setupCode, trustProxy: config.trustProxy,
     ...(publicDir ? { publicDir } : {}),
+    updater,
   });
   return new Promise((resolve, reject) => {
     const server = app.listen(config.port, config.host);
@@ -67,14 +68,29 @@ export function startServer(config, { publicDir } = {}) {
         hasUsers = !!(await store.read()).users?.length;
       } catch { /* Datei kaputt – meldet sich beim ersten Zugriff */ }
       // Jede Minute: fällige Sicherung anlegen und abgelaufene Einträge im Papierkorb löschen.
-      app.locals.backups.start({ onTick: () => app.locals.purgeTrash() });
+      const startJobs = () => app.locals.backups.start({ onTick: () => app.locals.purgeTrash() });
+      startJobs();
+      // Fürs Update: Anschluss freigeben und warten, bis alles gespeichert ist …
+      const pause = async () => {
+        app.locals.backups.stop();
+        const closed = new Promise((done) => { server.close(done); });
+        app.locals.liveHub.disconnect();
+        server.closeAllConnections();
+        await closed;
+        await store.peek();
+      };
+      // … und doch weitermachen, falls der neue Server nicht startet.
+      const resume = () => new Promise((done, failed) => {
+        server.once('error', failed);
+        server.listen(config.port, config.host, () => { server.off('error', failed); startJobs(); done(); });
+      });
       const stop = () => {
         app.locals.liveHub.close();
         app.locals.backups.stop();
         server.close(() => process.exit(0));
         setTimeout(() => process.exit(0), 2000).unref();
       };
-      resolve({ server, app, store, hasUsers, port: server.address().port, stop });
+      resolve({ server, app, store, hasUsers, port: server.address().port, stop, pause, resume });
     });
   });
 }

@@ -24,12 +24,12 @@
 // Ein neuer Bereich = neue Datei in views/ + Eintrag in PAGES + Link in nav.js und index.html (nav.tabs).
 // Eine neue Unterseite eines Bereichs = Eintrag in PAGES + AREA_PARENT + AREA_TABS (ui.js).
 
-import { createBackend } from './backend.js';
+import { createBackend, ServerUnreachable } from './backend.js';
 import { canEditData, canRunRegie, ROLE_LABEL } from '../shared/inventory.js';
 import { applyTheme, toggleTheme, toggleContrast, isDark } from './theme.js';
 import { hydrateImages } from './images.js';
 import { hydrateAttachments } from './views/knowledge.js';
-import { $, $$, actions, changes, esc, toast, registerActions, initials, keepFocus, renderGate, icon, setHintUser } from './ui.js';
+import { $, $$, actions, changes, esc, toast, registerActions, initials, keepFocus, confirmDialog, renderGate, icon, setHintUser } from './ui.js';
 import { initSearch } from './views/search.js';
 import { initHome, viewHome } from './views/home.js';
 import { initInventory, viewInventory } from './views/inventory.js';
@@ -42,6 +42,9 @@ import { initPatch } from './views/patch.js';
 import { initMics } from './views/mics.js';
 import { initStage, viewVenues } from './views/stage.js';
 import { initLive, viewLive } from './views/live.js';
+import { initServerUpdate, announceServerUpdate } from './views/server-update.js';
+import { initDrafts, requestClose } from './drafts.js';
+import { initRuns } from './views/runs.js';
 import { viewTemplates } from './views/templates.js';
 import { initMappe, viewMappe } from './views/mappe.js';
 import { initPalette, rememberVisit } from './views/palette.js';
@@ -77,7 +80,7 @@ let backend;
 function handleError(err) {
   console.error(err);
   toast(err.message ?? String(err), 'error');
-  if (err.status === 401) { backend.refreshSession().then(render); openLogin(); }
+  if (err.status === 401) { backend.refreshSession().then(() => render()); openLogin(); }
   else if (err.status === 409) render();
 }
 
@@ -98,13 +101,23 @@ function lockedPage() {
   </section>`;
 }
 
-async function render() {
+let renderSeq = 0;
+let rendering = null; // das neueste Neuzeichnen
+let menuDue = false; // das Menü soll beim nächsten Neuzeichnen mit
+/** Zeichnet die Seite neu. Überholen sich zwei, gewinnt immer das neuere. */
+function render({ menu = true } = {}) {
+  menuDue ||= menu;
+  rendering = drawPage(++renderSeq);
+  return rendering;
+}
+
+async function drawPage(seq) {
   document.body.classList.toggle('locked', locked());
   if (locked()) {
     document.body.dataset.page = 'anmelden';
     $('main').innerHTML = lockedPage();
     renderStatus();
-    return;
+    return undefined;
   }
   const [, rawPage, id, section] = (location.hash || `#/${DEFAULT_PAGE}`).split('/');
   const wanted = ALIASES[rawPage] ?? rawPage;
@@ -115,6 +128,7 @@ async function render() {
   const main = $('main');
   try {
     const html = await PAGES[page](id ? decodeURIComponent(id) : undefined, section);
+    if (seq !== renderSeq) return rendering;
     // Felder mit data-focus-key (z. B. in der Kanalbelegung) behalten beim
     // Neuzeichnen Fokus und noch nicht gespeicherte Eingaben.
     keepFocus(main, () => { main.innerHTML = html; });
@@ -127,12 +141,14 @@ async function render() {
     centerActiveTab(main);
     stickyOffset(main);
   } catch (err) {
+    if (seq !== renderSeq) return rendering;
     noteError(err.message, `Seite ${page}`);
     main.innerHTML = `<div class="empty"><p>${esc(err.message)}</p><p><a class="btn" href="#/${page}">Zurück</a></p></div>`;
   }
   renderStatus();
-  await renderMenu({ page, navPage, id: id ? decodeURIComponent(id) : '', section });
+  if (menuDue) await renderMenu({ page, navPage, id: id ? decodeURIComponent(id) : '', section });
   maybeShowWhatsNew(page);
+  return undefined;
 }
 
 /** Reiter-Leisten, die seitlich scrollen: den aktiven Reiter sichtbar machen. */
@@ -157,6 +173,7 @@ let menuState = null;
 async function renderMenu(state = menuState) {
   if (!state) return;
   menuState = state;
+  menuDue = false;
   try {
     const [events, items] = await Promise.all([backend.service.listEvents(), backend.service.listItems()]);
     renderNav({ ...state, events, items });
@@ -308,7 +325,7 @@ function wireEvents() {
   });
 
   $('#login-form').addEventListener('submit', submitLogin);
-  for (const btn of $$('[data-close]')) btn.addEventListener('click', () => btn.closest('dialog').close());
+  for (const btn of $$('[data-close]')) btn.addEventListener('click', () => requestClose(btn.closest('dialog')));
 }
 
 // Änderungen (eigene, aus anderen Tabs oder von anderen Geräten) -> neu zeichnen.
@@ -322,11 +339,61 @@ async function onDataChanged(source) {
   render();
 }
 
+/**
+ * Daten öffnen. Antwortet der Server nicht, bleibt die App auf einer Warteseite
+ * und versucht es weiter, die Anmeldung bleibt dabei erhalten.
+ */
+async function connect() {
+  let withoutServer = false;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const b = await createBackend({ withoutServer });
+      document.body.classList.remove('locked');
+      return b;
+    } catch (err) {
+      if (!(err instanceof ServerUnreachable)) throw err;
+      withoutServer = await waitForServer(attempt);
+    }
+  }
+}
+
+/** Zeigt die Warteseite bis zum nächsten Versuch. -> true: ohne Server weiterarbeiten */
+function waitForServer(attempt) {
+  document.body.classList.add('locked');
+  const main = $('main');
+  if (!$('#server-wait')) {
+    main.innerHTML = `<section class="card pad gate" id="server-wait" role="status">
+      <img class="gate-logo" src="icons/icon.svg" alt="" width="72" height="72">
+      <h1>Server nicht erreichbar</h1>
+      <p>Die App verbindet sich von selbst, sobald er wieder da ist. Du bleibst angemeldet.</p>
+      <button class="btn primary big" data-wait="retry">${icon('rotate')} Jetzt versuchen</button>
+      <p class="muted small">Dauert es länger? Prüfe das WLAN und ob der Server läuft.</p>
+      <p class="small"><button class="link" data-wait="local">Ohne Server öffnen</button></p>
+    </section>`;
+  }
+  return new Promise((resolve) => {
+    const done = (value) => { clearTimeout(timer); window.removeEventListener('online', retry); main.removeEventListener('click', onClick); resolve(value); };
+    const retry = () => done(false);
+    const onClick = async (e) => {
+      const what = e.target.closest('[data-wait]')?.dataset.wait;
+      if (what === 'retry') retry();
+      if (what !== 'local') return;
+      clearTimeout(timer);
+      if (await confirmDialog('Ohne Server siehst du nur, was auf diesem Gerät gespeichert ist. Was du hier änderst, kommt nicht auf den Server.', 'Ohne Server öffnen')) done(true);
+      else retry();
+    };
+    // Erst schnell, dann seltener: 2, 3, 4 … höchstens 10 Sekunden.
+    const timer = setTimeout(retry, Math.min(10, 2 + attempt) * 1000);
+    window.addEventListener('online', retry);
+    main.addEventListener('click', onClick);
+  });
+}
+
 async function start() {
   initDiagnostics();
   initWhatsNew(); // vor allem anderen, was localStorage beschreibt
   applyTheme();
-  backend = await createBackend();
+  backend = await connect();
   const context = {
     backend, render, renderStatus, handleError,
     user: () => backend.session.user,
@@ -336,7 +403,7 @@ async function start() {
     canRegie: () => canRunRegie(backend.session.user),
   };
   setHintUser(context.user);
-  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initMics, initStage, initMappe, initLive, initKnowledge, initSettings, initTrash, initBackups, initStatus, initPalette, initNav]) init(context);
+  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initMics, initStage, initMappe, initLive, initRuns, initServerUpdate, initDrafts, initKnowledge, initSettings, initTrash, initBackups, initStatus, initPalette, initNav]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.
@@ -347,14 +414,16 @@ async function start() {
       await backend.attachments.purge(res.attachments);
     }).catch(() => {});
   } else {
-    backend.service.onUnauthorized = () => { backend.refreshSession().then(render); };
+    backend.service.onUnauthorized = () => { backend.refreshSession().then(() => render()); };
   }
   for (const dlg of $$('dialog')) {
     dlg.addEventListener('close', () => { if (pendingRender) { pendingRender = false; render(); } });
   }
   backend.onChange(onDataChanged);
   // Die Regie hat weitergeschaltet: nur Seiten neu zeichnen, die das zeigen.
-  backend.onLive(() => {
+  backend.onLive((msg) => {
+    // Beim Weiterschalten ändert sich am Menü nichts, nur beim Start und Ende der Show.
+    if (msg?.type === 'live' && !msg.full && document.body.dataset.page === 'live' && !$('dialog[open]') && !renderGate.held) { render({ menu: false }); return; }
     if (!['live', 'start', 'veranstaltungen'].includes(document.body.dataset.page)) { renderMenu(); return; }
     if ($('dialog[open]')) { pendingRender = true; return; }
     if (renderGate.held) { renderGate.pending = true; return; }
@@ -365,6 +434,7 @@ async function start() {
   initScreensaver({ getEvents: () => (locked() ? [] : backend.service.listEvents()) });
   await render();
   if (!backend.session.hasUsers || locked()) openLogin();
+  announceServerUpdate();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').then(() => backend.push.refresh()).catch(() => {});
     // Tippen auf eine Benachrichtigung, während die App schon offen ist.

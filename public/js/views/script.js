@@ -20,7 +20,9 @@ import {
 } from '../../shared/script.js';
 import { readAblauf, exportAblauf, ablaufToText, ablaufSummary, aiPrompt } from '../../shared/ablauf.js';
 import { saveFile } from '../storage/file-sync.js';
+import { hasRuns } from './runs.js';
 import { $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, today, icon, trashToast, menuButton } from '../ui.js';
+import { offerDraft, clearDraft, DRAFT_KEPT } from '../drafts.js';
 
 let ctx;
 const svc = () => ctx.backend.service;
@@ -206,6 +208,7 @@ export function sectionScript(event) {
       ${CUE_TYPES.map((t) => `<button class="btn soft small" data-action="add-cue" data-type="${t.id}">${esc(t.label)}</button>`).join('')}
     </div>` : '';
   const exchange = `
+    ${hasRuns(event) ? `<a class="btn" href="#/veranstaltungen/${esc(event.id)}/zeiten" title="Wie lange die Bausteine bei Probe oder Show wirklich gedauert haben">${icon('clock')} Echte Zeiten</a>` : ''}
     <button class="btn" data-action="ablauf-open" title="Ablauf als Datei exportieren oder z. B. aus einem KI-Ablaufplan importieren">${icon('swap')} Import und Export</button>
     ${edit ? `<button class="btn" data-action="copy-script" title="Ablauf aus einer anderen Veranstaltung übernehmen">${icon('copy')} Aus anderer Veranstaltung</button>` : ''}`;
 
@@ -406,33 +409,52 @@ async function openCueDialog({ eventId, cueId = null, type = 'programm', afterId
   $('#cue-blocks', dlg).innerHTML = (cue?.blocks ?? []).map(blockRow).join('');
   $('#cue-block-add', dlg).innerHTML = teams.slice(0, 8).map((x) => `<button type="button" class="chip team-chip" ${teamStyle(x)} data-action="add-cue-block" data-team="${esc(x)}">+ ${esc(x)}</button>`).join('')
     + '<button type="button" class="chip" data-action="add-cue-block">+ Anderes Team …</button>';
+  offerDraft(dlg, {
+    id: cueId ?? `neu:${eventId}`,
+    read: () => cueInput(form),
+    write: (v) => {
+      for (const f of ['type', 'title', 'time', 'duration', 'notes', 'groups', 'scriptText']) form.elements[f].value = v[f] ?? '';
+      $('#cue-colors', dlg).innerHTML = colorPickerHtml(v.color ?? '');
+      $('#cue-blocks', dlg).innerHTML = v.blocks.map(blockRow).join('');
+      if (v.scriptText) $('#cue-script-box', dlg).open = true;
+      setDialogType(v.type);
+      updateDurationInfo();
+      updateScriptInfo();
+    },
+  });
   dlg.showModal();
   if (field) form.elements[field]?.focus();
   else if (!cue) form.elements.title.select();
 }
 
-async function saveCue(e) {
-  e.preventDefault();
-  const dlg = $('#cue-dialog');
-  const f = e.target.elements;
-  const blocks = $$('.cue-block-row', dlg).map((row) => ({
+/** Alles aus dem Dialog, so wie der Server es bekommt. */
+function cueInput(form) {
+  const f = form.elements;
+  const blocks = $$('.cue-block-row', form).map((row) => ({
     id: $('[name=b-id]', row).value || undefined,
     team: $('[name=b-team]', row).value,
     ref: $('[name=b-ref]', row).value,
     text: $('[name=b-text]', row).value,
   }));
-  const input = {
+  return {
     type: f.type.value, title: f.title.value, time: f.time.value, duration: f.duration.value, notes: f.notes.value,
     color: f.color.value === 'custom' ? f.colorCustom.value : f.color.value,
     groups: f.groups.value,
     blocks, scriptText: f.scriptText.value,
   };
+}
+
+async function saveCue(e) {
+  e.preventDefault();
+  const dlg = $('#cue-dialog');
+  const input = cueInput(e.target);
   try {
     if (dlg.dataset.cue) await svc().updateCue(dlg.dataset.event, dlg.dataset.cue, input, Number(dlg.dataset.version));
     else await svc().addCue(dlg.dataset.event, input, { afterId: dlg.dataset.after || undefined });
+    clearDraft(dlg);
     dlg.close();
   } catch (err) {
-    if (err.status === 409) dlg.close();
+    if (err.status === 409) { dlg.close(); err.message += ` ${DRAFT_KEPT}`; }
     ctx.handleError(err);
   }
 }

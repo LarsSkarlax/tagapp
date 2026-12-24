@@ -17,6 +17,7 @@ import {
   $, $$, esc, fmtDate, today, toast, confirmDialog, registerActions, registerChanges, groupBy,
   changedBy, locationOptions, placeLinks, placeOptions, historyHtml, loginHint, amount, stockPill, plural, icon, areaHead, AREA_TABS, trashToast, box, pageHead, menuButton,
 } from '../ui.js';
+import { offerDraft, clearDraft, DRAFT_KEPT } from '../drafts.js';
 
 const state = { search: '', category: '', locationId: '', kind: '', broken: false, filtersOpen: false, selected: null };
 /** So breit muss das Fenster sein, damit die Einzelheiten neben die Liste passen (wie in style.css). */
@@ -467,6 +468,7 @@ async function openNotesDialog(id) {
   ta.value = item.notes ?? '';
   dlg.dataset.id = id;
   dlg.dataset.version = item.version;
+  offerDraft(dlg, { id, read: () => ({ notes: ta.value }), write: (v) => { ta.value = v.notes ?? ''; } });
   dlg.showModal();
   ta.focus();
 }
@@ -476,10 +478,11 @@ async function saveNotes(e) {
   const dlg = $('#notes-dialog');
   try {
     await svc().updateItem(dlg.dataset.id, { notes: $('textarea', dlg).value }, Number(dlg.dataset.version));
+    clearDraft(dlg);
     dlg.close();
     toast('Notizen gespeichert.');
   } catch (err) {
-    if (err.status === 409) dlg.close();
+    if (err.status === 409) { dlg.close(); err.message += ` ${DRAFT_KEPT}`; }
     ctx.handleError(err);
   }
 }

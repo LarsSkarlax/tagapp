@@ -15,6 +15,11 @@ import { createPushApi } from './push.js';
 
 const MODE_KEY = 'technik-inventar:storageMode';
 const TOKEN_KEY = 'technik-inventar:token';
+// Eigene Anmeldung für den Notbetrieb ohne Server, damit die vom Server erhalten bleibt.
+const LOCAL_TOKEN_KEY = 'technik-inventar:token-ohne-server';
+// Auf diesem Gerät lief die App schon mit Server. Ist er dann weg, wartet die App,
+// statt einen leeren eigenen Bestand zu zeigen.
+const SERVER_SEEN_KEY = 'technik-inventar:serverGesehen';
 
 const storage = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -24,14 +29,25 @@ const storage = {
 export const getStorageMode = () => storage.get(MODE_KEY) ?? 'auto';
 export const setStorageMode = (mode) => storage.set(MODE_KEY, mode);
 
-export async function createBackend() {
+/** Der Server sollte da sein, antwortet aber nicht. app.js wartet dann und versucht es weiter. */
+export class ServerUnreachable extends Error {
+  constructor() { super('Der Server ist gerade nicht erreichbar.'); this.name = 'ServerUnreachable'; }
+}
+
+/** `withoutServer`: bewusst ohne Server weiterarbeiten, bis zum nächsten Neuladen. */
+export async function createBackend({ withoutServer = false } = {}) {
   const mode = getStorageMode();
   // loginRequired: Ohne Anmeldung ist nichts zu sehen (Server im Internet).
   // setupCode: Für den ersten Admin braucht es den Code aus dem Server-Protokoll.
-  const session = { user: null, token: storage.get(TOKEN_KEY), hasUsers: false, loginRequired: false, setupCode: false };
+  const tokenKey = withoutServer ? LOCAL_TOKEN_KEY : TOKEN_KEY;
+  const session = { user: null, token: storage.get(tokenKey), hasUsers: false, loginRequired: false, setupCode: false };
   let backend;
 
-  if (mode !== 'local' && (await RemoteService.isAvailable())) {
+  const server = mode === 'local' || withoutServer ? 'nein' : await RemoteService.probe();
+  if (server === 'weg' && (mode === 'server' || storage.get(SERVER_SEEN_KEY))) throw new ServerUnreachable();
+
+  if (server === 'ja') {
+    storage.set(SERVER_SEEN_KEY, '1');
     const service = new RemoteService();
     service.setToken(session.token);
     backend = { kind: 'server', service, onChange: (fn) => service.onChange(fn) };
@@ -40,7 +56,7 @@ export async function createBackend() {
     // Lokal ist die Anmeldung eine Sperre in der Oberfläche: Wer Zugriff auf
     // das Gerät und die Entwicklerwerkzeuge hat, kommt trotzdem an die Daten.
     const service = new InventoryService(store, { actor: () => session.user });
-    backend = { kind: 'local', service, store, onChange: (fn) => store.onChange(fn), serverWanted: mode === 'server' };
+    backend = { kind: 'local', service, store, onChange: (fn) => store.onChange(fn), serverWanted: mode === 'server' || withoutServer };
   }
 
   // Live-Script: Mit Server kommen die Klicks der Regie über den Echtzeit-Kanal.
@@ -68,7 +84,7 @@ export async function createBackend() {
 
   backend.setToken = (token) => {
     session.token = token;
-    storage.set(TOKEN_KEY, token);
+    storage.set(tokenKey, token);
     backend.service.setToken?.(token);
   };
 
@@ -100,6 +116,9 @@ export async function createBackend() {
     backend.service.reconnect?.();
   };
 
-  await backend.refreshSession();
+  try { await backend.refreshSession(); } catch (err) {
+    if (err.offline || err.status >= 500) throw new ServerUnreachable();
+    throw err;
+  }
   return backend;
 }

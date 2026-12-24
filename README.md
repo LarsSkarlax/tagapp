@@ -125,9 +125,10 @@ Am einfachsten läuft der gemeinsame Server auf einem Windows-PC mit **einer ein
 5. **Fenster offen lassen**, solange die App gebraucht wird. Schließen beendet den Server. Nicht ins Fenster klicken: Windows hält den Server sonst an (Titel zeigt „Auswählen“) – dann Esc drücken.
 
 - **Update:** neue EXE herunterladen und die alte damit **ersetzen** (gleicher Ordner). Die Daten bleiben.
+  - Einfacher: Als Admin in der App unter *Einstellungen › Systemstatus* auf **Jetzt aktualisieren** klicken (ab Version 31). Der Server sichert die Daten, lädt die neue EXE von GitHub, vergleicht die Prüfsumme (SHA-256), tauscht sich aus und startet neu. Antwortet die neue Version nicht, läuft die alte weiter. Zweimal am Tag sieht er nach, ob es etwas Neues gibt (abschalten mit `UPDATE_PRUEFEN=nein`).
 - **Sichern:** den Ordner `Technik-AG-Daten` kopieren (oder in der App *Einstellungen › Daten & Sicherung*).
 - **Einstellungen** (Port, fester Einrichtungs-Code, Lesen ohne Anmeldung, Push-Kontakt) stehen kommentiert in `einstellungen.txt`. `#` wegnehmen, Wert ändern, Server neu starten.
-- **Automatisch mit Windows starten:** `Win+R` → `shell:startup` → dort eine Verknüpfung zur EXE ablegen.
+- **Automatisch mit Windows starten:** in der App unter *Einstellungen › Systemstatus* den Haken **Server mit Windows starten** setzen. Er startet, sobald sich das Windows-Konto anmeldet, unter dem der Server lief.
 - **Gut zu wissen:** Damit die Adresse gleich bleibt, im Router dem PC eine feste IP geben. Über `http://` im WLAN funktioniert alles außer **Push-Benachrichtigungen** und **„Als App installieren“** – das verlangen die Browser nur über `https://`.
 
 **Selbst bauen:** `npm install`, dann `npm run build:exe` (auf Windows) → `dist/TechnikAG-Server.exe`. GitHub Actions ([.github/workflows/windows-exe.yml](.github/workflows/windows-exe.yml)) baut die EXE bei jedem Pull Request zum Testen und veröffentlicht sie bei jedem Push auf `main` als Release. Der Startpunkt der EXE ist `src/windows/start.js`.
@@ -167,8 +168,11 @@ Weitere Einstellungen über Umgebungsvariablen: `PORT` (Standard 3000), `DATA_FI
 ## Tests
 
 ```bash
-npm test
+npm test               # Logik und Server
+npm run test:browser   # echter Browser: Chromium und WebKit (Technik von Safari)
 ```
+
+Für die Browser-Tests einmal vorher `npx playwright install chromium webkit`. Jeder Test startet einen eigenen Server mit leeren Daten (`e2e/fixtures.js`). GitHub Actions lässt beides bei jedem Pull Request laufen ([.github/workflows/browser-tests.yml](.github/workflows/browser-tests.yml)). `node scripts/probe-update.mjs` prüft das Server-Update mit echten EXE-Dateien.
 
 ## Aufbau
 
@@ -178,6 +182,7 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
   sw.js, manifest.webmanifest   PWA: installierbar + offline
   shared/inventory.js           Fachlogik + Rechte + Verlauf – läuft im Browser UND auf dem Server
   shared/script.js              Live-Script: Bausteine, Textbuch lesen, „wo sind wir?“, Filter nach Team und Rolle
+  shared/runs.js                Zeitprotokoll: wie lange lief welcher Baustein wirklich?
   shared/patch.js               Kanalbelegung: Geräte (Mischpult, Stagebox …), feste Gerätevorlagen (SQ5) und Kanäle prüfen, zählen
   shared/mics.js                Mikrofon-Belegung: wer trägt welches Mikrofon, geteilte Mikrofone, Mikrofone je Szene
   shared/shifts.js              Team-Besetzung: Rollen je Veranstaltung, Eintragen, Text der Benachrichtigung
@@ -188,6 +193,7 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
   js/app.js                     Navigation, Anmeldung
   js/backend.js                 wählt lokal oder Server, merkt sich die Anmeldung
   js/ui.js                      gemeinsame Bausteine der Oberfläche
+  js/drafts.js                  Nachfrage vor dem Schließen, Entwürfe
   js/theme.js                   Hell/Dunkel
   js/images.js                  Fotos verkleinern, speichern, anzeigen
   js/attachments.js             Datei-Anhänge im Wissen (lokal/Server)
@@ -200,14 +206,17 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
   js/storage/remote-service.js  spricht mit dem Server (REST)
 src/
   server.js, app.js             optionaler Server mit REST-API
+  response-cache.js             Antworten: nur schicken, was ein Gerät noch nicht hat
   live-hub.js                   Echtzeit-Kanal zu allen Geräten (Server-Sent Events)
   login-guard.js                Bremse gegen Passwort-Raten (Fehlversuche je Gerät/Name)
+  update/UpdateService.js       Update der Windows-EXE (Übergabe und Autostart in windows/)
   push/web-push.js              Web Push ohne Bibliothek: Verschlüsselung (RFC 8291) und VAPID
   push/PushService.js           Push-Abos der Geräte, Schlüssel, Versand an alle
   storage/JsonFileStore.js      Speicher als JSON-Datei auf dem Server
   storage/ImageStore.js         Fotos als Dateien auf dem Server
   storage/AttachmentStore.js    Datei-Anhänge als Dateien auf dem Server
 test/                           automatische Tests (node:test)
+e2e/                            Tests im Browser (Playwright)
 docs/IDEEN.md                   Ideen für später
 ```
 
@@ -218,6 +227,7 @@ docs/IDEEN.md                   Ideen für später
 - **Kleine Änderungen statt ganzer Dokumente:** Beim Abhaken wird nur das einzelne Gerät geändert. So können mehrere Leute gleichzeitig dieselbe Rückkontrolle abarbeiten.
 - **Revisionszähler und Echtzeit:** Jede Änderung erhöht `revision`. Über `GET /api/stream` (Server-Sent Events) meldet der Server jede Änderung und jeden Klick der Regie sofort an alle Geräte; nach einem Verbindungsabbruch holt das Gerät den Stand nach. Klappt der Kanal nicht (z. B. wegen eines Proxys), fragen die Geräte wie früher alle 5 Sekunden nach. Für eine öffentliche Version mit mehreren Server-Prozessen muss `LiveHub.publish` später über z. B. Redis oder PostgreSQL `LISTEN/NOTIFY` verteilt werden; hinter nginx `proxy_buffering off` für `/api/stream` setzen.
 - **Live-Script ohne Doppelklicks:** Die Regie schickt beim Weiterschalten mit, auf welchem Cue sie gerade stand (`from`). Hat inzwischen jemand anderes geschaltet, kommt ein Konflikt statt eines doppelten Sprungs. Die Uhrzeit des Servers geht mit, damit alle Geräte dieselbe Zeit im Cue anzeigen.
+- **Nur laden, was sich geändert hat:** Jedes Gerät merkt sich geladene Antworten mit ihrer Revision. Beim Weiterschalten steckt der neue Stand schon in der Echtzeit-Meldung, kein Gerät lädt etwas nach. Sonst fragt es mit `X-Kenne-Stand` (Fingerabdruck, Antwort `X-Unveraendert`) oder bei `/api/events` mit `X-Kenne-Revision` (Antwort nur mit den geänderten Veranstaltungen).
 - **Datenformat mit Version:** `schemaVersion` + `migrate()` wandeln alte Stände automatisch um.
 
 ### REST-API (Server)
@@ -245,6 +255,8 @@ Anmeldung über den Header `Authorization: Bearer <token>` (für GET auch über 
 | POST | `/api/events/:id/cues/:cueId/move`, `/duplicate` | Baustein verschieben (`toIndex`) / kopieren |
 | POST | `/api/events/:id/script/copy` | Ablauf einer anderen Veranstaltung übernehmen (`fromEventId`) |
 | POST | `/api/events/:id/live` | Regie: `action` = `start`, `next`, `prev`, `goto` (`cueId`), `line` (`cueId`, `lineId`), `nextLine`, `prevLine`, `stop`, `reset`; `from`/`fromLine` = Cue/Zeile, auf der man stand |
+| POST | `/api/events/:id/ready` | vor dem Start: Team meldet sich bereit (`team`, `ready`) |
+| POST | `/api/events/:id/run-times` | echte Zeiten eines Laufs als Dauer übernehmen (`runId`, `cueIds`) |
 | GET/PUT | `/api/patch-defaults` | Standard-Geräte der Kanalbelegung (`devices: [{ name, kind, inputs, outputs }]`, Ändern nur Admins) |
 | POST | `/api/events/:id/patch` | Kanalbelegung anlegen mit den ausgewählten Geräten (`devices: [{ model: 'sq5' }, { name, kind, inputs, outputs }]`, ohne Angabe die Standard-Geräte) oder mit `fromEventId` von einer anderen Veranstaltung übernehmen |
 | POST/PUT/DELETE | `/api/events/:id/patch/devices[/:deviceId]` | Gerät ergänzen, Name/Anzahl ändern (`name`, `inputs`, `outputs`, `version`), entfernen |
@@ -265,3 +277,4 @@ Anmeldung über den Header `Authorization: Bearer <token>` (für GET auch über 
 | GET | `/api/export/inventar.xlsx` | Inventar als Excel |
 | GET | `/api/export`, POST `/api/import` | Sicherung (nur Admin) |
 | GET | `/api/revision` | Änderungszähler |
+| GET | `/api/update`, POST `/api/update/check`, `/install`, PUT `/api/update/autostart` | Update der Windows-EXE (nur Admin) |

@@ -7,10 +7,22 @@
 // Links im Text (Markdown-artig [Text](#/pfad)) werden im Hinweis anklickbar.
 // Ein Test prüft, dass APP_VERSION, der neueste Eintrag und sw.js zusammenpassen.
 
-export const APP_VERSION = 30;
+export const APP_VERSION = 31;
 
 /** Neueste zuerst. */
 export const RELEASES = [
+  {
+    version: 31,
+    date: '2026-12-25',
+    title: 'Bereit melden, echte Zeiten und nichts geht mehr verloren',
+    items: [
+      'Vor dem Start melden sich die Teams in der Live-Ansicht „Bereit“. Die Regie sieht sofort, wer noch fehlt.',
+      'Die App schreibt bei Probe und Show mit, wie lange jeder Baustein wirklich dauert. Unter „Echte Zeiten“ im Ablauf übernimmst du das als Dauer.',
+      'Dialoge fragen nach, bevor sie Eingaben verwerfen. Bausteine, Anleitungen und Notizen bleiben als Entwurf erhalten, auch wenn der Akku leer geht.',
+      'Ist der Server kurz weg, wartet die App und verbindet sich von selbst. Du bleibst angemeldet, auch länger als 30 Tage. Beim GO wird deutlich weniger geladen.',
+      'Für Admins: Der Windows-Server lässt sich unter Systemstatus mit einem Klick aktualisieren und mit Windows starten.',
+    ],
+  },
   {
     version: 30,
     date: '2026-12-23',

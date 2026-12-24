@@ -55,6 +55,11 @@ export class LiveHub {
   /** Alle Verbindungen schließen (beim Herunterfahren und in Tests). */
   close() {
     clearInterval(this.timer);
+    this.disconnect();
+  }
+
+  /** Nur trennen. Die Geräte verbinden sich von selbst neu, z. B. mit dem Server nach dem Update. */
+  disconnect() {
     for (const res of this.clients) res.end();
     this.clients.clear();
   }

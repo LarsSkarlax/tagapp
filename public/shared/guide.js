@@ -6,7 +6,7 @@
 // jemand die Anleitung schon selbst bearbeitet hat (version > 1).
 
 export const GUIDE_ID = '00000000-7ec4-4a00-8000-0000000a1e17';
-export const GUIDE_REVISION = 24;
+export const GUIDE_REVISION = 25;
 
 const BODY = `Diese Anleitung erklärt alle Bereiche der App der Technik AG. Sie ist schon dabei, wenn die App neu eingerichtet wird, und kann wie jede andere Anleitung ergänzt oder bearbeitet werden.
 
@@ -31,6 +31,7 @@ Auf jeder Seite einer Veranstaltung stehen oben die Knöpfe **Mappe drucken**, *
 - **Auf dem Handy** liegen Start, Veranstaltungen, Inventar und Wissen unten als Leiste. Der Knopf **Menü** daneben öffnet das ganze Menü. Dialoge kommen dort von unten.
 - **Schnellsuche (Suchfeld auf der Startseite, die Lupe oben, am Computer Strg+K, ⌘K oder „/“):** von jeder Seite aus in Sekunden ans Ziel. Ohne Eingabe stehen dort das, was gerade **live** läuft, die **nächste Veranstaltung** mit allen Seiten, **zuletzt Geöffnetes** und Befehle wie „Neue Veranstaltung“ oder „Dunkel schalten“. Mit Eingabe findet sie Veranstaltungen, Geräte mit Lagerort, Boxen, Anleitungen und Befehle. Eine Seite lässt sich direkt mit angeben, z. B. „weihnacht kanäle“ oder „abiball regie“. Mit ↑/↓ wählen, Enter öffnet.
 - **Live-Knopf:** Läuft gerade ein Live-Script, steht im Menü bei der Veranstaltung ein roter Knopf **Live**. Ein Tipp öffnet die Live-Ansicht.
+- **Nichts geht verloren:** Hast du in einem Dialog etwas geändert, fragt die App vor dem Schließen nach. Bausteine, Anleitungen und Notizen hebt sie laufend als **Entwurf** auf diesem Gerät auf. Wurde nicht gespeichert (Akku leer, Seite geschlossen, jemand anderes war schneller), bietet der Dialog den Entwurf beim nächsten Öffnen an.
 - **Als App installieren:** iPad/iPhone in Safari „Teilen“, dann „Zum Home-Bildschirm“. Android in Chrome „App installieren“. Windows/Mac in Chrome/Edge über das Installieren-Symbol in der Adressleiste. Danach startet die App auch ohne Internet.
 - **Studio-Uhr (Bildschirmschoner):** Wird die App eine Weile nicht bedient, erscheint eine große Uhr mit Sekundenkranz. Rechts daneben (im Hochformat darunter) stehen **Beginn** und **Ende** der nächsten bzw. laufenden Veranstaltung mit **Countdown**, bei mehrtägigen der heutige Termin, sonst die nächste Show. Kurz vor Beginn wird der Countdown gelb, in der letzten Minute rot, danach zählt er grün weiter. Für den Countdown bis zum Ende bei der Veranstaltung ein **Ende** eintragen. Wann sie startet (oder „Aus“), steht unter [Einstellungen › Dieses Gerät](#/einstellungen/geraet). Sofort zeigen geht mit der **Uhr** links unten im Menü (dann im Vollbild) oder über die Schnellsuche („Uhr“). Beenden: tippen oder eine Taste drücken. In der Live-Ansicht und bei offenen Fenstern startet sie nicht von selbst.
 - **Dunkel-Modus:** Mond bzw. Sonne links unten im Menü oder unter [Einstellungen › Dieses Gerät](#/einstellungen/geraet). „Dunkel“ ist extra gedimmt für die Arbeit hinter der Bühne. In den Einstellungen lässt sich auch **hoher Kontrast** einschalten (reines Schwarz/Weiß, kräftige Linien), hell und dunkel, z. B. bei Sonne oder am Pult. Schneller geht es mit dem Knopf „Kontrast“ auf der Seite Kanäle.
@@ -154,6 +155,7 @@ So schreibt man das Textbuch – eine Zeile pro Einsatz:
 - **Regie** (Admins und Mitglieder mit **Regie-Recht**): großer **GO**-Knopf schaltet zum nächsten Baustein, **Zurück** einen zurück, das Dreieck neben einem Baustein springt dorthin. Am Laptop geht das auch mit Leertaste, Pfeiltasten oder einer **Presenter-Fernbedienung** (Bild↓/Bild↑). Klicken zwei Leute gleichzeitig, wird trotzdem nur einmal weitergeschaltet.
 - Wurde die Musik oder das Video erst nach dem GO gestartet, zählt **Zeit neu starten** die Restzeit ab jetzt.
 - Hat ein Baustein ein Textbuch, geht die Regie darin **Zeile für Zeile** weiter: mit den Zeilen-Knöpfen, den Pfeiltasten ↓ / ↑ oder durch Antippen einer Zeile. Dabei zählen nur **Text und Regieanweisungen** – die Technik-Zeilen dazwischen überspringt die Regie (die sind für die Teams). Alle Geräte scrollen ruhig mit.
+- **Bereit melden:** Vor dem Start stehen in der Live-Ansicht alle Teams aus dem Ablauf. Jedes Team tippt auf **Bereit melden**, wenn es startklar ist. Die Regie sieht oben und am Start-Knopf, wer noch fehlt, und kann trotzdem jederzeit starten.
 - **Live-Ansicht** für die Crew (auch für Gäste), aufgebaut wie ein Show-Monitor:
   - **Leiste oben** mit Uhrzeit und wie lange die Show schon läuft. Hat der laufende Baustein eine Dauer, steht dort auch groß die **Restzeit**. Darunter ist jeder Baustein ein **Block** in seiner Farbe: groß mit Rahmen heißt jetzt, blass heißt erledigt, ein Strich darunter heißt, dass dein Team dort etwas zu tun hat.
   - **Nach unten** (Knopf oben rechts): schiebt die ganze Leiste mit Uhrzeit, Blöcken und Teams an den unteren Rand. So steht das **Textbuch so weit oben wie möglich**. „Nach oben“ holt sie zurück. Jedes Gerät merkt sich die Einstellung.
@@ -164,6 +166,7 @@ So schreibt man das Textbuch – eine Zeile pro Einsatz:
   - Unten der ganze **Ablauf** als Liste mit Uhrzeit, Dauer, den beteiligten Teams und deinen Anweisungen. Erledigte Bausteine werden zugeklappt.
   - **Vollbild** (Knopf oben rechts neben der Uhr): blendet den Rest der App aus und schaltet das Vollbild des Browsers ein. Auf Laptop und iPad quer passt dann alles Wichtige auf einen Bildschirm – Uhr, Laufzeit, Fortschritt, JETZT mit Anweisungen und Textbuch, Als Nächstes und Danach –, lange Texte scrollen in ihrer Karte. Geht auch in der Regie. Beenden: Knopf „Beenden“ oder Esc. Auf dem iPhone gibt es kein Browser-Vollbild; als App auf dem Home-Bildschirm läuft sie aber ohnehin ohne Browserleiste.
 - Läuft ein Live-Script, steht es auch ganz oben auf der Startseite und als roter Knopf **Live** im Menü. Der Bildschirm bleibt in der Live-Ansicht an.
+- **Echte Zeiten:** Die App schreibt mit, wann die Regie weiterschaltet, bei der Probe und bei der Show. Nach dem Beenden zeigt der Knopf **Echte Zeiten** im Ablauf für jeden Baustein geplante und echte Dauer. Häkchen setzen und **Als Dauer übernehmen**, dann stimmt bei der Show die Restzeit. Gab es einen Baustein mehrmals, zählt der letzte vollständige Durchgang.
 
 > Damit alle Geräte live mitlesen, muss die App über den **gemeinsamen Server** geöffnet sein. Ohne Server läuft das Live-Script nur auf diesem einen Gerät.
 
@@ -274,6 +277,7 @@ Unter [Einstellungen](#/einstellungen):
 - **Team-Labels** wie Licht, Ton, Stage zeigen, wer was macht. Im Live-Script bestimmen sie, welche Anweisungen jemand sieht. Rechte ändern sie nicht.
 - **Verlauf:** alle Änderungen mit Name und Zeit.
 - **Systemstatus:** Läuft die App auf diesem Gerät rund? Oben eine Ampel, darunter Version, Verbindung zum Server, Echtzeit, Uhrzeit, Benachrichtigungen, Speicherplatz, letzte Sicherung und Fehler seit dem Start. Praktisch **vor jeder Show** einmal ansehen. „Auf Updates prüfen“ holt die neueste Version, „Fehlerbericht kopieren“ fasst alles als Text zusammen – einfach in eine Nachricht an die Leitung einfügen.
+- **Server aktualisieren** (Admins, nur Windows-Server, unter Systemstatus): Gibt es eine neue Version, genügt **Jetzt aktualisieren**. Der Server sichert vorher die Daten, lädt die neue Version, prüft sie und startet neu. Klappt das nicht, läuft die alte weiter. Während einer Show geht es nicht. Dort lässt sich auch **Server mit Windows starten** einschalten.
 - **Was ist neu:** Nach einem Update erscheint einmal ein kurzer Hinweis mit den Neuigkeiten (nicht während Live oder Regie). Alle Neuigkeiten stehen unten im Systemstatus und in der Schnellsuche unter „Was ist neu“.
 
 # Anmeldung und Rechte
@@ -291,6 +295,7 @@ Unter [Einstellungen](#/einstellungen):
 
 - **Nur auf diesem Gerät:** Ohne Server speichert die App im Browser. Am Computer kann sie in Chrome/Edge zusätzlich direkt in eine **JSON-Datei** speichern. Auf iPad/Android geht das über „Sicherung speichern“ und „Sicherung einlesen“.
 - **Gemeinsamer Server:** Wird die App über den Server im WLAN geöffnet, sehen alle Geräte denselben Stand. Änderungen der anderen und das Weiterschalten der Regie erscheinen sofort.
+- **Server kurz weg?** Schon geladene Seiten bleiben lesbar. Beim Neuladen wartet die App auf den Server und verbindet sich von selbst. Angemeldet bleibt, wer die App mindestens einmal in 30 Tagen benutzt.
 - **Server unter Windows:** Die fertige **TechnikAG-Server.exe** (auf GitHub unter „Releases“) einfach doppelklicken. Das Fenster zeigt die Adresse für alle Geräte im WLAN samt QR-Code und beim ersten Start den Einrichtungs-Code. Die Daten liegen im Ordner „Technik-AG-Daten“ neben der EXE, das Fenster muss offen bleiben.
 - **Fotos und Datei-Anhänge** liegen nur in der App (im Browser bzw. auf dem Server in den Ordnern \`data/bilder\` und \`data/anhaenge\`). Sie sind nicht in der JSON-Datei von „Sicherung speichern“ und nicht im Excel-Export, aber in den automatischen Sicherungen des Servers.
 
