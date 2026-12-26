@@ -103,6 +103,7 @@ function lockedPage() {
 
 let renderSeq = 0;
 let rendering = null; // das neueste Neuzeichnen
+let drawn = null; // Adresse der Seite, die gerade zu sehen ist
 let menuDue = false; // das Menü soll beim nächsten Neuzeichnen mit
 /** Zeichnet die Seite neu. Überholen sich zwei, gewinnt immer das neuere. */
 function render({ menu = true } = {}) {
@@ -129,6 +130,10 @@ async function drawPage(seq) {
   try {
     const html = await PAGES[page](id ? decodeURIComponent(id) : undefined, section);
     if (seq !== renderSeq) return rendering;
+    // Beim Laden hat jemand angefangen zu ziehen: dieselbe Seite nicht unter dem
+    // Finger austauschen. Nach dem Loslassen wird neu gezeichnet.
+    if (renderGate.held && drawn === location.hash) { renderGate.pending = true; return undefined; }
+    drawn = location.hash;
     // Felder mit data-focus-key (z. B. in der Kanalbelegung) behalten beim
     // Neuzeichnen Fokus und noch nicht gespeicherte Eingaben.
     keepFocus(main, () => { main.innerHTML = html; });

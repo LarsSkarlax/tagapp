@@ -168,11 +168,10 @@ test('Bausteine am Griff ziehen, auch in einen zugeklappten Akt', async ({ page,
   const titles = page.locator('.cue-list .cue-title');
   const row = (title) => page.locator('.cue-list > li', { hasText: title });
   const drag = async (from, to, { part = 0.9, drop = true } = {}) => {
-    const a = await row(from).locator('.cue-grip').boundingBox();
+    await row(from).locator('.cue-grip').hover();
+    await page.mouse.down(); // ab hier zeichnet die App nicht mehr neu
     const b = await row(to).boundingBox();
-    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(a.x, b.y + b.height * part, { steps: 6 });
+    await page.mouse.move(b.x + 20, b.y + b.height * part, { steps: 6 });
     await expect(page.locator('.cue-ghost')).toContainText(from);
     if (drop) await page.mouse.up();
   };
@@ -194,6 +193,21 @@ test('Bausteine am Griff ziehen, auch in einen zugeklappten Akt', async ({ page,
   await drag('Chor', 'Akt 2');
   await expect(titles).toHaveText(['Zugabe', 'Begrüßung', 'Akt 2', 'Balkon', 'Chor']);
   await expect(row('Balkon')).toBeVisible();
+
+  // Kommt beim Ziehen eine Änderung von jemand anderem an, bleibt der Baustein am Finger.
+  await page.route(`**/api/events/${event.id}`, async (route) => { await new Promise((r) => { setTimeout(r, 400); }); await route.continue(); });
+  const loading = page.waitForRequest(`**/api/events/${event.id}`);
+  await server.api('PUT', `/events/${event.id}`, { title: 'Sommerkonzert', version: event.version });
+  await loading;
+  await drag('Chor', 'Begrüßung', { drop: false });
+  await page.waitForTimeout(800);
+  await expect(page.locator('.cue-ghost')).toHaveText('Chor');
+  await page.mouse.up();
+  await expect(titles).toHaveText(['Zugabe', 'Begrüßung', 'Chor', 'Akt 2', 'Balkon']);
+  await expect(main(page)).toContainText('Sommerkonzert');
+  await page.unroute(`**/api/events/${event.id}`);
+  await drag('Chor', 'Balkon');
+  await expect(titles).toHaveText(['Zugabe', 'Begrüßung', 'Akt 2', 'Balkon', 'Chor']);
 
   // Der Akt nimmt seine Bausteine mit.
   await server.api('POST', `/events/${event.id}/cues`, { type: 'abschnitt', title: 'Finale' });
