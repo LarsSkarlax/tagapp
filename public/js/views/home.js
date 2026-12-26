@@ -1,275 +1,244 @@
-// Startseite: Was steht an, was ist offen, was fehlt? Dazu die Suche über alles.
+// Startseite: Was ist heute, was ist noch offen, was kommt als Nächstes?
 //
-// Bausteine (jeweils nur sichtbar, wenn es etwas zu zeigen gibt):
-//   Jetzt dran (läuft live / heute / morgen – mit großen Knöpfen zu den Reitern)
-//   · Nächste Veranstaltungen · Leute gesucht · Rückkontrolle offen · Nachkaufen · Nicht einsatzbereit
-//   · Zuletzt geändert (nur angemeldet) · Bestand in Zahlen · Lager · Sets / Cases
+//   Oben   die Veranstaltung, um die es gerade geht: läuft live → sonst heute →
+//          sonst die nächste. Mit den Terminen des Tages als Zeitleiste und
+//          Knöpfen zu allen Abschnitten.
+//   Links  „Noch offen“: was bei den nächsten Veranstaltungen noch fehlt
+//          (views/prep.js), offene Rückkontrollen und Material zum Nachkaufen
+//          stehen auf ihren eigenen Seiten.
+//   Rechts die nächsten Veranstaltungen und was zuletzt geändert wurde.
+//
 // Sobald man etwas ins Suchfeld tippt, stehen statt der Übersicht die Treffer da.
 
-import { placeIndex, needsRestock, summarizeReturnCheck, CONDITION_LABEL } from '../../shared/inventory.js';
-import { esc, icon, plural, today, historyHtml, amount, stockPill } from '../ui.js';
+import { placeIndex, summarizeReturnCheck } from '../../shared/inventory.js';
+import { $, esc, icon, plural, today, fmtDateTime, pageHead, menuButton } from '../ui.js';
 import { searchState, searchField, searchResults } from './search.js';
 import { micsEnabled, micSummary } from '../../shared/mics.js';
-import { eventRow, splitEvents, dateBadge, relativeDay, daysUntil, eventSections, focusDate, nextSessionText, dayOfText } from './events.js';
-import { hasSessions, sessionTitle } from '../../shared/sessions.js';
+import { splitEvents, dateBadge, relativeDay, daysUntil, eventSections, focusDate, nextSessionText, dayOfText, onDay } from './events.js';
+import { hasSessions, sessionTitle, dateRangeText } from '../../shared/sessions.js';
 import { liveState } from '../../shared/script.js';
 import { patchUsedCount } from '../../shared/patch.js';
 import { stagePlans } from '../../shared/stage.js';
-import { shiftSummary, rolesOf, roleText } from '../../shared/shifts.js';
+import { shiftSummary, rolesOf } from '../../shared/shifts.js';
+import { openPoints } from './prep.js';
 import { matchesTeams, pushHint } from './team.js';
 
 let ctx;
 const svc = () => ctx.backend.service;
 
-export function initHome(context) { ctx = context; }
+export function initHome(context) {
+  ctx = context;
+  // Zeitleiste mitlaufen lassen, ohne die Seite neu zu zeichnen.
+  setInterval(() => {
+    for (const el of document.querySelectorAll('[data-timeline]')) {
+      const event = shown.find((e) => e.id === el.dataset.timeline);
+      if (event) el.innerHTML = timelineHtml(event, today());
+    }
+  }, 30000);
+}
+let shown = []; // Veranstaltungen oben auf der Seite (für die Zeitleiste)
 
 export async function viewHome() {
   const [items, locations, articles, events] = await Promise.all([
     svc().listItems(), svc().listLocations(), svc().listArticles(), svc().listEvents(),
   ]);
-  const place = placeIndex(items, locations);
   const q = searchState.query.trim();
   const body = q
-    ? searchResults(q, { items, locations, articles, place })
-    : await dashboard({ items, locations, articles, events, place });
-  return `${hero()}<div id="search-results">${body}</div>`;
-}
-
-function hero() {
-  const user = ctx.user();
-  const now = new Date();
-  const date = now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const h = now.getHours();
-  const hello = h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
-  const firstName = user?.displayName.split(/\s+/)[0];
+    ? searchResults(q, { items, locations, articles, place: placeIndex(items, locations) })
+    : await dashboard({ items, locations, events });
+  const date = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  const entry = (action, ico, label) => `<button class="menu-item" type="button" data-action="${action}">${icon(ico)} ${label}</button>`;
+  const add = ctx.canEdit() ? menuButton(`${icon('plus')}<span class="d-only">Neu</span>${icon('down', 'd-only')}`,
+    entry('new-event', 'calendar', 'Veranstaltung') + entry('new-item', 'box', 'Gerät oder Material')
+    + entry('new-location', 'shelf', 'Lagerort') + entry('new-article', 'book', 'Anleitung'), { cls: 'new-menu', button: 'btn primary', label: 'Neu anlegen' }) : '';
   return `
-    <section class="hero">
-      <p class="hero-date">${esc(date)}</p>
-      <h1>${user ? `${hello}, ${esc(firstName)}!` : 'Technik AG'}</h1>
-      <p class="hero-sub">Veranstaltungstechnik-AG · AEG Sankt Augustin</p>
-      ${searchField()}
-      ${ctx.canEdit() ? `
-        <div class="quick">
-          <button class="btn hero-btn" data-action="new-event">${icon('plus')} <span class="long">Veranstaltung</span><span class="short">Event</span></button>
-          <button class="btn hero-btn" data-action="new-item">${icon('plus')} <span class="long">Gerät / Material</span><span class="short">Gerät</span></button>
-          <button class="btn hero-btn" data-action="new-article">${icon('plus')} Anleitung</button>
-        </div>` : ''}
-    </section>`;
+    <div class="home">
+      ${pageHead({ title: date, actions: `${searchField()}${add}` })}
+      <div id="search-results">${body}</div>
+    </div>`;
 }
 
-/** Kopf eines Kastens mit Symbol, Titel und optionalem Link rechts. */
-const panelHead = (ico, title, more = '') =>
-  `<div class="panel-head"><h2><span class="panel-ico">${icon(ico)}</span>${title}</h2>${more}</div>`;
-const moreLink = (href, label = 'Alle') => `<a class="more" href="${href}">${label} ${icon('chevron')}</a>`;
+const more = (href, label) => `<a class="more" href="${href}">${label}</a>`;
 
-async function dashboard({ items, locations, articles, events, place }) {
+async function dashboard({ items, locations, events }) {
   const t = today();
-  const loc = place.loc;
-  const { upcoming, past } = splitEvents(events, t);
-
   if (!items.length && !locations.length && !events.length) return firstSteps();
 
-  const next = upcoming.slice(0, 4);
-  const openChecks = past.filter((e) => e.items.length && !e.returnCheck.completedAt);
-  const low = items.filter(needsRestock);
-  const broken = items.filter((i) => i.condition === 'defekt' || i.condition === 'reparatur');
-  const history = ctx.canEdit() ? await svc().listHistory({ limit: 3 }).catch(() => []) : [];
+  const { upcoming } = splitEvents(events, t);
+  const running = events.filter((e) => e.live?.status === 'running');
+  const todays = upcoming.filter((e) => onDay(e, t) && !running.includes(e));
+  // Oben: läuft live und was heute ist, sonst die nächste Veranstaltung.
+  shown = [...running, ...todays].slice(0, 3);
+  if (!shown.length) shown = upcoming.filter((e) => focusDate(e, t)).slice(0, 1);
 
-  const eventsPanel = `
-    <section class="panel">
-      ${panelHead('calendar', 'Nächste Veranstaltungen', moreLink('#/veranstaltungen'))}
-      ${next.length
-        ? `<ul class="list">${next.map((e) => eventRow(e, t)).join('')}</ul>
-           ${upcoming.length > next.length ? `<p class="muted small panel-foot">und ${upcoming.length - next.length} weitere</p>` : ''}`
-        : `<p class="panel-empty">Nichts geplant.${ctx.canEdit() ? ' <button class="link" data-action="new-event">Veranstaltung anlegen</button>' : ''}</p>`}
-    </section>`;
-
-  // „Leute gesucht“: auch für alle, die keine Push-Benachrichtigungen bekommen.
-  const user = ctx.user();
-  const wanted = upcoming.filter((e) => shiftSummary(e).open > 0);
-  const pushState = wanted.length && user ? await ctx.backend.push.state().catch(() => '') : '';
-  const wantedPanel = wanted.length ? `
-    <section class="panel panel-wanted">
-      ${panelHead('user', `Leute gesucht <span class="count">${wanted.length}</span>`)}
-      <ul class="list">${wanted.slice(0, 4).map((e) => {
-        const sum = shiftSummary(e);
-        const mine = user ? rolesOf(e, user.id).map((x) => x.role) : [];
-        const open = sum.roles.filter((r) => r.open);
-        return `
-          <li><a class="card item event-row" href="#/veranstaltungen/${esc(e.id)}/team">
-            ${dateBadge(focusDate(e, t), t)}
-            <div class="item-main">
-              <strong>${esc(e.title)}</strong>
-              <span class="wanted-roles">${open.map((r) => `<span class="pill ${matchesTeams(r.role, user) && !mine.includes(r.role) ? 'pill-match' : ''}">${esc(roleText(r))}</span>`).join(' ')}</span>
-              ${mine.length ? `<span class="muted small">Du bist dabei: ${esc(mine.join(', '))}</span>` : ''}
-            </div>
-            <span class="muted small">${sum.filled}/${sum.needed}</span>
-          </a></li>`;
-      }).join('')}</ul>
-      ${wanted.length > 4 ? `<p class="muted small panel-foot">und ${wanted.length - 4} weitere</p>` : ''}
-      ${pushHint(pushState, { compact: true })}
-    </section>` : '';
-
-  const checksPanel = openChecks.length ? `
-    <section class="panel">
-      ${panelHead('clipboard', 'Rückkontrolle offen')}
-      <ul class="list">${openChecks.slice(0, 4).map((e) => {
-        const s = summarizeReturnCheck(e);
-        const done = s.total - s.offen;
-        return `
-          <li><a class="card item event-row" href="#/veranstaltungen/${esc(e.id)}/rueckkontrolle">
-            ${dateBadge(e.date, t)}
-            <div class="item-main">
-              <strong>${esc(e.title)}</strong>
-              <span class="muted small">${done} von ${s.total} geprüft${e.date ? ` · ${relativeDay(e.date, t)}` : ''}</span>
-              <div class="progress"><div style="width:${Math.round((done / s.total) * 100)}%"></div></div>
-            </div>
-            ${s.fehlt ? `<span class="pill pill-fehlt">${s.fehlt} fehlt</span>` : ''}
-          </a></li>`;
-      }).join('')}</ul>
-    </section>` : '';
-
-  const restockPanel = low.length ? `
-    <section class="panel panel-warn">
-      ${panelHead('alert', `Nachkaufen <span class="count">${low.length}</span>`, `<button class="more" data-action="show-restock">Alle ${icon('chevron')}</button>`)}
-      <ul class="rows">${low.slice(0, 6).map((i) => `
-        <li><a href="#/inventar/${esc(i.id)}"><span>${esc(i.name)}</span><span class="row-side"><span class="qty">${amount(i)}</span>${stockPill(i)}</span></a></li>`).join('')}
-      </ul>
-    </section>` : '';
-
-  const brokenPanel = broken.length ? `
-    <section class="panel">
-      ${panelHead('wrench', `Nicht einsatzbereit <span class="count">${broken.length}</span>`)}
-      <ul class="rows">${broken.slice(0, 6).map((i) => `
-        <li><a href="#/inventar/${esc(i.id)}"><span>${esc(i.name)}${place.path(i) ? ` <span class="muted small">· ${esc(place.path(i))}</span>` : ''}</span><span class="pill pill-${esc(i.condition)}">${esc(CONDITION_LABEL[i.condition])}</span></a></li>`).join('')}
-      </ul>
-    </section>` : '';
-
-  const historyPanel = history.length ? `
-    <section class="panel">
-      ${panelHead('clock', 'Zuletzt geändert', moreLink('#/einstellungen/verlauf', 'Verlauf'))}
-      ${historyHtml(history)}
-    </section>` : '';
-
-  const side = restockPanel + brokenPanel + historyPanel;
-  const count = (k) => items.filter((i) => i.kind === k).length;
-  const stats = [
-    { ico: 'box', h: 238, n: count('geraet'), label: 'Geräte', kind: 'geraet' },
-    { ico: 'case', h: 275, n: count('set'), label: 'Sets / Cases', kind: 'set' },
-    { ico: 'tape', h: 32, n: count('verbrauch'), label: 'Material', kind: 'verbrauch' },
-    { ico: 'book', h: 168, n: articles.length, label: 'Anleitungen', href: '#/wissen' },
-  ];
-  const top = loc.children(null);
-  const sets = place.sets();
+  const next = upcoming.filter((e) => !shown.includes(e)).slice(0, 5);
+  const history = ctx.canEdit() ? await svc().listHistory({ limit: 4 }).catch(() => []) : [];
 
   return `
-    ${focusPanels(events, t)}
-    <div class="dash ${side ? '' : 'single'}">
-      <div class="dash-col">${eventsPanel}${wantedPanel}${checksPanel}</div>
-      ${side ? `<div class="dash-col">${side}</div>` : ''}
-    </div>
-
-    <div class="stats">${stats.filter((s) => s.n > 0).map((s) => {
-      const inner = `<span class="stat-ico">${icon(s.ico)}</span><span class="stat-num">${s.n}</span><span class="stat-label">${s.label}</span>`;
-      return s.href
-        ? `<a class="card stat" style="--h:${s.h}" href="${s.href}">${inner}</a>`
-        : `<button class="card stat" style="--h:${s.h}" data-action="show-restock" data-kind="${s.kind}">${inner}</button>`;
-    }).join('')}</div>
-
-    ${top.length ? `
-      <div class="section-head"><h2>Lagerorte</h2>${moreLink('#/lager')}</div>
-      <div class="grid">${top.map((l) => `
-        <a class="card tile" href="#/lager/${esc(l.id)}">
-          <span class="tile-ico">${icon('shelf')}</span>
-          <strong>${esc(l.name)}</strong>
-          <span class="muted small">${plural(loc.children(l.id).length, 'Box/Fach', 'Boxen/Fächer')}</span>
-        </a>`).join('')}</div>` : ''}
-    ${sets.length ? `
-      <div class="section-head"><h2>Sets / Cases</h2></div>
-      <div class="grid">${sets.map((s) => `
-        <a class="card tile" href="#/inventar/${esc(s.id)}">
-          <span class="tile-ico">${icon('case')}</span>
-          <strong>${esc(s.name)}</strong>
-          <span class="muted small">${plural(place.contents(s.id).length, 'Teil', 'Teile')}${s.locationId ? ` · ${esc(loc.path(s.locationId))}` : ''}</span>
-        </a>`).join('')}</div>` : ''}`;
+    ${shown.map((e) => todayBox(e, t)).join('')}
+    <div class="cols">
+      <div class="stack">${await openBox(shown.concat(next), t)}</div>
+      <div class="stack">
+        <section class="panel">
+          <div class="panel-head"><h2>Nächste Veranstaltungen</h2>${more('#/veranstaltungen', 'Alle')}</div>
+          ${next.length ? `<ul class="rows">${next.map((e) => nextRow(e, t)).join('')}</ul>`
+    : `<p class="panel-empty">${shown.length ? 'Danach ist nichts weiter geplant.' : 'Nichts geplant.'}${ctx.canEdit() ? ' <button class="link" data-action="new-event">Veranstaltung anlegen</button>' : ''}</p>`}
+        </section>
+        ${history.length ? `
+        <section class="panel">
+          <div class="panel-head"><h2>Zuletzt geändert</h2>${more('#/einstellungen/verlauf', 'Verlauf')}</div>
+          <ul class="rows">${history.map((h) => historyRow(h, t)).join('')}</ul>
+        </section>` : ''}
+      </div>
+    </div>`;
 }
 
-/**
- * „Jetzt dran“: was gerade live läuft, sonst die Veranstaltung von heute
- * (oder morgen). Große Knöpfe führen mit einem Tipp in den passenden Reiter –
- * gedacht für den Aufbau, wenn es schnell gehen muss.
- */
-function focusPanels(events, t) {
-  const running = events.filter((e) => e.live?.status === 'running');
-  const soon = splitEvents(events, t).upcoming
-    .filter((e) => focusDate(e, t) && daysUntil(focusDate(e, t), t) <= 1 && e.live?.status !== 'running')
-    .slice(0, running.length ? 1 : 2);
-  return [...running, ...soon].map((e) => focusPanel(e, t)).join('');
+// ---------- Oben: die Veranstaltung, um die es gerade geht ----------
+
+const clockNow = () => new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+
+/** Die Termine von heute mit Uhrzeit, als Balken nebeneinander (Breite = Dauer). */
+function timelineHtml(e, t) {
+  const list = hasSessions(e) ? e.sessions.filter((s) => s.date === t && s.time)
+    : e.date === t && e.time ? [{ time: e.time, endTime: e.endTime, title: 'Beginn' }] : [];
+  if (!list.length) return '';
+  const now = minutes(clockNow());
+  return list.map((s, i) => {
+    const from = minutes(s.time);
+    // Ohne Ende: bis zum nächsten Termin, höchstens zwei Stunden.
+    const to = s.endTime && minutes(s.endTime) > from ? minutes(s.endTime) : Math.max(from + 15, Math.min(from + 120, list[i + 1] ? minutes(list[i + 1].time) : 1440));
+    const state = now >= to ? 'done' : now >= from ? 'now' : '';
+    const name = s.title ?? sessionTitle(e, s);
+    const text = state === 'now' ? `<strong>${esc(name)} läuft</strong>${s.endTime ? ` bis ${esc(s.endTime)}` : ''}`
+      : state === 'done' ? `${esc(name)} vorbei` : `<strong>${esc(name)}</strong> ${esc(s.time)}`;
+    return `<span class="tl ${state}" style="flex-grow:${Math.max(30, to - from)}" title="${esc(`${name}, ${s.time}${s.endTime ? ` bis ${s.endTime}` : ''}`)}">
+      <span class="tl-bar"><span style="width:${state === 'now' ? Math.round(((now - from) / (to - from)) * 100) : state === 'done' ? 100 : 0}%"></span></span>
+      <span class="tl-text">${text}</span></span>`;
+  }).join('');
 }
 
-function focusPanel(e, t) {
+function todayBox(e, t) {
   const live = e.live?.status === 'running';
   const base = `#/veranstaltungen/${esc(e.id)}`;
   const team = shiftSummary(e);
   const check = summarizeReturnCheck(e);
   const patch = patchUsedCount(e);
   const st = live ? liveState(e) : null;
-  const multi = hasSessions(e);
-  // Mehrtägig: Welche Show läuft live? Sonst: welcher Termin ist dran?
-  const liveShow = live && e.live.sessionId ? (e.sessions ?? []).find((x) => x.id === e.live.sessionId) : null;
-  const label = live ? `<span class="live-status running"><span class="live-dot"></span>Live${liveShow ? ` · ${esc(sessionTitle(e, liveShow))}` : ''}</span>`
-    : multi ? `<span class="focus-when">${esc(nextSessionText(e, t))}</span>`
-      : `<span class="focus-when">${esc(relativeDay(e.date, t))}${e.time ? ` · ${esc(e.time)} Uhr` : ''}</span>`;
   const day = focusDate(e, t);
-  const btn = (href, ico, title, sub = '', cls = '') => `
-    <a class="focus-btn ${cls}" href="${href}">
-      <span class="focus-btn-ico">${ico}</span>
-      <span class="focus-btn-text"><strong>${title}</strong>${sub ? `<span>${sub}</span>` : ''}</span>
-    </a>`;
-  const sectionIcon = Object.fromEntries(eventSections().map((x) => [x.id, icon(x.icon)]));
-  const buttons = [
-    e.cues?.length ? btn(`#/live/${esc(e.id)}`, icon('play'), 'Live-Ansicht', live ? 'Was ist gerade dran?' : plural(e.cues.length, 'Baustein', 'Bausteine'), live ? 'is-live' : 'is-primary') : '',
-    e.cues?.length && ctx.canRegie() ? btn(`#/live/${esc(e.id)}/regie`, icon('clapper'), 'Regie', live ? 'Weiterschalten' : 'GO-Knopf') : '',
-    btn(`${base}/team`, sectionIcon.team, 'Team', team.needed ? `${team.filled}/${team.needed} besetzt` : 'Wer ist dabei?', team.open ? 'is-warn' : ''),
-    btn(`${base}/geraete`, sectionIcon.geraete, 'Geräte', check.total ? plural(check.total, 'Eintrag', 'Einträge') : 'Noch nichts eingeplant'),
-    e.cues?.length ? '' : btn(`${base}/ablauf`, sectionIcon.ablauf, 'Ablauf', 'Live-Script planen'),
-    btn(`${base}/kanaele`, sectionIcon.kanaele, 'Kanäle', patch ? `${patch} belegt` : 'Belegung'),
-    micsEnabled(e) ? btn(`${base}/mikrofone`, sectionIcon.mikrofone, 'Mikrofone', micSummary(e).mics ? `${micSummary(e).assigned}/${micSummary(e).mics} vergeben` : 'Wer trägt welches?') : '',
-    stagePlans(e).length ? btn(`${base}/buehne`, sectionIcon.buehne, 'Bühne', stagePlans(e).length === 1 ? 'Plan' : `${stagePlans(e).length} Pläne`) : '',
-  ].filter(Boolean).join('');
+  const cues = e.cues?.length ?? 0;
+  const hasDay = onDay(e, t);
+  const when = hasDay ? [dayOfText(e, t) ? `Heute, ${dayOfText(e, t)}` : 'Heute', e.location]
+    : hasSessions(e) ? [nextSessionText(e, t), e.location]
+      : [day ? `${relativeDay(day, t)}, ${new Date(`${day}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}` : '', e.time ? `${e.time} Uhr` : '', e.location];
+  const ico = Object.fromEntries(eventSections().map((x) => [x.id, x.icon]));
+  const tile = (href, i, title, sub = '', cls = '') => `
+    <a class="tt ${cls}" href="${href}">${icon(i)}<span><strong>${title}</strong>${sub ? `<small>${sub}</small>` : ''}</span></a>`;
+  const plans = stagePlans(e).length;
+  const mics = micsEnabled(e) ? micSummary(e) : null;
+  const tiles = [
+    cues ? tile(`#/live/${esc(e.id)}`, 'play', 'Live-Ansicht', '', 'main') : '',
+    cues && ctx.canRegie() ? tile(`#/live/${esc(e.id)}/regie`, 'clapper', 'Regie', 'GO-Knopf', 'second') : '',
+    tile(`${base}/team`, ico.team, 'Team', team.needed ? `${team.filled} von ${team.needed}` : 'keine Rollen'),
+    tile(`${base}/geraete`, ico.geraete, 'Geräte', check.total ? plural(check.total, 'Eintrag', 'Einträge') : 'keine'),
+    tile(`${base}/ablauf`, ico.ablauf, 'Ablauf', cues ? plural(e.cues.filter((c) => c.type !== 'abschnitt').length, 'Baustein', 'Bausteine') : 'noch leer'),
+    tile(`${base}/kanaele`, ico.kanaele, 'Kanäle', patch ? `${patch} belegt` : 'noch leer'),
+    mics ? tile(`${base}/mikrofone`, ico.mikrofone, 'Mikrofone', mics.mics ? `${mics.assigned} von ${mics.mics}` : 'noch leer') : '',
+    tile(`${base}/buehne`, ico.buehne, 'Bühne', plans ? plural(plans, 'Plan', 'Pläne') : 'kein Plan'),
+  ].join('');
+  const timeline = timelineHtml(e, t);
   return `
-    <section class="panel focus-panel ${live ? 'is-live' : ''}">
-      <a class="focus-head" href="${base}">
-        ${dateBadge(day, t)}
-        <span class="focus-title">
-          ${label}
+    <section class="today ${live ? 'is-live' : ''}">
+      <div class="today-head">
+        <a class="today-title" href="${base}">
+          <span class="today-when">${live ? '<span class="live-dot"></span> Läuft gerade live' : esc(when.filter(Boolean).join(', '))}</span>
           <strong>${esc(e.title)}</strong>
-          <span class="muted small">${live
-            ? `Jetzt: ${st.number}. ${esc(st.current?.title ?? '')}${st.line ? ` (Zeile ${st.lineIndex + 1})` : ''}${st.next ? ` · Als Nächstes: ${esc(st.next.title)}` : ''}`
-            : esc([e.location, day ? new Date(`${day}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) : '', dayOfText(e, t)].filter(Boolean).join(' · '))}</span>
-        </span>
-        ${icon('chevron', 'focus-chevron')}
-      </a>
-      <div class="focus-actions">${buttons}</div>
+          ${live && st.current ? `<span class="today-now">Jetzt ${st.number}. ${esc(st.current.title)}${st.next ? `, danach ${esc(st.next.title)}` : ''}</span>` : ''}
+        </a>
+        ${timeline ? `<div class="timeline" data-timeline="${esc(e.id)}">${timeline}</div>` : ''}
+      </div>
+      <div class="today-tiles">${tiles}</div>
     </section>`;
+}
+
+// ---------- Noch offen ----------
+
+async function openBox(events, t) {
+  const user = ctx.user();
+  const canEdit = ctx.canEdit();
+  // Was in den nächsten zwei Monaten ansteht; Weiteres hat noch Zeit.
+  const soon = events.filter((e) => focusDate(e, t) && daysUntil(focusDate(e, t), t) <= 60);
+  const points = soon.flatMap((e) => openPoints(e).map((p) => ({ ...p, event: e })));
+  const wanted = points.some((p) => p.section === 'team');
+  const pushState = wanted && user ? await ctx.backend.push.state().catch(() => '') : '';
+  const several = new Set(points.map((p) => p.event.id)).size > 1;
+
+  const row = (p) => {
+    const e = p.event;
+    const href = `#/veranstaltungen/${esc(e.id)}/${p.section}`;
+    let sub = p.sub;
+    let extra = '';
+    let buttons = `<a class="btn small" href="${href}">${canEdit ? p.button : 'Ansehen'}</a>`;
+    if (p.section === 'team') {
+      const mine = user ? rolesOf(e, user.id).map((x) => x.role) : [];
+      const open = shiftSummary(e).roles.filter((r) => r.open);
+      sub = mine.length ? `Du machst ${[...new Set(mine)].join(', ')}` : user ? 'Du bist noch nicht eingetragen' : '';
+      extra = `<div class="chips">${open.map((r) => `<span class="pill ${matchesTeams(r.role, user) && !mine.includes(r.role) ? 'pill-match' : ''}">${r.open} ${esc(r.role)}${r.session ? ` (${esc(r.session)})` : ''}</span>`).join('')}</div>`;
+      buttons = `${canEdit && ctx.backend.kind === 'server' ? `<button class="btn small" data-action="notify-event" data-event="${esc(e.id)}">${icon('bell')} Alle erinnern</button>` : ''}
+        <a class="btn small soft" href="${href}">${user ? 'Eintragen' : 'Ansehen'}</a>`;
+    }
+    return `
+      <li class="${extra ? 'top' : ''}">
+        <span class="row-ico">${icon(p.icon)}</span>
+        <div class="row-main"><strong>${esc(p.title)}</strong>${sub || several ? `<span class="sub">${esc([several ? e.title : '', sub].filter(Boolean).join(', '))}</span>` : ''}${extra}</div>
+        <div class="row-side">${buttons}</div>
+      </li>`;
+  };
+  return `
+    <section class="panel todo">
+      <div class="panel-head"><h2>Noch offen</h2>${points.length ? `<span class="count">${points.length}</span>` : ''}</div>
+      ${points.length ? `<ul class="rows">${points.slice(0, 8).map(row).join('')}</ul>
+        ${points.length > 8 ? `<p class="muted small panel-foot">und ${points.length - 8} weitere</p>` : ''}`
+    : '<p class="panel-empty">Für die nächsten Veranstaltungen ist alles erledigt.</p>'}
+      ${pushHint(pushState, { compact: true })}
+    </section>`;
+}
+
+// ---------- Rechte Spalte ----------
+
+function nextRow(e, t) {
+  const team = shiftSummary(e);
+  const when = hasSessions(e) ? [nextSessionText(e, t), dateRangeText(e)] : [e.date ? relativeDay(e.date, t) : 'ohne Datum'];
+  return `
+    <li><a href="#/veranstaltungen/${esc(e.id)}">
+      ${dateBadge(focusDate(e, t), t)}
+      <span class="row-main"><strong>${esc(e.title)}</strong><span class="sub">${esc([...when, e.location].filter(Boolean).join(', '))}</span></span>
+      <span class="row-side">${team.open ? `<span class="pill pill-beschaedigt">${team.open} frei</span>` : `<span class="pill">${e.items.length ? plural(e.items.length, 'Gerät', 'Geräte') : 'Keine Geräte'}</span>`}</span>
+    </a></li>`;
+}
+
+const HREF = { item: 'inventar', location: 'lager', event: 'veranstaltungen', article: 'wissen' };
+function historyRow(h, t) {
+  const at = fmtDateTime(h.at);
+  const time = new Date(h.at).toLocaleDateString('sv-SE') === t ? at.slice(-5) : at.slice(0, 6);
+  const inner = `<span class="row-main"><strong>${esc(h.entityName || h.text)}</strong><span class="sub">${esc(h.user?.name ?? 'unbekannt')}: ${esc(h.text)}</span></span><span class="row-side muted">${esc(time)}</span>`;
+  return `<li>${HREF[h.type] && h.action !== 'delete' ? `<a href="#/${HREF[h.type]}/${esc(h.entityId)}">${inner}</a>` : inner}</li>`;
 }
 
 /** Noch leer: so fängt man an. */
 function firstSteps() {
-  const step = (n, ico, title, text, href) => `
-    <a class="card step" href="${href}">
-      <span class="step-n">${n}</span>
-      <span class="item-main"><strong>${title}</strong><span class="muted small">${text}</span></span>
-      ${icon(ico)}
-    </a>`;
+  const step = (ico, title, text, href, button) => `
+    <li><span class="row-ico">${icon(ico)}</span>
+      <div class="row-main"><strong>${title}</strong><span class="sub">${text}</span></div>
+      <a class="btn small" href="${href}">${button}</a></li>`;
   return `
     <section class="panel">
-      ${panelHead('check', 'So geht’s los')}
-      <div class="steps">
-        ${step(1, 'shelf', 'Lagerorte anlegen', 'Kabelwagen, Schränke und ihre Boxen', '#/lager')}
-        ${step(2, 'box', 'Inventar erfassen', 'Geräte, Material und Flight Cases', '#/inventar')}
-        ${step(3, 'calendar', 'Veranstaltung planen', 'Geräte einplanen und danach zurück abhaken', '#/veranstaltungen')}
-      </div>
-      ${ctx.canEdit() ? '' : '<p class="muted small">Zum Anlegen bitte zuerst <button class="link" data-action="login">anmelden</button>.</p>'}
+      <div class="panel-head"><h2>So geht’s los</h2></div>
+      <ul class="rows">
+        ${step('shelf', 'Lagerorte anlegen', 'Kabelwagen, Schränke und ihre Boxen', '#/lager', 'Anlegen')}
+        ${step('box', 'Inventar erfassen', 'Geräte, Material und Flight Cases', '#/inventar', 'Erfassen')}
+        ${step('calendar', 'Veranstaltung planen', 'Geräte einplanen und danach zurück abhaken', '#/veranstaltungen', 'Planen')}
+      </ul>
+      ${ctx.canEdit() ? '' : '<p class="muted small panel-foot">Zum Anlegen bitte zuerst <button class="link" data-action="login">anmelden</button>.</p>'}
     </section>`;
 }

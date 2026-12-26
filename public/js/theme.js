@@ -23,12 +23,11 @@ export function getContrast() {
 export const isHighContrast = () => getContrast() === 'high';
 
 export function applyTheme() {
-  const t = getTheme();
   const root = document.documentElement;
-  if (t === 'auto') delete root.dataset.theme;
-  else root.dataset.theme = t;
+  // Immer das Ergebnis („auto“ schon aufgelöst), damit style.css nur zwei Fälle kennt.
+  root.dataset.theme = isDark() ? 'dark' : 'light';
   if (isHighContrast()) root.dataset.contrast = 'high'; else delete root.dataset.contrast;
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', isDark() || isHighContrast() ? '#000000' : '#14162e');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', isDark() ? (isHighContrast() ? '#000000' : '#0d1110') : (isHighContrast() ? '#ffffff' : '#eff3f1'));
   const btn = document.getElementById('theme-button');
   if (btn) {
     btn.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-${isDark() ? 'sun' : 'moon'}"/></svg>`;

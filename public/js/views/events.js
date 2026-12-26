@@ -1,9 +1,11 @@
 // Veranstaltungen › Termine: Liste und die Seite einer Veranstaltung.
 //
-// Eine Veranstaltung hat mehrere Abschnitte (Reiter), sortiert wie die Arbeit
-// abläuft: Übersicht · Vorbereiten (Team, Geräte, Bühne, Kanäle, Ablauf) ·
-// Danach (Rückkontrolle). Neue Funktionen – z. B. Packliste – werden einfach
-// als weiterer Eintrag in SECTIONS ergänzt: { id, label, group, render(event) }.
+// Eine Veranstaltung hat mehrere Abschnitte, sortiert wie die Arbeit abläuft:
+// Übersicht, Team, Geräte, Bühne, Kanäle, Mikrofone, Ablauf, Rückkontrolle.
+// Am Computer stehen sie im Menü links (js/nav.js), am Handy als Liste auf der
+// Übersicht und als Reiter über den Abschnitten. Neue Funktionen – z. B. eine
+// Packliste – werden als weiterer Eintrag in SECTIONS ergänzt: { id, label,
+// icon, render(event) }, dazu der Stand („noch leer“, „8 Einträge“) in prep.js.
 // Der Reiter „Team“ (wer ist dabei?) steht in views/team.js, „Bühne“ in
 // views/stage.js, „Kanäle“ in views/patch.js, „Ablauf“ (Live-Script) in views/script.js,
 // „Mikrofone“ in views/mics.js. Reiter mit `when(event)` erscheinen nur, wenn
@@ -13,50 +15,51 @@ import {
   CONDITION_LABEL, RETURN_STATUS_LABEL, summarizeReturnCheck, eventConsumption, placeIndex, amountText,
 } from '../../shared/inventory.js';
 import {
-  $, $$, esc, fmtDate, fmtDateTime, today, groupBy, toast, confirmDialog, textDialog, registerActions, registerChanges,
-  changedBy, loginHint, historyHtml, amount, plural, icon, areaHead, AREA_TABS, trashToast
+  $, $$, esc, fmtDateTime, today, groupBy, toast, confirmDialog, textDialog, registerActions, registerChanges,
+  changedBy, loginHint, historyHtml, amount, plural, icon, areaHead, pageHead, AREA_TABS, trashToast,
 } from '../ui.js';
 import { sectionScript } from './script.js';
+import { sectionState } from './prep.js';
 import { sectionTeam, shiftPills, shiftEditor, readShiftEditor, setShiftSessions, notifyEvent } from './team.js';
 import { shiftSummary } from '../../shared/shifts.js';
 import { sessionEditor, readSessionEditor, sessionPlan } from './sessions.js';
 import {
-  hasSessions, lastDate, nextSession, isNow, sessionTitle, sessionsSummary, dateRangeText, timeRange,
+  hasSessions, lastDate, nextSession, isNow, sessionTitle, sessionsSummary, dateRangeText, longDateText, timeRange,
 } from '../../shared/sessions.js';
 import { sectionPatch } from './patch.js';
-import { patchUsedCount } from '../../shared/patch.js';
-import { totalMinutes } from '../../shared/script.js';
-import { sectionStage, stageBadge } from './stage.js';
-import { stagePlans, stageElementCount } from '../../shared/stage.js';
-import { sectionMics, micsTile, micsBadge } from './mics.js';
+import { sectionStage } from './stage.js';
+import { sectionMics } from './mics.js';
 import { micsEnabled } from '../../shared/mics.js';
 
 let ctx; // { backend, render, handleError, canEdit }
 const state = { onlyOpen: false };
 
-// icon: Symbol aus index.html. group: Phase der Arbeit (in der Reiter-Leiste
-// durch einen Strich getrennt, auf der Übersicht mit Überschrift).
-// summary(event): Kachel auf der Übersicht ({ value, sub, tone: 'ok' | 'warn' | 'live' | '' }).
-// hidden: kein eigener Reiter (Verlauf steht unten auf der Übersicht, „Alle“ führt hin).
-// when(event): Reiter nur zeigen, wenn das bei der Veranstaltung eingeschaltet ist.
-const GROUPS = { vorbereiten: 'Vorbereiten', danach: 'Nach der Veranstaltung' };
+// icon: Symbol aus index.html. short: kürzerer Name für schmale Reiter.
+// hidden: kein eigener Eintrag (Verlauf steht unten auf der Übersicht, „Ganzer Verlauf“ führt hin).
+// when(event): nur zeigen, wenn das bei der Veranstaltung eingeschaltet ist.
 const SECTIONS = [
   { id: 'uebersicht', label: 'Übersicht', icon: 'info', render: sectionOverview },
-  { id: 'team', label: 'Team', icon: 'users', group: 'vorbereiten', render: sectionTeam, summary: teamSummary },
-  { id: 'geraete', label: 'Geräte', icon: 'box', group: 'vorbereiten', render: sectionItems, summary: itemsSummary },
-  { id: 'buehne', label: 'Bühne', icon: 'stage', group: 'vorbereiten', render: sectionStage, summary: stageSummary },
-  { id: 'kanaele', label: 'Kanäle', icon: 'plug', group: 'vorbereiten', render: sectionPatch, summary: patchSummary },
-  { id: 'mikrofone', label: 'Mikrofone', short: 'Mikros', icon: 'mic', group: 'vorbereiten', render: sectionMics, summary: (e) => micsTile(e), when: micsEnabled },
-  { id: 'ablauf', label: 'Ablauf', icon: 'list', group: 'vorbereiten', render: sectionScript, summary: scriptSummary },
-  { id: 'rueckkontrolle', label: 'Rückkontrolle', short: 'Kontrolle', icon: 'check-square', group: 'danach', render: sectionReturnCheck, summary: returnSummary },
+  { id: 'team', label: 'Team', icon: 'users', render: sectionTeam },
+  { id: 'geraete', label: 'Geräte', icon: 'box', render: sectionItems },
+  { id: 'buehne', label: 'Bühne', icon: 'stage', render: sectionStage },
+  { id: 'kanaele', label: 'Kanäle', icon: 'sliders', render: sectionPatch },
+  { id: 'mikrofone', label: 'Mikrofone', short: 'Mikros', icon: 'mic', render: sectionMics, when: micsEnabled },
+  { id: 'ablauf', label: 'Ablauf', icon: 'list', render: sectionScript },
+  { id: 'rueckkontrolle', label: 'Rückkontrolle', short: 'Kontrolle', icon: 'check-square', render: sectionReturnCheck },
   { id: 'verlauf', label: 'Verlauf', icon: 'clock', hidden: true, render: sectionHistory },
 ];
 
-/** Reiter einer Veranstaltung (für die Schnellsuche und die Startseite). `when(event)`: nur falls eingeschaltet. */
+/** Abschnitte einer Veranstaltung (für die Schnellsuche und die Startseite). `when(event)`: nur falls eingeschaltet. */
 export const eventSections = () => SECTIONS.map(({ id, label, icon: ico, when }) => ({ id, label, icon: ico ?? 'chevron', when: when ?? (() => true) }));
 
-/** Reiter, die bei dieser Veranstaltung zu sehen sind. */
+/** Abschnitte, die bei dieser Veranstaltung zu sehen sind. */
 const visibleSections = (event) => SECTIONS.filter((x) => !x.hidden && (!x.when || x.when(event)));
+
+/** Dieselben Abschnitte für das Menü links, mit dem Stand dahinter („4/12“). */
+export const eventNav = (event) => visibleSections(event).map((x) => {
+  const { badge, tone } = sectionState(event, x.id);
+  return { id: x.id, label: x.label, icon: x.icon, count: badge, tone };
+});
 
 export function initEvents(context) {
   ctx = context;
@@ -114,7 +117,7 @@ export const onDay = (e, t = today()) => e.date === t || (e.sessions ?? []).some
 export const focusDate = (e, t = today(), clock = nowClock()) => (hasSessions(e) ? nextSession(e, t, clock)?.date ?? e.date : e.date);
 
 /**
- * Mehrtägig: „Jetzt: Generalprobe“, „Heute: Probe 3 · 16:00 Uhr“,
+ * Mehrtägig: „Jetzt: Generalprobe“, „Heute Probe 3, 16:00 Uhr“,
  * „Show 1 in 5 Tagen“. Liefert '' bei einfachen Veranstaltungen.
  */
 export function nextSessionText(e, t = today(), clock = nowClock()) {
@@ -124,8 +127,8 @@ export function nextSessionText(e, t = today(), clock = nowClock()) {
   const title = sessionTitle(e, s);
   if (isNow(s, t, clock)) return `Jetzt: ${title}`;
   const time = timeRange(s);
-  if (s.date === t) return `Heute: ${title}${time ? ` · ${time}` : ''}`;
-  if (daysUntil(s.date, t) === 1) return `Morgen: ${title}${time ? ` · ${time}` : ''}`;
+  if (s.date === t) return `Heute ${title}${time ? `, ${time}` : ''}`;
+  if (daysUntil(s.date, t) === 1) return `Morgen ${title}${time ? `, ${time}` : ''}`;
   return `${title} ${relativeDay(s.date, t)}`;
 }
 
@@ -162,7 +165,7 @@ export function dateBadge(iso, t = today()) {
   </span>`;
 }
 
-/** Eine Zeile für eine Veranstaltung (Liste und Startseite). */
+/** Eine Zeile für eine Veranstaltung. */
 export function eventRow(e, t = today()) {
   // Das Datum steht schon auf dem Kalenderblatt; hier nur „in 6 Tagen“ o. Ä.
   // Mehrtägig: der nächste Termin, Zeitraum und was alles dazugehört.
@@ -170,14 +173,14 @@ export function eventRow(e, t = today()) {
   const when = multi ? nextSessionText(e, t) : e.date ? relativeDay(e.date, t) : 'ohne Datum';
   const upcoming = (lastDate(e) || '9999') >= t;
   return `
-    <li><a class="card item event-row" href="#/veranstaltungen/${esc(e.id)}">
+    <li><a class="event-row" href="#/veranstaltungen/${esc(e.id)}">
       ${dateBadge(upcoming ? focusDate(e, t) : e.date, t)}
-      <div class="item-main">
+      <span class="row-main">
         <strong>${esc(e.title)}</strong>
-        <span class="muted small">${esc([when, e.location].filter(Boolean).join(' · '))}</span>
-        ${multi ? `<span class="muted small event-span">${icon('calendar')} ${esc([dateRangeText(e), sessionsSummary(e)].filter(Boolean).join(' · '))}</span>` : ''}
-      </div>
-      <div class="item-side">${e.live?.status === 'running' ? '<span class="pill pill-live">Live</span>' : ''}${upcoming ? shiftPills(e, ctx.user()) : ''}${returnCheckBadge(e)}</div>
+        <span class="sub">${esc([when, e.location].filter(Boolean).join(', '))}</span>
+        ${multi ? `<span class="sub">${esc([dateRangeText(e), sessionsSummary(e)].filter(Boolean).join(': '))}</span>` : ''}
+      </span>
+      <span class="row-side">${e.live?.status === 'running' ? '<span class="pill pill-live">Live</span>' : ''}${upcoming ? shiftPills(e, ctx.user()) : ''}${returnCheckBadge(e)}</span>
     </a></li>`;
 }
 
@@ -196,13 +199,14 @@ export async function viewEvents() {
   const { upcoming, past } = splitEvents(events, t);
   const todays = upcoming.filter((e) => onDay(e, t));
   const later = upcoming.filter((e) => !onDay(e, t));
+  const group = (title, list) => (list.length ? `<section class="group"><h2>${title}</h2><ul class="rows card-rows">${list.map((e) => eventRow(e, t)).join('')}</ul></section>` : '');
   return `
-    ${areaHead('Veranstaltungen', AREA_TABS.veranstaltungen, 'termine', ctx.canEdit() ? '<button class="btn primary" data-action="new-event">+ Veranstaltung</button>' : '')}
+    ${areaHead('Veranstaltungen', AREA_TABS.veranstaltungen, 'termine', ctx.canEdit() ? `<button class="btn primary" data-action="new-event">${icon('plus')} Veranstaltung</button>` : '', { sub: !events.length ? '' : upcoming.length ? `${upcoming.length} geplant, ${past.length} vergangen` : `${past.length} vergangen` })}
     ${ctx.canEdit() ? '' : loginHint('Um Veranstaltungen anzulegen oder Geräte abzuhaken,')}
     ${!events.length ? '<p class="empty">Noch keine Veranstaltungen. Leg eine an, plane die Geräte ein und hake sie danach bei der Rückkontrolle ab.</p>' : ''}
-    ${todays.length ? `<h3>Heute</h3><ul class="list">${todays.map((e) => eventRow(e, t)).join('')}</ul>` : ''}
-    ${later.length ? `<h3>Anstehend</h3><ul class="list">${later.map((e) => eventRow(e, t)).join('')}</ul>` : ''}
-    ${past.length ? `<h3>Vergangen</h3><ul class="list">${past.map((e) => eventRow(e, t)).join('')}</ul>` : ''}`;
+    ${group('Heute', todays)}
+    ${group('Geplant', later)}
+    ${group('Vergangen', past)}`;
 }
 
 // ---------- Einzelne Veranstaltung ----------
@@ -210,167 +214,137 @@ export async function viewEvents() {
 export async function viewEvent(id, sectionId) {
   const event = await svc().getEvent(id);
   const section = SECTIONS.find((x) => x.id === sectionId) ?? SECTIONS[0];
-  const s = summarizeReturnCheck(event);
-  const team = shiftSummary(event);
-  const tabBadge = {
-    team: team.needed ? `<span class="count ${team.complete ? 'done' : 'open'}">${team.filled}/${team.needed}</span>` : '',
-    geraete: s.total ? `<span class="count">${s.total}</span>` : '',
-    ablauf: event.live?.status === 'running' ? '<span class="count live">Live</span>' : event.cues?.length ? `<span class="count">${event.cues.length}</span>` : '',
-    kanaele: patchUsedCount(event) ? `<span class="count">${patchUsedCount(event)}</span>` : '',
-    buehne: stageBadge(event),
-    mikrofone: micsEnabled(event) ? micsBadge(event) : '',
-    rueckkontrolle: event.returnCheck.completedAt ? '<span class="count">✓</span>' : s.total && s.offen < s.total ? `<span class="count">${s.total - s.offen}/${s.total}</span>` : '',
-  };
+  const overview = section.id === 'uebersicht';
+  const base = `#/veranstaltungen/${esc(event.id)}`;
   const t = today();
-  const when = hasSessions(event)
-    ? [dayOfText(event, t) || nextSessionText(event, t), dateRangeText(event) || fmtDate(event.date), sessionsSummary(event), event.location].filter(Boolean).join(' · ')
-    : [event.date ? `${relativeDay(event.date, t)}, ${fmtDate(event.date)}` : 'ohne Datum', event.time ? `${event.time}${event.endTime ? `–${event.endTime}` : ''} Uhr` : '', event.location].filter(Boolean).join(' · ');
+  // „Weihnachtsfeier 2026, Turnhalle, 17. und 18. Dezember“, dahinter, wie nah das ist.
+  const near = hasSessions(event) ? nextSessionText(event, t) : [event.date ? relativeDay(event.date, t) : '', event.time ? `${event.time}${event.endTime ? `–${event.endTime}` : ''} Uhr` : ''].filter(Boolean).join(', ');
+  const facts = [event.location, longDateText(event) || 'ohne Datum', (lastDate(event) || '9999') >= t ? near.replace(' Uhr', '') : ''].filter(Boolean).join(', ');
   return `
-    <p class="crumbs"><a href="#/veranstaltungen">${icon('arrow-left')} Veranstaltungen</a></p>
-    <div class="page-head">
-      ${dateBadge(focusDate(event, t), t)}
-      <div class="page-head-main">
-        <h1>${esc(event.title)}</h1>
-        <p class="muted small">${esc(when)}</p>
-      </div>
-      <div class="page-head-actions">
-        ${eventCta(event, t, { section: section.id })}
-        <a class="icon-only btn" href="#/mappe/${esc(event.id)}" title="PDF-Mappe: Termine, Kanäle, Bühne … zum Drucken" aria-label="PDF-Mappe drucken">${icon('printer')}</a>
-        ${ctx.canEdit() ? `<button class="icon-only btn" data-action="edit-event" title="Veranstaltung bearbeiten" aria-label="Veranstaltung bearbeiten">${icon('pencil')}</button>` : ''}
-      </div>
-    </div>
-    <nav class="subnav subnav-sticky ${visibleSections(event).length > 7 ? 'many' : ''}" aria-label="Abschnitte der Veranstaltung">
-      ${visibleSections(event).map((x, i, list) => `${i && x.group !== list[i - 1].group ? '<span class="subnav-sep" aria-hidden="true"></span>' : ''}<a href="#/veranstaltungen/${esc(event.id)}/${x.id}" class="${x === section ? 'active' : ''}" ${x === section ? 'aria-current="page"' : ''} ${x.group ? `title="${esc(GROUPS[x.group])}: ${esc(x.label)}"` : ''}>${x.icon ? icon(x.icon) : ''}${x.short ? `<span class="tab-long">${x.label}</span><span class="tab-short">${x.short}</span>` : `<span>${x.label}</span>`}${tabBadge[x.id] ?? ''}</a>`).join('')}
-    </nav>
+    ${pageHead({
+    title: section.label,
+    sub: `${esc(event.title)}, ${esc(facts)}`,
+    phoneTitle: overview ? event.title : section.label,
+    phoneSub: esc(overview ? facts : event.title),
+    visit: event.title,
+    back: overview ? { href: '#/veranstaltungen', label: 'Alle Veranstaltungen' } : { href: base, label: event.title, always: section.id === 'verlauf' },
+    actions: eventActions(event, t),
+    actionsClass: overview ? '' : 'd-only',
+  })}
+    ${overview ? '' : `
+    <nav class="subnav event-tabs m-only" aria-label="Abschnitte der Veranstaltung">
+      ${visibleSections(event).map((x) => `<a href="${base}/${x.id}" class="${x === section ? 'active' : ''}" ${x === section ? 'aria-current="page"' : ''}>${icon(x.icon)}<span>${x.short ?? x.label}</span></a>`).join('')}
+    </nav>`}
     <div id="event-view" data-event="${esc(event.id)}" data-version="${event.version}">
       ${await section.render(event)}
     </div>`;
 }
 
 /**
- * Der eine Knopf, den man gerade am ehesten braucht:
- * läuft live → Live/Regie, heute mit Ablauf → Live-Ansicht, vorbei → Rückkontrolle.
+ * Knöpfe oben auf jeder Seite einer Veranstaltung. Grün ist der, den man gerade
+ * am ehesten braucht: die Live-Ansicht, nach der Veranstaltung die Rückkontrolle.
  */
-function eventCta(event, t = today(), { section = '' } = {}) {
-  const base = `#/veranstaltungen/${esc(event.id)}`;
-  const canRegie = ctx.canRegie();
-  if (section === 'ablauf') return ''; // dort stehen Live-Ansicht und Regie schon
-  if (event.live?.status === 'running') {
-    return `<a class="btn live-btn" href="#/live/${esc(event.id)}"><span class="live-dot"></span>Live</a>
-      ${canRegie ? `<a class="btn" href="#/live/${esc(event.id)}/regie">${icon('clapper')} Regie</a>` : ''}`;
-  }
-  if (event.cues?.length && onDay(event, t)) {
-    return `<a class="btn primary" href="#/live/${esc(event.id)}">${icon('play')} Live-Ansicht</a>
-      ${canRegie ? `<a class="btn" href="#/live/${esc(event.id)}/regie">${icon('clapper')} Regie</a>` : ''}`;
-  }
+function eventActions(event, t = today()) {
+  const live = `#/live/${esc(event.id)}`;
+  const running = event.live?.status === 'running';
+  const cues = Boolean(event.cues?.length);
   const s = summarizeReturnCheck(event);
-  if (section !== 'rueckkontrolle' && event.date && lastDate(event) < t && s.total && !event.returnCheck.completedAt) {
-    return `<a class="btn primary" href="${base}/rueckkontrolle">${icon('check-square')} Rückkontrolle</a>`;
-  }
-  return '';
+  const check = !running && event.date && lastDate(event) < t && s.total && !event.returnCheck.completedAt;
+  return `
+    <a class="btn head-print" href="#/mappe/${esc(event.id)}" title="PDF-Mappe: Termine, Kanäle, Bühne … zum Drucken" aria-label="Mappe drucken">${icon('printer')}<span class="d-only">Mappe drucken</span></a>
+    ${ctx.canEdit() ? `<button class="btn head-edit" data-action="edit-event" title="Veranstaltung bearbeiten" aria-label="Bearbeiten">${icon('pencil')}<span class="d-only">Bearbeiten</span></button>` : ''}
+    ${cues && ctx.canRegie() ? `<a class="btn" href="${live}/regie">${icon('clapper')} Regie</a>` : ''}
+    ${cues ? `<a class="btn ${check ? '' : 'primary'}" href="${live}">${running ? '<span class="live-dot"></span>' : icon('play')} Live-Ansicht</a>` : ''}
+    ${check ? `<a class="btn primary" href="#/veranstaltungen/${esc(event.id)}/rueckkontrolle">${icon('check-square')} Rückkontrolle</a>` : ''}`;
 }
 
 // --- Abschnitt: Übersicht ---
 
-function teamSummary(event) {
-  const t = shiftSummary(event);
-  if (!t.needed) return { value: '–', sub: ctx.canEdit() ? 'Rollen festlegen' : 'Keine Rollen' };
-  return t.open
-    ? { value: `${t.filled}/${t.needed}`, sub: `${plural(t.open, 'Platz', 'Plätze')} frei`, tone: 'warn' }
-    : { value: `${t.filled}/${t.needed}`, sub: 'Alle Plätze besetzt', tone: 'ok' };
-}
-
-function itemsSummary(event) {
-  const s = summarizeReturnCheck(event);
-  if (!s.total) return { value: '–', sub: ctx.canEdit() ? 'Geräte einplanen' : 'Nichts eingeplant' };
-  // Verbrauchsmaterial zählt nicht als „Teile“ (sonst wären 40 Batterien 40 Teile).
-  const pieces = event.items.reduce((sum, e) => sum + (e.kind === 'verbrauch' ? 0 : e.quantity), 0);
-  return { value: s.total, sub: `${s.total === 1 ? 'Eintrag' : 'Einträge'} · ${plural(pieces, 'Teil', 'Teile')}` };
-}
-
-function scriptSummary(event) {
-  if (event.live?.status === 'running') return { value: 'Live', sub: 'Läuft gerade', tone: 'live' };
-  const n = event.cues?.length ?? 0;
-  if (!n) return { value: '–', sub: 'Noch kein Ablauf' };
-  const min = totalMinutes(event.cues);
-  return { value: n, sub: `${n === 1 ? 'Baustein' : 'Bausteine'}${min ? ` · ca. ${min} min` : ''}` };
-}
-
-function patchSummary(event) {
-  const n = patchUsedCount(event);
-  return n ? { value: n, sub: n === 1 ? 'Kanal belegt' : 'Kanäle belegt' } : { value: '–', sub: 'Noch nichts belegt' };
-}
-
-function stageSummary(event) {
-  const plans = stagePlans(event).length;
-  if (!plans) return { value: '–', sub: ctx.canEdit() ? 'Plan anlegen' : 'Noch kein Plan' };
-  const n = stageElementCount(event);
-  return { value: plans, sub: `${plans === 1 ? 'Plan' : 'Pläne'} · ${plural(n, 'Element', 'Elemente')}` };
-}
-
-function returnSummary(event) {
-  const s = summarizeReturnCheck(event);
-  if (!s.total) return { value: '–', sub: 'Keine Geräte' };
-  if (event.returnCheck.completedAt) {
-    return s.fehlt || s.beschaedigt
-      ? { value: '✓', sub: [s.fehlt ? `${s.fehlt} fehlt` : '', s.beschaedigt ? `${s.beschaedigt} beschädigt` : ''].filter(Boolean).join(', '), tone: 'warn' }
-      : { value: '✓', sub: 'Alles zurück', tone: 'ok' };
-  }
-  return { value: `${s.total - s.offen}/${s.total}`, sub: 'geprüft', progress: Math.round(((s.total - s.offen) / s.total) * 100) };
-}
-
-/** Kacheln für alle Reiter, nach Phase gruppiert: Stand auf einen Blick, ein Tipp führt hin. */
-function overviewTiles(event) {
-  // Vorbei: zuerst „Nach der Veranstaltung“ (Rückkontrolle), dann die Vorbereitung.
-  const over = Boolean(event.date) && lastDate(event) < today();
-  const groups = Object.entries(GROUPS);
-  return (over ? groups.reverse() : groups).map(([group, title]) => `
-    <h2 class="ov-group">${esc(title)}</h2>
-    <div class="ov-grid">${groupTiles(event, group)}</div>`).join('');
-}
-
-function groupTiles(event, group) {
-  return visibleSections(event).filter((x) => x.group === group).map((x) => {
-    const sum = x.summary ? x.summary(event) : { value: '', sub: 'Öffnen' };
+/** „Stand der Vorbereitung“: je Abschnitt eine Zeile mit Haken, Stand und Knopf. */
+function preparation(event) {
+  const base = `#/veranstaltungen/${esc(event.id)}`;
+  const rows = visibleSections(event).filter((x) => x.id !== 'uebersicht').map((x) => ({ ...x, ...sectionState(event, x.id) }));
+  const done = rows.filter((x) => x.done).length;
+  return `
+    <section class="panel prep">
+      <div class="panel-head"><h2>Stand der Vorbereitung</h2><span class="muted">${done} von ${rows.length} fertig</span></div>
+      <ul class="rows">${rows.map((x) => {
+    const button = !ctx.canEdit() ? `<a class="btn small" href="${base}/${x.id}">Ansehen</a>`
+      : x.action ? `<button class="btn small" data-action="${x.action}">${x.button}</button>` : `<a class="btn small" href="${base}/${x.id}">${x.button}</a>`;
     return `
-      <a class="card ov-tile ${sum.tone ? `tone-${sum.tone}` : ''}" href="#/veranstaltungen/${esc(event.id)}/${x.id}">
-        <span class="ov-head"><span class="ov-ico">${icon(x.icon ?? 'chevron')}</span>${esc(x.label)}</span>
-        ${sum.value !== '' ? `<span class="ov-value">${esc(sum.value)}</span>` : ''}
-        <span class="ov-sub">${esc(sum.sub)}</span>
-        ${sum.progress !== undefined ? `<div class="progress"><div style="width:${sum.progress}%"></div></div>` : ''}
-      </a>`;
+        <li class="${x.done ? 'done' : ''}">
+          <span class="tick ${x.done ? 'on' : ''}" title="${x.done ? 'Fertig' : 'Noch offen'}">${x.done ? icon('check') : ''}</span>
+          <a class="prep-link" href="${base}/${x.id}">${icon(x.icon)}<strong>${x.label}</strong><span class="prep-text">${esc(x.text)}</span>${icon('chevron', 'm-only')}</a>
+          <span class="d-only">${button}</span>
+        </li>`;
+  }).join('')}</ul>
+    </section>`;
+}
+
+/** Team auf einen Blick: je Rolle ein Punkt pro Platz und der Knopf zum Eintragen. */
+function teamBox(event) {
+  const team = shiftSummary(event);
+  const user = ctx.user();
+  const over = Boolean(event.date) && lastDate(event) < today();
+  if (!team.needed) return '';
+  const rows = team.roles.map((x) => {
+    const inIt = user && x.people.some((p) => p.userId === user.id);
+    const names = x.people.map((p) => p.name).join(', ');
+    const button = !user || over ? '' : inIt ? `<button class="btn small" data-action="leave-shift" data-shift="${esc(x.id)}">Austragen</button>`
+      : x.open ? `<button class="btn small soft" data-action="join-shift" data-shift="${esc(x.id)}">Mitmachen</button>` : '<span class="muted">besetzt</span>';
+    return `
+      <li>
+        <span class="row-main" ${names ? `title="${esc(names)}"` : ''}><strong>${esc(x.role)}</strong>${x.session ? `<span class="sub">${esc(x.session)}</span>` : ''}</span>
+        <span class="dots" aria-label="${x.filled} von ${x.needed} besetzt">${x.needed > 8 ? `<span class="muted">${x.filled} von ${x.needed}</span>` : Array.from({ length: x.needed }, (_, i) => `<i class="${i < x.filled ? 'on' : ''}"></i>`).join('')}</span>
+        ${button ? `<span class="row-side">${button}</span>` : ''}
+      </li>`;
   }).join('');
+  return `
+    <section class="panel team-box">
+      <div class="panel-head"><h2>Team</h2><span class="muted">${team.filled} von ${team.needed}</span>
+        ${ctx.canEdit() && !over && ctx.backend.kind === 'server' ? `<button class="icon-btn small" data-action="notify-event" title="Alle erinnern" aria-label="Alle erinnern">${icon('bell')}</button>` : ''}
+        ${ctx.canEdit() && !over ? `<button class="icon-btn small" data-action="edit-event" title="Rollen ändern" aria-label="Rollen ändern">${icon('pencil')}</button>` : ''}</div>
+      <ul class="rows">${rows}</ul>
+    </section>`;
 }
 
 async function sectionOverview(event) {
   const used = consumptionText(event);
   const multi = hasSessions(event);
   const history = ctx.canEdit() ? await svc().listHistory({ entityId: event.id, limit: 3 }).catch(() => []) : [];
-  // Termine zuerst: am Tag selbst will man vor allem wissen, wann was ist.
-  // Bearbeiten (auch Löschen) geht über den Stift oben rechts.
+  const change = (label) => (ctx.canEdit() ? `<button class="more" data-action="edit-event">${label}</button>` : '');
   return `
-    ${multi ? `
-    <div class="section-head"><h2 class="ov-group">Termine <span class="count">${event.sessions.length}</span></h2>
-      ${ctx.canEdit() ? `<button class="btn small" data-action="edit-event">${icon('pencil')} Termine ändern</button>` : ''}</div>
-    <section class="card pad sessions-card">
-      ${sessionPlan(event)}
-    </section>` : ''}
-    ${overviewTiles(event)}
-    <h2 class="ov-group">Angaben</h2>
-    <section class="card pad">
-      <dl class="details">
-        ${multi
-          ? `<dt>Zeitraum</dt><dd>${esc(fmtDate(event.date))}${event.endDate !== event.date ? ` – ${esc(fmtDate(event.endDate))}` : ''} · ${esc(sessionsSummary(event))}</dd>`
-          : `<dt>Datum</dt><dd>${event.date ? esc(fmtDate(event.date)) : '–'}${event.time ? ` · ${esc(event.time)}${event.endTime ? `–${esc(event.endTime)}` : ''} Uhr` : ''}</dd>`}
-        <dt>Ort</dt><dd>${esc(event.location) || '–'}</dd>
-        ${used ? `<dt>Verbraucht</dt><dd>${esc(used)}</dd>` : ''}
-        <dt>Notizen</dt><dd class="pre">${esc(event.notes) || '–'}</dd>
-      </dl>
-      <p class="muted small details-foot">${changedBy(event)}</p>
-    </section>
-    ${history.length ? `
-      <div class="section-head"><h2 class="ov-group">Zuletzt geändert</h2><a class="more" href="#/veranstaltungen/${esc(event.id)}/verlauf">Ganzer Verlauf ${icon('chevron')}</a></div>
-      ${historyHtml(history, { withEntity: false })}` : ''}`;
+    <div class="cols overview">
+      <div class="stack">
+        ${preparation(event)}
+        <div class="duo">
+          <section class="panel">
+            <div class="panel-head"><h2>Angaben</h2>${change('Ändern')}</div>
+            <dl class="details">
+              <dt>${multi ? 'Zeitraum' : 'Datum'}</dt><dd>${esc(longDateText(event, 0) || 'noch offen')}</dd>
+              ${multi ? `<dt>Umfang</dt><dd>${esc(sessionsSummary(event))}</dd>`
+    : event.time ? `<dt>Uhrzeit</dt><dd>${esc(event.time)}${event.endTime ? ` bis ${esc(event.endTime)}` : ''} Uhr</dd>` : ''}
+              <dt>Ort</dt><dd>${esc(event.location) || '<span class="muted">nicht angegeben</span>'}</dd>
+              ${used ? `<dt>Verbraucht</dt><dd>${esc(used)}</dd>` : ''}
+              <dt>Notizen</dt><dd class="pre">${esc(event.notes) || '<span class="muted">keine</span>'}</dd>
+            </dl>
+          </section>
+          ${history.length ? `
+          <section class="panel">
+            <div class="panel-head"><h2>Zuletzt geändert</h2><a class="more" href="#/veranstaltungen/${esc(event.id)}/verlauf">Ganzer Verlauf</a></div>
+            ${historyHtml(history, { withEntity: false })}
+          </section>` : `<p class="muted small">${changedBy(event)}</p>`}
+        </div>
+      </div>
+      <div class="stack">
+        ${multi ? `
+        <section class="panel sessions-card">
+          <div class="panel-head"><h2>Termine</h2>${change('Termine ändern')}</div>
+          ${sessionPlan(event)}
+        </section>` : ''}
+        ${teamBox(event)}
+      </div>
+    </div>`;
 }
 
 // --- Abschnitt: Geräte (was kommt mit?) ---
@@ -388,38 +362,38 @@ async function sectionItems(event) {
         : consumable && current.quantity < e.quantity ? `<span class="pill pill-beschaedigt">nur ${esc(amountText(current.quantity, current))} da</span>` : '';
     const info = !current ? '' : consumable ? `Bestand: ${esc(amountText(current.quantity, current))}` : e.kind === 'set' ? 'Case selbst' : `${current.quantity}× im Inventar`;
     return `
-      <li class="card entry" data-item="${esc(e.itemId)}">
-        <div class="item-main">
+      <li data-item="${esc(e.itemId)}">
+        <div class="row-main">
           <strong>${esc(e.name)}</strong>
-          <span class="muted">${info}${e.inventoryNumber ? ` · <span class="mono">${esc(e.inventoryNumber)}</span>` : ''}</span>
+          <span class="sub">${[info, e.inventoryNumber ? `Nr. ${esc(e.inventoryNumber)}` : ''].filter(Boolean).join(', ')}</span>
         </div>
-        <div class="entry-actions">
+        <div class="row-side">
           ${warn}
           ${locked || e.kind === 'set' ? `<span class="qty">${amount(e)}</span>` : `
             <label class="returned">${consumable ? esc(e.unit || 'Stück') : 'Anzahl'} <input type="number" min="0" inputmode="numeric" value="${e.quantity}" data-change="event-item-quantity"></label>
-            <button class="seg ghost" data-action="remove-event-item" title="Entfernen" aria-label="Entfernen">✕</button>`}
+            <button class="seg ghost" data-action="remove-event-item" title="Entfernen" aria-label="Entfernen">${icon('x')}</button>`}
         </div>
       </li>`;
   };
   const boxHtml = ({ set, self, parts }) => `
     <section class="box set-box" data-item="${esc(set.itemId)}">
       <div class="box-head">
-        <strong>🧳 ${esc(set.name)}</strong>
+        ${icon('case')}<strong>${esc(set.name)}</strong>
         <span class="muted small">${plural(parts.length, 'Teil', 'Teile')}</span>
         ${locked ? '' : '<button class="btn small" data-action="remove-event-set" title="Set mit allen Teilen entfernen">Set entfernen</button>'}
       </div>
-      <ul class="list">${(self ? [set] : []).concat(parts).map(row).join('')}</ul>
+      <ul class="rows">${(self ? [set] : []).concat(parts).map(row).join('')}</ul>
     </section>`;
   return `
     <div class="toolbar">
-      <p class="muted small">Welche Geräte nehmt ihr mit? Diese Liste wird nach der Veranstaltung zur Rückkontrolle.</p>
-      ${locked ? '' : '<button class="btn primary" data-action="choose-event-items">Geräte auswählen …</button>'}
+      <p class="muted small">Was kommt mit? Danach hakt ihr diese Liste bei der Rückkontrolle ab.</p>
+      ${locked ? '' : `<button class="btn soft" data-action="choose-event-items">${icon('plus')} Geräte auswählen</button>`}
     </div>
     ${!closed && !ctx.canEdit() ? loginHint('Um die Geräteliste zu ändern,') : ''}
     ${closed ? '<p class="muted small">Die Rückkontrolle ist abgeschlossen, die Geräteliste kann nicht mehr geändert werden.</p>' : ''}
     ${event.items.length
-      ? `${boxes.length ? `<h3>Sets / Cases</h3>${boxes.map(boxHtml).join('')}` : ''}
-        ${[...categories].map(([cat, list]) => `<h3>${esc(cat)}</h3><ul class="list">${list.map(row).join('')}</ul>`).join('')}`
+      ? `${boxes.length ? boxes.map(boxHtml).join('') : ''}
+        ${[...categories].map(([cat, list]) => `<section class="group"><h2>${esc(cat)}</h2><ul class="rows card-rows">${list.map(row).join('')}</ul></section>`).join('')}`
       : '<p class="empty">Noch keine Geräte eingeplant.</p>'}`;
 }
 
@@ -440,15 +414,15 @@ async function openEventItemsDialog() {
   const shown = new Set(items.map((i) => i.id));
   const sets = place.sets().filter((s) => shown.has(s.id));
   const loose = items.filter((i) => i.kind !== 'set' && !(place.setOf(i) && shown.has(i.setId)));
-  const option = (i, extra = '') => `<label class="check-option"><input type="checkbox" name="itemIds" value="${esc(i.id)}" ${selected.has(i.id) ? 'checked' : ''}${extra}> ${esc(i.name)} <span class="muted">${esc(amountText(i.quantity, i))}${i.condition !== 'ok' ? ` · ${esc(CONDITION_LABEL[i.condition])}` : ''}</span></label>`;
+  const option = (i, extra = '') => `<label class="check-option"><input type="checkbox" name="itemIds" value="${esc(i.id)}" ${selected.has(i.id) ? 'checked' : ''}${extra}> ${esc(i.name)} <span class="muted">${esc(amountText(i.quantity, i))}${i.condition !== 'ok' ? `, ${esc(CONDITION_LABEL[i.condition])}` : ''}</span></label>`;
   const groups = groupBy(loose, (i) => i.category || 'Ohne Kategorie');
   $('#event-items', dlg).innerHTML = `
     ${sets.length ? `<fieldset class="set-options">
-      <legend>Sets / Cases</legend>
+      <legend>Sets und Cases</legend>
       ${sets.map((set) => {
         const parts = place.contents(set.id).filter((c) => shown.has(c.id));
         return `<div class="set-option">
-          <label><input type="checkbox" name="itemIds" value="${esc(set.id)}" data-change="toggle-set" ${selected.has(set.id) ? 'checked' : ''}> <strong>🧳 ${esc(set.name)}</strong> <span class="muted">${plural(parts.length, 'Teil', 'Teile')}</span></label>
+          <label><input type="checkbox" name="itemIds" value="${esc(set.id)}" data-change="toggle-set" ${selected.has(set.id) ? 'checked' : ''}> <strong>${esc(set.name)}</strong> <span class="muted">${plural(parts.length, 'Teil', 'Teile')}</span></label>
           ${parts.map((c) => option(c, ' data-part')).join('')}
         </div>`;
       }).join('')}
@@ -485,41 +459,40 @@ function sectionReturnCheck(event) {
   const { boxes, categories } = groupEntries(event, entries);
   const used = consumptionText(event);
 
+  const who = (e, text) => (e.checkedBy && e.status !== 'offen' ? `<span class="sub">${esc(text)}, ${esc(e.checkedBy.name)}, ${esc(fmtDateTime(e.updatedAt))}</span>` : '');
+  const noteButton = (e) => `<button class="btn small icon-only" data-action="edit-note" title="${e.note ? 'Notiz ändern' : 'Notiz'}" aria-label="Notiz">${icon('note')}</button>`;
+  const noteText = (e) => (e.note ? `<span class="sub">Notiz: <span class="note">${esc(e.note)}</span></span>` : '');
+
   const consumableHtml = (e) => {
     const back = e.returned;
     const usedHere = back === null ? null : Math.max(0, e.quantity - back);
     return `
-    <li class="card entry status-${e.status} consumable" data-item="${esc(e.itemId)}">
-      <div class="item-main">
-        <strong>${esc(e.name)}</strong>
-        <span class="muted">${amount(e)} mitgenommen · Verbrauchsmaterial</span>
-        ${e.note ? `<span class="note">${esc(e.note)}</span>` : ''}
-        ${e.checkedBy && e.status !== 'offen' ? `<span class="checked-by">${esc(`${back ?? 0} zurück, ${usedHere ?? e.quantity} verbraucht`)} · ${esc(e.checkedBy.name)}, ${esc(fmtDateTime(e.updatedAt))}</span>` : ''}
+    <li class="entry status-${e.status}" data-item="${esc(e.itemId)}">
+      <div class="row-main">
+        <span><strong>${esc(e.name)}</strong> <span class="muted">${amount(e)} mitgenommen, Verbrauchsmaterial</span></span>
+        ${noteText(e)}${who(e, `${back ?? 0} zurück, ${usedHere ?? e.quantity} verbraucht`)}
       </div>
       ${locked ? `<span class="pill ${usedHere ? 'pill-beschaedigt' : 'pill-vorhanden'}">${e.status === 'offen' ? 'Offen' : usedHere ? `${esc(amountText(usedHere, e))} verbraucht` : 'Alles zurück'}</span>` : `
       <div class="entry-actions">
         <label class="returned">zurück <input type="number" min="0" max="${e.quantity}" inputmode="numeric" value="${back ?? ''}" placeholder="–" title="Wie viel ist übrig und kommt zurück? Der Rest gilt als verbraucht." data-change="returned"></label>
-        <button class="seg ${e.status === 'vorhanden' && back === e.quantity ? 'on' : ''}" data-action="set-status" data-status="vorhanden" title="Alles zurück, nichts verbraucht" aria-label="Alles zurück">✓</button>
-        <button class="seg ghost" data-action="edit-note" title="Notiz" aria-label="Notiz">✎</button>
+        <button class="btn small state ${e.status === 'vorhanden' && back === e.quantity ? 'on' : ''}" data-action="set-status" data-status="vorhanden" title="Alles zurück, nichts verbraucht">${icon('check')} Alles da</button>
+        ${noteButton(e)}
       </div>`}
     </li>`;
   };
 
+  const stateButton = (e, status, ico, label) => `<button class="btn small state ${e.status === status ? 'on' : ''}" data-action="set-status" data-status="${status}" aria-pressed="${e.status === status}">${icon(ico)} ${label}</button>`;
   const deviceHtml = (e) => `
-    <li class="card entry status-${e.status}" data-item="${esc(e.itemId)}">
-      <div class="item-main">
-        <strong>${esc(e.name)}</strong>
-        <span class="muted">${e.kind === 'set' ? 'Case selbst' : `${e.quantity}× mitgenommen`}${e.inventoryNumber ? ` · <span class="mono">${esc(e.inventoryNumber)}</span>` : ''}</span>
-        ${e.note ? `<span class="note">${esc(e.note)}</span>` : ''}
-        ${e.checkedBy && e.status !== 'offen' ? `<span class="checked-by">${esc(RETURN_STATUS_LABEL[e.status])} · ${esc(e.checkedBy.name)}, ${esc(fmtDateTime(e.updatedAt))}</span>` : ''}
+    <li class="entry status-${e.status}" data-item="${esc(e.itemId)}">
+      <div class="row-main">
+        <span><strong>${esc(e.name)}</strong> <span class="muted">${e.kind === 'set' ? 'Case selbst' : `${e.quantity} mitgenommen`}${e.inventoryNumber ? `, Nr. ${esc(e.inventoryNumber)}` : ''}</span></span>
+        ${noteText(e)}${who(e, RETURN_STATUS_LABEL[e.status])}
       </div>
-      ${locked ? `<span class="pill pill-${e.status}">${RETURN_STATUS_LABEL[e.status]}${e.returned !== null && e.returned !== e.quantity ? ` (${e.returned}/${e.quantity})` : ''}</span>` : `
+      ${locked ? `<span class="pill pill-${e.status}">${RETURN_STATUS_LABEL[e.status]}${e.returned !== null && e.returned !== e.quantity ? ` (${e.returned} von ${e.quantity})` : ''}</span>` : `
       <div class="entry-actions">
         ${e.quantity > 1 ? `<label class="returned">zurück <input type="number" min="0" inputmode="numeric" value="${e.returned ?? ''}" placeholder="–" title="Wie viele sind zurück?" data-change="returned"></label>` : ''}
-        <button class="seg ${e.status === 'vorhanden' ? 'on' : ''}" data-action="set-status" data-status="vorhanden" title="Vorhanden" aria-label="Vorhanden">✓</button>
-        <button class="seg ${e.status === 'fehlt' ? 'on' : ''}" data-action="set-status" data-status="fehlt" title="Fehlt" aria-label="Fehlt">✗</button>
-        <button class="seg ${e.status === 'beschaedigt' ? 'on' : ''}" data-action="set-status" data-status="beschaedigt" title="Beschädigt" aria-label="Beschädigt">!</button>
-        <button class="seg ghost" data-action="edit-note" title="Notiz" aria-label="Notiz">✎</button>
+        ${stateButton(e, 'vorhanden', 'check', 'Da')}${stateButton(e, 'fehlt', 'x', 'Fehlt')}${stateButton(e, 'beschaedigt', 'alert', 'Beschädigt')}
+        ${noteButton(e)}
       </div>`}
     </li>`;
   const entryHtml = (e) => (e.kind === 'verbrauch' ? consumableHtml(e) : deviceHtml(e));
@@ -530,40 +503,40 @@ function sectionReturnCheck(event) {
     return `
     <section class="box set-box">
       <div class="box-head">
-        <strong>🧳 ${esc(set.name)}</strong>
+        ${icon('case')}<strong>${esc(set.name)}</strong>
         <span class="muted small">${all.length - open} von ${all.length} geprüft</span>
-        ${!locked && open ? `<button class="btn small primary" data-action="check-set" data-set="${esc(set.itemId)}" title="Alle noch offenen Teile als vorhanden markieren">✓ ${open === all.length ? 'Komplett da' : 'Rest ist da'}</button>` : ''}
+        ${!locked && open ? `<button class="btn small soft" data-action="check-set" data-set="${esc(set.itemId)}" title="Alle noch offenen Teile als vorhanden markieren">${icon('check')} ${open === all.length ? 'Komplett da' : 'Rest ist da'}</button>` : ''}
       </div>
-      <ul class="list">${(self ? [set] : []).concat(parts).map(entryHtml).join('')}</ul>
+      <ul class="rows">${(self ? [set] : []).concat(parts).map(entryHtml).join('')}</ul>
     </section>`;
   };
 
   return `
-    <div class="toolbar">
-      <p class="muted small">${closed ? `Abgeschlossen am ${esc(fmtDateTime(event.returnCheck.completedAt))}${event.returnCheck.completedBy ? ` von ${esc(event.returnCheck.completedBy.name)}` : ''}.` : 'Nach der Veranstaltung jedes Gerät abhaken.'}</p>
-      ${!ctx.canEdit() ? '' : closed ? '<button class="btn" data-action="reopen-return-check">Wieder öffnen</button>'
-        : '<button class="btn primary" data-action="complete-return-check">Abschließen</button>'}
+    <div class="toolbar check-bar">
+      <strong>${s.total - s.offen} von ${s.total} geprüft</strong>
+      <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div>
+      ${s.fehlt ? `<span class="pill pill-fehlt">${s.fehlt} fehlt</span>` : ''}
+      ${s.beschaedigt ? `<span class="pill pill-beschaedigt">${s.beschaedigt} beschädigt</span>` : ''}
+      <div class="toolbar-actions">
+        ${locked ? '' : `<label class="toggle"><input type="checkbox" data-change="only-open" ${state.onlyOpen ? 'checked' : ''}> Nur offene zeigen</label>
+        ${s.offen ? `<button class="btn" data-action="check-rest" title="Alle noch offenen Geräte als vorhanden markieren">${icon('check')} Rest ist da</button>` : ''}`}
+        ${!ctx.canEdit() ? '' : closed ? '<button class="btn" data-action="reopen-return-check">Wieder öffnen</button>'
+    : `<button class="btn primary" data-action="complete-return-check">${icon('check-square')} Abschließen</button>`}
+      </div>
     </div>
+    ${closed ? `<p class="muted">Abgeschlossen am ${esc(fmtDateTime(event.returnCheck.completedAt))}${event.returnCheck.completedBy ? ` von ${esc(event.returnCheck.completedBy.name)}` : ''}.</p>` : ''}
     ${!closed && !ctx.canEdit() ? loginHint('Zum Abhaken') : ''}
-    <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div>
-    <p class="summary">
-      <span class="pill pill-vorhanden">${s.vorhanden} vorhanden</span>
-      <span class="pill pill-fehlt">${s.fehlt} fehlt</span>
-      <span class="pill pill-beschaedigt">${s.beschaedigt} beschädigt</span>
-      <span class="pill">${s.offen} offen</span>
-    </p>
-    ${used ? `<p class="small"><strong>Verbraucht:</strong> ${esc(used)}</p>` : ''}
-    ${locked ? '' : `<label class="toggle"><input type="checkbox" data-change="only-open" ${state.onlyOpen ? 'checked' : ''}> Nur offene zeigen</label>`}
-    ${(boxes.length ? `<h3>Sets / Cases</h3>${boxes.map(boxHtml).join('')}` : '')
-      + [...categories].map(([cat, list]) => `<h3>${esc(cat)}</h3><ul class="list">${list.map(entryHtml).join('')}</ul>`).join('')
-      || '<p class="empty">Alles abgehakt. 🎉</p>'}`;
+    ${used ? `<p><strong>Verbraucht:</strong> ${esc(used)}</p>` : ''}
+    ${boxes.map(boxHtml).join('')
+      + [...categories].map(([cat, list]) => `<section class="group"><h2>${esc(cat)}</h2><ul class="rows card-rows">${list.map(entryHtml).join('')}</ul></section>`).join('')
+      || '<p class="empty">Alles abgehakt.</p>'}`;
 }
 
 // --- Abschnitt: Verlauf (wer hat was gemacht?) ---
 
 async function sectionHistory(event) {
   if (!ctx.canEdit()) return loginHint('Um den Verlauf zu sehen,');
-  return `<h2>Verlauf dieser Veranstaltung</h2>` + historyHtml(await svc().listHistory({ entityId: event.id, limit: 200 }), { withEntity: false });
+  return `<section class="panel">${historyHtml(await svc().listHistory({ entityId: event.id, limit: 200 }), { withEntity: false })}</section>`;
 }
 
 // ---------- Anlegen / Bearbeiten ----------
@@ -579,7 +552,7 @@ async function openEventDialog(id) {
   shiftEditor($('#event-shifts', dlg), event.shifts ?? [], sessions);
   sessionEditor($('#event-sessions', dlg), sessions);
   form.elements.mics.checked = micsEnabled(event);
-  // Benachrichtigen gibt es beim Anlegen (mit Server). Danach im Reiter „Team“.
+  // Benachrichtigen gibt es beim Anlegen (mit Server). Danach auf der Seite „Team“.
   const canPush = ctx.backend.kind === 'server' && !id;
   $('#event-notify-row', dlg).hidden = !canPush;
   form.elements.notify.checked = canPush;
@@ -691,6 +664,12 @@ registerActions({
     const setId = itemIdOf(el);
     const keep = event.items.filter((e) => e.itemId !== setId && e.setId !== setId).map((e) => e.itemId);
     await svc().setEventItems(event.id, keep, event.version);
+  },
+  'check-rest': async () => {
+    const event = await svc().getEvent(eventId());
+    const open = event.items.filter((e) => e.status === 'offen');
+    if (!(await confirmDialog(`${plural(open.length, 'noch offenes Gerät', 'noch offene Geräte')} als „da“ abhaken?`, 'Alles da'))) return;
+    for (const e of open) await svc().updateEventItem(event.id, e.itemId, { status: 'vorhanden' });
   },
   'check-set': (el) => svc().checkEventSet(eventId(), el.dataset.set),
   'set-status': (el) => updateItem(el, { status: el.classList.contains('on') ? 'offen' : el.dataset.status }),

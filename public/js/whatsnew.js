@@ -39,7 +39,7 @@ export function initWhatsNew() {
 export function releaseHtml(r) {
   return `
     <article class="release">
-      <h3>${esc(r.title)} <span class="muted small">Version ${r.version} · ${esc(releaseDate(r))}</span></h3>
+      <h3>${esc(r.title)} <span class="muted small">Version ${r.version}, ${esc(releaseDate(r))}</span></h3>
       <ul>${r.items.map((i) => `<li>${renderInline(i)}</li>`).join('')}</ul>
     </article>`;
 }

@@ -102,7 +102,7 @@ export function modelSummary(model, dir) {
     if (last && last.conn === p.conn) last.names.push(p.name); else groups.push({ conn: p.conn, names: [p.name] });
   }
   return groups.map((g) => (g.names.length > 2 && g.names.every((n) => /^\d+$/.test(n))
-    ? `${g.names.length}× ${g.conn}` : g.names.join(', ') === g.conn ? g.conn : `${g.names.join(', ')} (${g.conn})`)).join(' · ');
+    ? `${g.names.length}× ${g.conn}` : g.names.join(', ') === g.conn ? g.conn : `${g.names.join(', ')} (${g.conn})`)).join('; ');
 }
 
 class PatchValidationError extends Error {

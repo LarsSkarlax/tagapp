@@ -7,10 +7,21 @@
 // Links im Text (Markdown-artig [Text](#/pfad)) werden im Hinweis anklickbar.
 // Ein Test prüft, dass APP_VERSION, der neueste Eintrag und sw.js zusammenpassen.
 
-export const APP_VERSION = 29;
+export const APP_VERSION = 30;
 
 /** Neueste zuerst. */
 export const RELEASES = [
+  {
+    version: 30,
+    date: '2026-12-23',
+    title: 'Neues Design mit Menü links',
+    items: [
+      'Das Menü steht jetzt links: Start, Veranstaltungen, Inventar und Wissen, dazu alle Seiten der aktuellen Veranstaltung mit ihrem Stand. Am Handy öffnet es der Knopf „Menü“ unten rechts.',
+      'Die [Startseite](#/start) zeigt oben die nächste Veranstaltung, darunter was noch offen ist und was danach kommt. Was nachgekauft werden muss, hat eine eigene Seite: [Nachkaufen](#/nachkaufen).',
+      'Live und Regie: Die Blöcke oben haben ganz die Farbe ihres Bausteins. Mit „Nach unten“ rutschen Leiste und Uhrzeit an den unteren Rand, dann steht das Textbuch so weit oben wie möglich.',
+      'Alle Funktionen sind noch da. Studio-Uhr, Hell/Dunkel und dein Konto findest du links unten im Menü, Einstellungen direkt darüber.',
+    ],
+  },
   {
     version: 29,
     date: '2026-12-22',

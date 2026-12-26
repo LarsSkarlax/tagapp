@@ -1,16 +1,16 @@
-// Reiter „Team“ einer Veranstaltung: Wer ist dabei?
+// Seite „Team“ einer Veranstaltung: Wer ist dabei?
 //
 // Beim Anlegen legt man fest, wie viele Leute man je Rolle braucht
 // (z. B. 1× Licht, 1× Ton, 3× Auf-/Abbau). Alle Mitglieder bekommen eine
 // Push-Benachrichtigung und tragen sich hier für eine Rolle ein. Wer keine
 // Benachrichtigungen bekommt (z. B. iPhone ohne installierte App), sieht
-// offene Plätze auf der Startseite unter „Leute gesucht“.
+// offene Plätze auf der Startseite unter „Noch offen“.
 //
 // Fachlogik: shared/shifts.js · Push auf dem Gerät: js/push.js
 
 import { shiftSummary, rolesOf, roleText, SUGGESTED_SHIFT_ROLES, MAX_PER_ROLE } from '../../shared/shifts.js';
-import { sessionText, sessionType, lastDate } from '../../shared/sessions.js';
-import { $, $$, esc, initials, hue, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, fmtDateTime, icon, today } from '../ui.js';
+import { sessionText, lastDate } from '../../shared/sessions.js';
+import { $, $$, esc, initials, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, fmtDateTime, icon, today } from '../ui.js';
 
 let ctx;
 const svc = () => ctx.backend.service;
@@ -21,14 +21,14 @@ const norm = (t) => t.trim().toLowerCase();
 /** Passt die Rolle zu den Team-Labels der Person (Licht ↔ Licht)? */
 export const matchesTeams = (role, user) => (user?.teams ?? []).some((t) => norm(t) === norm(role) || norm(role).startsWith(norm(t)));
 
-/** Kleine Pills für Listen: „2 frei“ bzw. „Team ✓“ und „Du: Licht“. */
+/** Kleine Pills für Listen: „2 frei“ bzw. „Team voll“ und „Du: Licht“. */
 export function shiftPills(event, user) {
   const t = shiftSummary(event);
   if (!t.needed) return '';
   const mine = user ? rolesOf(event, user.id).map((s) => s.role) : [];
   return [
     mine.length ? `<span class="pill pill-label" title="Du bist eingetragen">Du: ${esc(mine.join(', '))}</span>` : '',
-    t.open ? `<span class="pill pill-beschaedigt" title="${esc(`${t.filled} von ${t.needed} Plätzen besetzt`)}">${t.open} frei</span>` : '<span class="pill pill-ok">Team ✓</span>',
+    t.open ? `<span class="pill pill-beschaedigt" title="${esc(`${t.filled} von ${t.needed} Plätzen besetzt`)}">${t.open} frei</span>` : '<span class="pill pill-ok">Team voll</span>',
   ].join('');
 }
 
@@ -60,15 +60,15 @@ export async function sectionTeam(event) {
     const free = users.filter((u) => !shift.people.some((p) => p.userId === u.id));
     const person = (p) => `
       <li class="slot filled ${user && p.userId === user.id ? 'me' : ''}">
-        <span class="avatar" style="--h:${hue(p.name)}">${esc(initials(p.name))}</span>
+        <span class="avatar">${esc(initials(p.name))}</span>
         <span class="slot-name"><span>${esc(p.name)}${user && p.userId === user.id ? ' <span class="muted small">(du)</span>' : ''}</span><span class="muted small" title="eingetragen">${esc(fmtDateTime(p.at))}</span></span>
-        ${user && !over && (p.userId === user.id || isAdmin) ? `<button class="btn small" data-action="leave-shift" data-shift="${esc(shift.id)}" ${p.userId === user.id ? '' : `data-user="${esc(p.userId)}"`}>${p.userId === user.id ? 'Austragen' : '✕'}</button>` : ''}
+        ${user && !over && (p.userId === user.id || isAdmin) ? `<button class="btn small ${p.userId === user.id ? '' : 'icon-only'}" data-action="leave-shift" data-shift="${esc(shift.id)}" ${p.userId === user.id ? '' : `data-user="${esc(p.userId)}" title="${esc(p.name)} austragen" aria-label="${esc(p.name)} austragen"`}>${p.userId === user.id ? 'Austragen' : icon('x')}</button>` : ''}
       </li>`;
     const openSlot = (i) => `
       <li class="slot open">
         <span class="avatar avatar-free" aria-hidden="true">?</span>
         <span class="slot-name muted">Frei</span>
-        ${i === 0 && user && !inIt && !over ? `<button class="btn small primary" data-action="join-shift" data-shift="${esc(shift.id)}">Ich bin dabei</button>` : ''}
+        ${i === 0 && user && !inIt && !over ? `<button class="btn small soft" data-action="join-shift" data-shift="${esc(shift.id)}">Ich bin dabei</button>` : ''}
         ${i === 0 && isAdmin && free.length && !over ? `<select class="assign" data-change="assign-shift" data-shift="${esc(shift.id)}" aria-label="Jemanden eintragen">
           <option value="">Eintragen …</option>${free.map((u) => `<option value="${esc(u.id)}">${esc(u.displayName)}</option>`).join('')}
         </select>` : ''}
@@ -89,10 +89,10 @@ export async function sectionTeam(event) {
 
   return `
     <div class="toolbar">
-      <p class="muted small">${over ? `Die Veranstaltung ist vorbei. ${t.filled} von ${t.needed} Plätzen waren besetzt.` : t.complete ? 'Alle Plätze sind besetzt. 🎉' : `${t.filled} von ${t.needed} Plätzen besetzt, ${plural(t.open, 'Platz', 'Plätze')} frei.`}${user && !over ? ' Du kannst mehrere Rollen übernehmen.' : ''}</p>
+      <p class="muted small">${over ? `Die Veranstaltung ist vorbei. ${t.filled} von ${t.needed} Plätzen waren besetzt.` : t.complete ? 'Alle Plätze sind besetzt.' : `${t.filled} von ${t.needed} Plätzen besetzt, ${plural(t.open, 'Platz', 'Plätze')} frei.`}${user && !over ? ' Du kannst mehrere Rollen übernehmen.' : ''}</p>
       ${ctx.canEdit() && !over ? `<div class="toolbar-actions">
-        <button class="btn" data-action="edit-event">Rollen ändern</button>
-        ${ctx.backend.kind === 'server' ? `<button class="btn primary" data-action="notify-event">${icon('bell')} ${t.filled ? 'Erinnern' : 'Alle benachrichtigen'}</button>` : ''}
+        <button class="btn" data-action="edit-event">${icon('pencil')} Rollen ändern</button>
+        ${ctx.backend.kind === 'server' ? `<button class="btn soft" data-action="notify-event">${icon('bell')} ${t.filled ? 'Erinnern' : 'Alle benachrichtigen'}</button>` : ''}
       </div>` : ''}
     </div>
     ${user || over ? '' : loginHint('Um dich einzutragen,')}
@@ -109,12 +109,12 @@ function shiftGroups(event, roles, roleCard) {
   if (!roles.some((r) => r.sessionId)) return `<div class="shift-grid">${roles.map(roleCard).join('')}</div>`;
   const groups = [{ title: 'Für alle Termine', roles: roles.filter((r) => !r.sessionId) }];
   for (const s of event.sessions ?? []) {
-    groups.push({ title: `${sessionType(s).icon} ${sessionText(event, s)}`, roles: roles.filter((r) => r.sessionId === s.id) });
+    groups.push({ title: sessionText(event, s), roles: roles.filter((r) => r.sessionId === s.id) });
   }
   return groups.filter((g) => g.roles.length).map((g) => {
     const open = g.roles.reduce((n, r) => n + r.open, 0);
     return `
-      <h3 class="shift-group">${esc(g.title)} <span class="pill ${open ? 'pill-beschaedigt' : 'pill-ok'}">${open ? `${open} frei` : '✓'}</span></h3>
+      <h3 class="shift-group">${esc(g.title)} <span class="pill ${open ? 'pill-beschaedigt' : 'pill-ok'}">${open ? `${open} frei` : 'voll'}</span></h3>
       <div class="shift-grid">${g.roles.map(roleCard).join('')}</div>`;
   }).join('');
 }
@@ -123,15 +123,15 @@ function shiftGroups(event, roles, roleCard) {
 export function pushHint(state, { compact = false } = {}) {
   const text = {
     off: 'Du bekommst auf diesem Gerät noch keine Benachrichtigungen, wenn Leute gesucht werden.',
-    'ios-install': 'Auf iPhone/iPad gibt es Benachrichtigungen nur, wenn die App auf dem Home-Bildschirm liegt: in Safari „Teilen“ → „Zum Home-Bildschirm“, dann die App von dort öffnen.',
+    'ios-install': 'Auf iPhone/iPad gibt es Benachrichtigungen nur, wenn die App auf dem Home-Bildschirm liegt: in Safari „Teilen“, dann „Zum Home-Bildschirm“, dann die App von dort öffnen.',
     denied: 'Benachrichtigungen sind für diese App blockiert. Das lässt sich in den Einstellungen des Browsers bzw. Geräts wieder erlauben.',
   }[state];
   if (!text) return '';
   return `
-    <div class="card pad push-hint ${compact ? 'compact' : ''}">
-      <span class="push-bell" aria-hidden="true">🔔</span>
-      <span class="small">${esc(text)}</span>
-      ${state === 'off' ? '<button class="btn small primary" data-action="push-enable">Einschalten</button>' : ''}
+    <div class="notice push-hint ${compact ? 'compact' : ''}">
+      ${icon('bell')}
+      <span>${esc(text)}</span>
+      ${state === 'off' ? '<button class="btn small soft" data-action="push-enable">Einschalten</button>' : ''}
     </div>`;
 }
 
@@ -152,7 +152,7 @@ const roleRow = (s = {}) => `
     <input class="shift-role" list="shift-role-list" maxlength="40" value="${esc(s.role ?? '')}" placeholder="Rolle, z. B. Licht" aria-label="Rolle">
     <select class="shift-session" aria-label="Für welchen Termin?" ${formSessions.length ? '' : 'hidden'}>${sessionOptions(formSessions, s.sessionId)}</select>
     ${s.people?.length ? `<span class="pill pill-label" title="schon eingetragen">${s.people.length} dabei</span>` : ''}
-    <button type="button" class="seg ghost" data-action="remove-shift-row" title="Rolle entfernen" aria-label="Rolle entfernen">✕</button>
+    <button type="button" class="seg ghost" data-action="remove-shift-row" title="Rolle entfernen" aria-label="Rolle entfernen">${icon('x')}</button>
   </div>`;
 
 function renderSuggestions(box) {
@@ -215,7 +215,7 @@ export async function notifyEvent(id, { ask = true } = {}) {
     const without = r.withoutPush ? ` ${plural(r.withoutPush, 'Mitglied hat', 'Mitglieder haben')} Benachrichtigungen noch nicht eingeschaltet.` : '';
     toast(r.sent
       ? `Benachrichtigung an ${plural(r.people, 'Person', 'Personen')} geschickt.${without}`
-      : `Noch hat niemand sonst Benachrichtigungen eingeschaltet.${r.members ? ' Die Veranstaltung steht aber für alle auf der Startseite unter „Leute gesucht“.' : ''}`);
+      : `Noch hat niemand sonst Benachrichtigungen eingeschaltet.${r.members ? ' Die Veranstaltung steht aber für alle auf der Startseite unter „Noch offen“.' : ''}`);
   } catch (err) { ctx.handleError(err); }
 }
 
@@ -227,9 +227,9 @@ registerActions({
   'join-shift': (el) => svc().joinShift(eventId() ?? el.closest('[data-event]').dataset.event, el.dataset.shift),
   'leave-shift': async (el) => {
     if (el.dataset.user && !(await confirmDialog(`${el.closest('.slot').querySelector('.slot-name').firstChild.textContent.trim()} austragen?`, 'Austragen', true))) return;
-    await svc().leaveShift(eventId(), el.dataset.shift, { userId: el.dataset.user });
+    await svc().leaveShift(eventId() ?? el.closest('[data-event]').dataset.event, el.dataset.shift, { userId: el.dataset.user });
   },
-  'notify-event': () => notifyEvent(eventId()),
+  'notify-event': (el) => notifyEvent(eventId() ?? el.dataset.event),
   'add-shift-row': (el) => {
     const box = el.closest('#event-shifts');
     $('.shift-rows', box).insertAdjacentHTML('beforeend', roleRow({ role: el.dataset.role ?? '' }));

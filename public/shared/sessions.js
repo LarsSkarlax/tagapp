@@ -98,18 +98,18 @@ export function shortDay(iso) {
 
 export const timeRange = (s) => (s.time ? `${s.time}${s.endTime ? `–${s.endTime}` : ''} Uhr` : '');
 
-/** „Show 2 · Sa 7.3. · 19:00–21:30 Uhr“ */
+/** „Show 2, Sa 7.3., 19:00–21:30 Uhr“ */
 export const sessionText = (event, s, { day = true } = {}) =>
-  [sessionTitle(event, s), day ? shortDay(s.date) : '', timeRange(s)].filter(Boolean).join(' · ');
+  [sessionTitle(event, s), day ? shortDay(s.date) : '', timeRange(s)].filter(Boolean).join(', ');
 
-/** „4 Proben · Aufbau · 3 Shows“ */
+/** „Aufbau, 4 Proben, 3 Shows“ */
 export function sessionsSummary(event) {
   const list = event?.sessions ?? [];
   return SESSION_TYPES.map((t) => {
     const n = list.filter((s) => s.type === t.id).length;
     if (!n) return '';
     return n === 1 ? t.label : `${n} ${t.plural}`;
-  }).filter(Boolean).join(' · ');
+  }).filter(Boolean).join(', ');
 }
 
 /** „2.–8.3.“ bzw. „28.2.–3.3.“ */
@@ -119,6 +119,18 @@ export function dateRangeText(event) {
   const b = new Date(`${event.endDate}T12:00:00`);
   const left = a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear() ? `${a.getDate()}.` : `${a.getDate()}.${a.getMonth() + 1}.`;
   return `${left}–${b.getDate()}.${b.getMonth() + 1}.`;
+}
+
+/** Zeitraum ausgeschrieben: „17. und 18. Dezember“, „2. bis 8. März“, „28. Februar bis 3. März“ (Jahr nur, wenn nicht dieses). */
+export function longDateText(event, thisYear = new Date().getFullYear()) {
+  if (!event?.date) return '';
+  const day = (iso, month = true) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', month ? { day: 'numeric', month: 'long' } : { day: 'numeric' }).replace(/^(\d+)$/, '$1.');
+  const last = lastDate(event);
+  const year = Number(last.slice(0, 4)) === thisYear ? '' : ` ${last.slice(0, 4)}`;
+  if (last === event.date) return day(event.date) + year;
+  const sameMonth = last.slice(0, 7) === event.date.slice(0, 7);
+  const next = Math.round((new Date(`${last}T12:00:00`) - new Date(`${event.date}T12:00:00`)) / 86400000) === 1;
+  return `${day(event.date, !sameMonth)} ${next ? 'und' : 'bis'} ${day(last)}${year}`;
 }
 
 /** Termine nach Tag gruppiert: [{ date, sessions }] */

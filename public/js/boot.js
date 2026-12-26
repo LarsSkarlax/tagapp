@@ -3,7 +3,10 @@
 // eigene Datei statt <script> im HTML: Die Sicherheitsregeln des Servers
 // (Content-Security-Policy) erlauben nur Skripte aus Dateien der App.
 try {
-  var t = localStorage.getItem('technik-inventar:theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+  // data-theme steht immer da (hell oder dunkel). „Automatisch“ = so wie das Gerät eingestellt ist.
+  var t = localStorage.getItem('technik-inventar:theme');
+  if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
   if (localStorage.getItem('technik-inventar:contrast') === 'high') document.documentElement.dataset.contrast = 'high';
 } catch (e) { /* kein localStorage – Standard bleibt */ }
 

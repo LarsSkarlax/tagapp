@@ -10,7 +10,7 @@ import { renderMarkdown } from '../markdown.js';
 import { thumbHtml } from '../images.js';
 import { attachmentIcon, canPreview, fmtBytes } from '../attachments.js';
 import {
-  $, $$, esc, fmtDate, toast, confirmDialog, registerActions, registerChanges, groupBy, changedBy, historyHtml, loginHint, plural, trashToast
+  $, $$, esc, fmtDate, toast, confirmDialog, registerActions, registerChanges, groupBy, changedBy, historyHtml, loginHint, plural, trashToast, icon, box, pageHead,
 } from '../ui.js';
 import { filterCheckList } from './inventory.js';
 
@@ -67,7 +67,17 @@ export function articleMatches(article, query) {
 }
 
 /** Erste Zeilen als Vorschau, ohne Formatierungszeichen. */
-const excerpt = (body) => body.replace(/```[\s\S]*?```/g, ' ').replace(/[#*`>]|^\s*[-•]\s|^\s*\d+[.)]\s/gm, '').replace(/\s+/g, ' ').trim().slice(0, 140);
+const excerpt = (body) => body.replace(/```[\s\S]*?```/g, ' ').replace(/[#*`>]|^\s*[-•]\s|^\s*\d+[.)]\s/gm, '').replace(/\s+/g, ' ').trim().replace(/^(.{0,150})\s.*$/, (all, start) => (all.length > 150 ? `${start} …` : all));
+
+/** Eine Anleitung als Zeile (auch in der Suche und bei Geräten). */
+export const articleRow = (a, sub = '') => `
+  <li><a class="row-link" href="#/wissen/${esc(a.id)}">
+    <span class="row-ico">${icon(a.id === GUIDE_ID ? 'help' : 'book')}</span>
+    <span class="row-main"><strong>${esc(a.title)}</strong>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span>
+    ${a.attachments?.length || a.itemIds.length ? `<span class="row-side muted">${[
+    a.attachments?.length ? `<span class="with-ico">${icon('clip')} ${plural(a.attachments.length, 'Datei', 'Dateien')}</span>` : '',
+    a.itemIds.length ? `<span class="with-ico">${icon('box')} ${plural(a.itemIds.length, 'Gerät', 'Geräte')}</span>` : ''].join('')}</span>` : ''}
+  </a></li>`;
 
 // ---------- Liste ----------
 
@@ -82,16 +92,12 @@ export async function viewKnowledge(id) {
   const shown = articles.filter((a) => topicOk(a) && articleMatches(a, state.search));
   const groups = groupBy(shown, (a) => a.topic || 'Allgemein');
   return `
-    <div class="toolbar">
-      <h1>Wissen</h1>
-      ${ctx.canEdit() ? '<button class="btn primary" data-action="new-article">+ Anleitung</button>' : ''}
-    </div>
-    <p class="muted small">Anleitungen und Tipps der AG: Wie wird das Pult eingeschaltet? Welche Szene für die Aula? Was tun, wenn der Beamer nicht will?</p>
+    ${pageHead({ title: 'Wissen', sub: 'Anleitungen und Tipps der AG', actions: ctx.canEdit() ? `<button class="btn primary" data-action="new-article">${icon('plus')} Anleitung</button>` : '' })}
     ${ctx.canEdit() ? '' : loginHint('Um Anleitungen zu schreiben,')}
     ${ctx.canEdit() && !articles.some((a) => a.id === GUIDE_ID) ? '<p class="muted small">Die Anleitung zur App wurde gelöscht. <button class="link" data-action="restore-guide">Wieder hinzufügen</button></p>' : ''}
     ${articles.length ? `
       <div class="filters">
-        <input type="search" id="knowledge-search" data-input="knowledge-search" placeholder="In Anleitungen suchen …" value="${esc(state.search)}">
+        <div class="search-field">${icon('search')}<input type="search" id="knowledge-search" data-input="knowledge-search" placeholder="In Anleitungen suchen" aria-label="In Anleitungen suchen" value="${esc(state.search)}"></div>
       </div>
       ${topics.length ? `<div class="chips">
         <button class="chip ${state.topic ? '' : 'on'}" data-action="knowledge-topic" data-topic="">Alle</button>
@@ -101,17 +107,8 @@ export async function viewKnowledge(id) {
     ${!articles.length ? `<p class="empty">Noch keine Anleitungen.${ctx.canEdit() ? ' Schreib die erste, z. B. „Mischpult einschalten“ oder „Funkstrecken koppeln“.' : ''}</p>`
       : !shown.length ? '<p class="empty">Nichts gefunden.</p>'
         : [...groups].map(([topic, list]) => `
-          <h3>${esc(topic)}</h3>
-          <ul class="list">${list.map((a) => `
-            <li><a class="card item" href="#/wissen/${esc(a.id)}">
-              <div class="item-main">
-                <strong>${a.id === GUIDE_ID ? '❓' : '📖'} ${esc(a.title)}</strong>
-                ${a.body ? `<span class="muted small">${esc(excerpt(a.body))}</span>` : ''}
-              </div>
-              ${a.attachments?.length ? `<span class="muted small" title="${esc(plural(a.attachments.length, 'Datei', 'Dateien'))}">📎 ${a.attachments.length}</span>` : ''}
-              ${a.itemIds.length ? `<span class="muted small">${plural(a.itemIds.length, 'Gerät', 'Geräte')}</span>` : ''}
-            </a></li>`).join('')}
-          </ul>`).join('')}`;
+          <section class="group"><h2>${esc(topic)}</h2>
+          <ul class="rows card-rows">${list.map((a) => articleRow(a, excerpt(a.body))).join('')}</ul></section>`).join('')}`;
 }
 
 // ---------- Eine Anleitung ----------
@@ -122,29 +119,23 @@ async function viewArticle(id) {
   const linked = article.itemIds.map((x) => place.get(x)).filter(Boolean);
   const history = ctx.canEdit() ? await svc().listHistory({ entityId: id, limit: 20 }) : null;
   return `
-    <p><a href="#/wissen">← Wissen</a></p>
-    <div class="toolbar">
-      <div>
-        <h1>${esc(article.title)}</h1>
-        <p class="muted small">${article.topic ? `<span class="pill pill-label">${esc(article.topic)}</span> ` : ''}${article.builtin && !article.updatedBy ? '<span class="pill pill-builtin">Mitgeliefert</span>' : changedBy(article)}</p>
+    ${pageHead({
+    title: article.title, back: { href: '#/wissen', label: 'Wissen', always: true },
+    sub: [esc(article.topic), article.builtin && !article.updatedBy ? 'Mit der App mitgeliefert' : changedBy(article)].filter(Boolean).join('. '),
+    actions: ctx.canEdit() ? `<button class="btn primary" data-action="edit-article" data-id="${esc(id)}">${icon('pencil')} Bearbeiten</button>` : '',
+  })}
+    <div class="cols article">
+      <article class="prose">${article.body ? renderMarkdown(article.body) : '<p class="muted">Noch kein Text.</p>'}</article>
+      <div class="stack">
+        ${attachmentsHtml(article)}
+        ${linked.length ? box('Geräte dazu', `<ul class="rows">${linked.map((i) => `
+          <li><a class="row-link" href="#/inventar/${esc(i.id)}">
+            ${thumbHtml(i, 'small')}
+            <span class="row-main"><strong>${esc(i.name)}</strong><span class="sub">${esc(place.path(i) || 'kein Lagerort')}</span></span>
+          </a></li>`).join('')}</ul>`) : ''}
+        ${box('Verlauf', history ? historyHtml(history, { withEntity: false }) : loginHint('Um den Verlauf zu sehen,'))}
       </div>
-      ${ctx.canEdit() ? `<button class="btn primary" data-action="edit-article" data-id="${esc(id)}">Bearbeiten</button>` : ''}
-    </div>
-    <article class="card pad prose">${article.body ? renderMarkdown(article.body) : '<p class="muted">Noch kein Text.</p>'}</article>
-    ${attachmentsHtml(article)}
-    ${linked.length ? `
-      <h2>Geräte dazu</h2>
-      <ul class="list">${linked.map((i) => `
-        <li><a class="card item compact" href="#/inventar/${esc(i.id)}">
-          ${thumbHtml(i, 'small')}
-          <div class="item-main">
-            <strong>${i.kind === 'set' ? '🧳 ' : ''}${esc(i.name)}</strong>
-            <span class="where-inline small">📍 ${place.path(i) ? esc(place.path(i)) : '<span class="muted">kein Lagerort</span>'}</span>
-          </div>
-        </a></li>`).join('')}
-      </ul>` : ''}
-    <h2>Verlauf</h2>
-    ${history ? historyHtml(history, { withEntity: false }) : loginHint('Um den Verlauf zu sehen,')}`;
+    </div>`;
 }
 
 // ---------- Dateien ----------
@@ -154,27 +145,24 @@ function attachmentsHtml(article) {
   const edit = ctx.canEdit();
   if (!list.length && !edit) return '';
   const full = list.length >= MAX_ATTACHMENTS_PER_ARTICLE;
-  return `
-    <div class="toolbar">
-      <h2>Dateien${list.length ? ` <span class="muted small">(${list.length})</span>` : ''}</h2>
-      ${edit && !full ? `<button class="btn small" data-action="add-attachment" data-id="${esc(article.id)}">+ Datei</button>` : ''}
-    </div>
-    ${list.length ? `<ul class="list attachments">${list.map((att) => `
-      <li class="card item compact" data-attachment-row="${esc(att.id)}">
-        <span class="file-ico" aria-hidden="true">${attachmentIcon(att)}</span>
-        <div class="item-main">
+  return box(`Dateien${list.length ? ` <span class="count">${list.length}</span>` : ''}`, `
+    ${list.length ? `<ul class="rows attachments">${list.map((att) => `
+      <li data-attachment-row="${esc(att.id)}">
+        <span class="row-ico">${icon(attachmentIcon(att))}</span>
+        <div class="row-main">
           <strong>${esc(att.name)}</strong>
-          <span class="muted small">${esc(fmtBytes(att.size))}${att.createdBy ? ` · von ${esc(att.createdBy.name)}` : ''} · ${esc(fmtDate(att.createdAt))}<span class="missing-file" hidden> · Datei fehlt auf diesem Gerät</span></span>
-        </div>
-        <div class="file-actions">
-          ${canPreview(att) ? `<button class="btn small" data-action="show-attachment" data-article="${esc(article.id)}" data-id="${esc(att.id)}">Ansehen</button>`
-            : attachmentInfo(att.name).kind === 'pdf' ? `<a class="btn small" data-attachment="${esc(att.id)}" data-name="${esc(att.name)}" target="_blank" rel="noopener">Öffnen</a>` : ''}
-          <a class="btn small" data-attachment="${esc(att.id)}" data-name="${esc(att.name)}" data-download aria-label="${esc(att.name)} herunterladen">⬇︎</a>
-          ${edit ? `<button class="btn small danger" data-action="delete-attachment" data-article="${esc(article.id)}" data-id="${esc(att.id)}" aria-label="${esc(att.name)} löschen">✕</button>` : ''}
+          <span class="sub">${esc(fmtBytes(att.size))}${att.createdBy ? `, von ${esc(att.createdBy.name)}` : ''}, ${esc(fmtDate(att.createdAt))}<span class="missing-file" hidden>, Datei fehlt auf diesem Gerät</span></span>
+          <div class="file-actions">
+            ${canPreview(att) ? `<button class="btn small" data-action="show-attachment" data-article="${esc(article.id)}" data-id="${esc(att.id)}">Ansehen</button>`
+      : attachmentInfo(att.name).kind === 'pdf' ? `<a class="btn small" data-attachment="${esc(att.id)}" data-name="${esc(att.name)}" target="_blank" rel="noopener">Öffnen</a>` : ''}
+            <a class="btn small" data-attachment="${esc(att.id)}" data-name="${esc(att.name)}" data-download aria-label="${esc(att.name)} herunterladen">${icon('download')} Laden</a>
+            ${edit ? `<button class="btn small danger icon-only" data-action="delete-attachment" data-article="${esc(article.id)}" data-id="${esc(att.id)}" title="Löschen" aria-label="${esc(att.name)} löschen">${icon('trash')}</button>` : ''}
+          </div>
         </div>
       </li>`).join('')}
     </ul>` : ''}
-    ${edit && !full ? `<p class="drop-hint muted small">PDF-Handbücher, Fotos, Szenen-Dateien … mit „+ Datei“ hinzufügen${matchMedia('(pointer: fine)').matches ? ' oder einfach hierher ziehen' : ''}. Bis zu ${MAX_ATTACHMENTS_PER_ARTICLE} Dateien, je höchstens 25 MB.</p>` : ''}`;
+    ${edit && !full ? `<p class="drop-hint muted">PDF-Handbücher, Fotos, Szenen-Dateien …${matchMedia('(pointer: fine)').matches ? ' Einfach hierher ziehen oder hinzufügen.' : ''} Bis zu ${MAX_ATTACHMENTS_PER_ARTICLE} Dateien, je höchstens 25 MB.</p>` : ''}`,
+  { more: edit && !full ? `<button class="btn small" data-action="add-attachment" data-id="${esc(article.id)}">${icon('plus')} Datei</button>` : '' });
 }
 
 /** Nach dem Zeichnen: Links auf die Dateien mit der richtigen Adresse versehen. */
@@ -228,7 +216,7 @@ async function showAttachment(articleId, attId) {
     frame.innerHTML = '<pre></pre>';
     $('pre', frame).textContent = await fetch(url).then((r) => r.text()).catch(() => 'Die Datei konnte nicht gelesen werden.');
   } else frame.innerHTML = '<p class="empty">Diese Datei kann die App nicht anzeigen. Bitte herunterladen.</p>';
-  $('#attachment-caption', dlg).textContent = `${att.name} · ${fmtBytes(att.size)}`;
+  $('#attachment-caption', dlg).textContent = `${att.name}, ${fmtBytes(att.size)}`;
   $('#attachment-open', dlg).href = url;
   const dl = $('#attachment-download', dlg);
   dl.href = downloadUrl;
@@ -276,7 +264,7 @@ async function openArticleDialog(id, preset = {}) {
       <legend>${esc(cat)}</legend>
       ${list.map((i) => `<label class="check-option" data-filter="${esc(`${i.name} ${i.inventoryNumber} ${i.model} ${i.manufacturer}`.toLowerCase())}">
         <input type="checkbox" name="itemIds" value="${esc(i.id)}" data-change="article-item" ${selected.has(i.id) ? 'checked' : ''}>
-        ${i.kind === 'set' ? '🧳 ' : ''}${esc(i.name)}${place.setOf(i) ? ` <span class="muted">in ${esc(place.setOf(i).name)}</span>` : ''}</label>`).join('')}
+        ${esc(i.name)}${place.setOf(i) ? ` <span class="muted">in ${esc(place.setOf(i).name)}</span>` : ''}</label>`).join('')}
     </fieldset>`).join('') || '<p class="muted small">Noch keine Geräte im Inventar.</p>';
   $('#article-item-filter', dlg).value = '';
   updateItemCount();

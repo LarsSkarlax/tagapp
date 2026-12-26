@@ -104,7 +104,7 @@ test('Ablauf-Format: verzeiht typische KI-Antworten', () => {
   assert.equal(warnings.length, 3, warnings.join('\n'));
   assert.equal(cueTypeFrom('Musik / Auftritt'), 'musik');
   assert.equal(cueTypeFrom('Video / Präsentation'), 'video');
-  assert.equal(ablaufSummary(cues), '2 Bausteine · 1 Abschnitt · 3 Textzeilen · Teams: Licht');
+  assert.equal(ablaufSummary(cues), '2 Bausteine, 1 Abschnitt, 3 Textzeilen, Teams: Licht');
 });
 
 test('Ablauf-Text: hin und zurück ohne Verlust (bis auf Zeilenumbrüche in Anweisungen)', async () => {

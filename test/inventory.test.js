@@ -388,7 +388,7 @@ test('Verbrauchsmaterial: Bestand, Einheit, Mindestbestand und Warnung', async (
   const texts = (await s.listHistory({ entityId: gaffa.id })).map((h) => h.text);
   assert.equal(texts[0], 'Gezählt −3: Bestand 10 → 7 Rollen');
   assert.equal(texts[1], 'Aufgefüllt +10: Bestand 0 → 10 Rollen');
-  assert.ok(texts.includes('Entnommen −3: Bestand 5 → 2 Rollen · Theater'));
+  assert.ok(texts.includes('Entnommen −3: Bestand 5 → 2 Rollen, Theater'));
 
   // Ohne Mindestbestand gibt es erst bei 0 eine Warnung.
   const kabelbinder = await s.createItem({ name: 'Kabelbinder', kind: 'verbrauch', quantity: 1, minStock: '' });
@@ -425,7 +425,7 @@ test('Verbrauchsmaterial bei Veranstaltungen: Verbrauch wird beim Abschließen a
   assert.equal((await s.getItem(batt.id)).quantity, 15);
   assert.equal((await s.getItem(mic.id)).quantity, 2, 'Geräte werden nicht abgebucht');
   const [h] = await s.listHistory({ entityId: batt.id });
-  assert.equal(h.text, 'Verbraucht bei „Konzert“: −5 · Bestand 20 → 15 Stück');
+  assert.equal(h.text, 'Verbraucht bei „Konzert“: −5, Bestand 20 → 15 Stück');
 
   // Wieder öffnen, doch eine Batterie mehr zurück -> nur die Differenz wird korrigiert.
   await s.reopenReturnCheck(event.id);

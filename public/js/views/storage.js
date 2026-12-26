@@ -3,7 +3,7 @@
 
 import { locationIndex, placeIndex } from '../../shared/inventory.js';
 import {
-  $, esc, toast, confirmDialog, registerActions, changedBy, locationOptions, locationLinks, loginHint, countText, icon, areaHead, AREA_TABS, trashToast
+  $, esc, toast, confirmDialog, registerActions, changedBy, locationOptions, locationLinks, loginHint, countText, icon, areaHead, AREA_TABS, trashToast, box, pageHead
 } from '../ui.js';
 import { thumbHtml } from '../images.js';
 import { itemSide } from './inventory.js';
@@ -18,13 +18,11 @@ export function initStorage(context) {
 }
 
 const itemRow = (place) => (i) => `
-  <li><a class="card item compact" href="#/inventar/${esc(i.id)}">
+  <li><a class="row-link" href="#/inventar/${esc(i.id)}">
     ${thumbHtml(i, 'small')}
-    <div class="item-main">
-      <strong>${i.kind === 'set' ? '🧳 ' : ''}${esc(i.name)}</strong>
-      ${i.locationDetail || i.inventoryNumber ? `<span class="muted small">${esc([i.locationDetail, i.inventoryNumber].filter(Boolean).join(' · '))}</span>` : ''}
-    </div>
-    <div class="item-side">${itemSide(i, place, { inventoryNumber: false })}</div>
+    <span class="row-main"><strong>${esc(i.name)}</strong>
+      ${i.locationDetail || i.inventoryNumber ? `<span class="sub">${esc([i.locationDetail, i.inventoryNumber].filter(Boolean).join(', '))}</span>` : ''}</span>
+    <span class="row-side">${itemSide(i, place, { inventoryNumber: false })}</span>
   </a></li>`;
 
 /**
@@ -63,22 +61,23 @@ export async function viewStorage(id) {
   const top = loc.children(null);
   const unassigned = map.get(null) ?? [];
   return `
-    ${areaHead('Inventar', AREA_TABS.inventar, 'lager', ctx.canEdit() ? '<button class="btn primary" data-action="new-location">+ Lagerort</button>' : '')}
-    <p class="muted small">Wagen, Schränke oder Regale – und darin Boxen oder Fächer. Tippe auf einen Lagerort, um zu sehen, was dort hineingehört.</p>
+    ${areaHead('Inventar', AREA_TABS.inventar, 'lager', ctx.canEdit() ? `<button class="btn primary" data-action="new-location">${icon('plus')} Lagerort</button>` : '',
+    { sub: 'Wagen, Schränke oder Regale, darin Boxen oder Fächer' })}
     ${ctx.canEdit() ? '' : loginHint('Um Lagerorte anzulegen oder zu ändern,')}
     ${top.length ? `<div class="grid">${top.map((l) => {
       const c = counts(loc, place, map, l.id);
       const boxes = loc.children(l.id).length;
       return `<a class="card tile" href="#/lager/${esc(l.id)}">
+        <span class="tile-ico">${icon('shelf')}</span>
         <strong>${esc(l.name)}</strong>
-        <span class="muted small">${boxes ? `${boxes} ${boxes === 1 ? 'Box/Fach' : 'Boxen/Fächer'} · ` : ''}${countText(c)}</span>
+        <span class="muted">${boxes ? `${boxes} ${boxes === 1 ? 'Box/Fach' : 'Boxen/Fächer'}, ` : ''}${countText(c)}</span>
       </a>`;
     }).join('')}</div>` : `<p class="empty">Noch keine Lagerorte.${ctx.canEdit() ? ' Leg z. B. „Kabelwagen 1“ an und darin die Boxen.' : ''}</p>`}
     ${unassigned.length ? `
       <details class="unassigned" ${unassigned.length <= 8 ? 'open' : ''}>
         <summary><strong>Ohne Lagerort</strong> <span class="count open">${unassigned.length}</span>
-          <span class="muted small">Diese Einträge haben noch keinen festen Platz. Antippen und unter „Bearbeiten“ einen Lagerort wählen.</span></summary>
-        <ul class="list">${unassigned.map(itemRow(place)).join('')}</ul>
+          <span class="muted">Diese Einträge haben noch keinen festen Platz. Antippen und unter „Bearbeiten“ einen Lagerort wählen.</span></summary>
+        <ul class="rows card-rows">${unassigned.map(itemRow(place)).join('')}</ul>
       </details>` : ''}`;
 }
 
@@ -101,41 +100,29 @@ async function viewLocation(id) {
     const own = map.get(child.id) ?? [];
     const deeper = loc.children(child.id);
     const cc = counts(loc, place, map, child.id);
-    return `
-      <section class="box">
-        <div class="box-head">
-          <a href="#/lager/${esc(child.id)}"><strong>${esc(child.name)}</strong></a>
-          <span class="muted small">${countText(cc)}</span>
-          ${edit ? `<button class="btn small" data-action="new-item" data-location="${esc(child.id)}">+ Gerät</button>` : ''}
-        </div>
-        ${child.notes ? `<p class="muted small pre">${esc(child.notes)}</p>` : ''}
-        ${own.length ? `<ul class="list">${own.map(row).join('')}</ul>` : !deeper.length ? '<p class="muted small">Leer.</p>' : ''}
-        ${deeper.length ? `<p class="small">Enthält: ${deeper.map((d) => `<a href="#/lager/${esc(d.id)}">${esc(d.name)}</a>`).join(', ')}</p>` : ''}
-      </section>`;
+    return box(`<a href="#/lager/${esc(child.id)}">${esc(child.name)}</a> <span class="muted">${countText(cc)}</span>`, `
+        ${child.notes ? `<p class="muted pre">${esc(child.notes)}</p>` : ''}
+        ${own.length ? `<ul class="rows">${own.map(row).join('')}</ul>` : !deeper.length ? '<p class="panel-empty">Leer</p>' : ''}
+        ${deeper.length ? `<p class="panel-foot">Enthält: ${deeper.map((d) => `<a href="#/lager/${esc(d.id)}">${esc(d.name)}</a>`).join(', ')}</p>` : ''}`,
+    { more: edit ? `<button class="btn small" data-action="new-item" data-location="${esc(child.id)}">${icon('plus')} Gerät</button>` : '' });
   };
 
+  const parent = here.parentId ? loc.get(here.parentId) : null;
   return `
-    <p class="crumbs"><a href="#/lager">${icon('arrow-left')} Lagerorte</a>${here.parentId ? ` <span class="muted">›</span> ${locationLinks(loc, here.parentId)}` : ''}</p>
-    <div class="toolbar">
-      <div>
-        <h1>${esc(here.name)}</h1>
-        <p class="muted small">${countText(c)}${here.updatedBy ? ` · ${changedBy(here)}` : ''}</p>
-      </div>
-      ${edit ? `<div class="toolbar-actions">
-        <button class="btn" data-action="edit-location" data-id="${esc(id)}">Bearbeiten</button>
-        <button class="btn primary" data-action="new-location" data-parent="${esc(id)}">+ Box/Fach</button>
-      </div>` : ''}
-    </div>
+    ${pageHead({
+    title: here.name,
+    sub: `${parent ? `in ${locationLinks(loc, parent.id)}, ` : ''}${countText(c)}${here.updatedBy ? `. ${changedBy(here)}` : ''}`,
+    back: { href: parent ? `#/lager/${parent.id}` : '#/lager', label: parent?.name ?? 'Lagerorte', always: true },
+    actions: edit ? `
+        <button class="btn" data-action="edit-location" data-id="${esc(id)}">${icon('pencil')} Bearbeiten</button>
+        <button class="btn primary" data-action="new-location" data-parent="${esc(id)}">${icon('plus')} Box/Fach</button>` : '',
+  })}
     ${here.notes ? `<p class="pre">${esc(here.notes)}</p>` : ''}
+    <div class="box-grid ${kids.length > 1 ? 'many' : ''}">
     ${kids.map(childSection).join('')}
-    ${direct.length || !kids.length ? `
-      <section class="box">
-        <div class="box-head">
-          <strong>${kids.length ? 'Direkt hier (ohne Box)' : 'Inhalt'}</strong>
-          ${edit ? `<button class="btn small" data-action="new-item" data-location="${esc(id)}">+ Gerät</button>` : ''}
-        </div>
-        ${direct.length ? `<ul class="list">${direct.map(row).join('')}</ul>` : '<p class="muted small">Leer.</p>'}
-      </section>` : ''}`;
+    ${direct.length || !kids.length ? box(kids.length ? 'Direkt hier, ohne Box' : 'Inhalt', direct.length ? `<ul class="rows">${direct.map(row).join('')}</ul>` : '<p class="panel-empty">Leer</p>',
+    { more: edit ? `<button class="btn small" data-action="new-item" data-location="${esc(id)}">${icon('plus')} Gerät</button>` : '' }) : ''}
+    </div>`;
 }
 
 // ---------- Anlegen / Bearbeiten / Löschen ----------
@@ -150,7 +137,7 @@ async function openLocationDialog(id, parentId = null) {
   $('h2', dlg).textContent = id ? 'Lagerort bearbeiten' : parentId ? `Neue Box/Fach in „${loc.get(parentId)?.name ?? ''}“` : 'Neuer Lagerort';
   $('#location-delete', dlg).hidden = !id;
   const exclude = id ? new Set([id, ...loc.descendants(id).map((l) => l.id)]) : new Set();
-  $('[name=parentId]', form).innerHTML = locationOptions(loc, location.parentId, { exclude, emptyLabel: '– oberste Ebene –' });
+  $('[name=parentId]', form).innerHTML = locationOptions(loc, location.parentId, { exclude, emptyLabel: 'oberste Ebene' });
   form.elements.name.value = location.name ?? '';
   form.elements.notes.value = location.notes ?? '';
   dlg.dataset.id = id ?? '';

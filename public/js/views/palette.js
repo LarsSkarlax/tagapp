@@ -117,12 +117,12 @@ function pages() {
     { group: 'Seiten', icon: 'calendar', title: 'Veranstaltungen', run: go('#/veranstaltungen'), keys: 'veranstaltungen events termine' },
     { group: 'Seiten', icon: 'stage', title: 'Orte', sub: 'Veranstaltungen › Räume mit Grundriss für Bühnenpläne', run: go('#/orte'), keys: 'orte raum aula bühne grundriss' },
     { group: 'Seiten', icon: 'sliders', title: 'Vorlagen', sub: 'Veranstaltungen › Kanalbelegung und Bühnen-Bausteine', run: go('#/vorlagen'), keys: 'vorlagen kanalbelegung standard bausteine bühnenplan mischpult stagebox' },
-    { group: 'Seiten', icon: 'box', title: 'Inventar', sub: 'Geräte & Material', run: go('#/inventar'), keys: 'inventar geräte liste material' },
+    { group: 'Seiten', icon: 'box', title: 'Inventar', sub: 'Geräte und Material', run: go('#/inventar'), keys: 'inventar geräte liste material' },
     { group: 'Seiten', icon: 'shelf', title: 'Lagerorte', sub: 'Inventar › Wagen, Schränke und Boxen', run: go('#/lager'), keys: 'lager lagerorte wagen boxen' },
     { group: 'Seiten', icon: 'book', title: 'Wissen', run: go('#/wissen'), keys: 'wissen anleitungen hilfe' },
     { group: 'Seiten', icon: 'alert', title: 'Nachkaufen', sub: 'Verbrauchsmaterial, das knapp ist', run: act('show-restock'), keys: 'nachkaufen einkaufen leer material' },
     { group: 'Seiten', icon: 'sliders', title: 'Einstellungen', sub: 'Dieses Gerät: Benachrichtigungen, Darstellung', run: go('#/einstellungen/geraet'), keys: 'einstellungen benachrichtigungen push darstellung dunkel installieren' },
-    { group: 'Seiten', icon: 'sliders', title: 'Daten & Sicherung', sub: 'Einstellungen › Speicherort, Datei, Sicherung', run: go('#/einstellungen/daten'), keys: 'daten sicherung backup automatisch speicher datei server wiederherstellen' },
+    { group: 'Seiten', icon: 'sliders', title: 'Daten und Sicherung', sub: 'Einstellungen › Speicherort, Datei, Sicherung', run: go('#/einstellungen/daten'), keys: 'daten sicherung backup automatisch speicher datei server wiederherstellen' },
     { group: 'Seiten', icon: 'users', title: 'Benutzer', sub: 'Einstellungen › Benutzer und Team-Labels', run: go('#/einstellungen/benutzer'), keys: 'benutzer konto passwort team labels' },
     { group: 'Seiten', icon: 'info', title: 'Systemstatus', sub: 'Einstellungen › Version, Verbindung, Fehlerbericht', run: go('#/einstellungen/status'), keys: 'systemstatus status system version verbindung server fehler fehlerbericht update aktualisieren diagnose' },
     { group: 'Seiten', icon: 'info', title: 'Was ist neu?', sub: 'Neuigkeiten der letzten Versionen', run: act('whats-new'), keys: 'was ist neu neuigkeiten neues update version änderungen' },
@@ -133,8 +133,7 @@ function pages() {
 
 function commands() {
   const edit = ctx.canEdit();
-  const dark = document.documentElement.dataset.theme === 'dark'
-    || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+  const dark = document.documentElement.dataset.theme === 'dark';
   return [
     ...(edit ? [
       { group: 'Befehle', icon: 'plus', title: 'Neue Veranstaltung', run: act('new-event'), keys: 'neu veranstaltung event anlegen' },
@@ -149,8 +148,8 @@ function commands() {
 
 function liveEntries(events) {
   return events.filter((e) => e.live?.status === 'running').flatMap((e) => [
-    { group: 'Jetzt live', icon: 'play', title: `${e.title} – Live-Ansicht`, sub: 'Was ist gerade dran?', run: go(`#/live/${e.id}`), live: true },
-    ...(ctx.canRegie() ? [{ group: 'Jetzt live', icon: 'play', title: `${e.title} – Regie`, sub: 'Weiterschalten', run: go(`#/live/${e.id}/regie`) }] : []),
+    { group: 'Jetzt live', icon: 'play', title: `${e.title}: Live-Ansicht`, sub: 'Was ist gerade dran?', run: go(`#/live/${e.id}`), live: true },
+    ...(ctx.canRegie() ? [{ group: 'Jetzt live', icon: 'play', title: `${e.title}: Regie`, sub: 'Weiterschalten', run: go(`#/live/${e.id}/regie`) }] : []),
   ]);
 }
 
@@ -163,7 +162,7 @@ function emptyEntries() {
     out.push(...liveEntries(d.events));
     const next = splitEvents(d.events, t).upcoming.find((e) => e.live?.status !== 'running');
     if (next) {
-      const when = [next.date ? relativeDay(next.date, t) : 'ohne Datum', next.time ? `${next.time} Uhr` : ''].filter(Boolean).join(' · ');
+      const when = [next.date ? relativeDay(next.date, t) : 'ohne Datum', next.time ? `${next.time} Uhr` : ''].filter(Boolean).join(', ');
       out.push({ group: `Als Nächstes: ${next.title} (${when})`, icon: 'calendar', title: 'Übersicht', run: go(`#/veranstaltungen/${next.id}`) });
       for (const x of sections.filter((s) => !['uebersicht', 'verlauf'].includes(s.id) && s.when(next))) {
         out.push({ group: `Als Nächstes: ${next.title} (${when})`, icon: x.icon, title: x.label, run: go(`#/veranstaltungen/${next.id}/${x.id}`) });
@@ -203,7 +202,7 @@ function searchEntries(q) {
     const evOut = [];
     for (const e of [...upcoming, ...past]) {
       const base = norm([e.title, e.location, e.date].join(' '));
-      const when = [e.date ? relativeDay(e.date, t) : 'ohne Datum', e.time ? `${e.time} Uhr` : '', e.location].filter(Boolean).join(' · ');
+      const when = [e.date ? relativeDay(e.date, t) : 'ohne Datum', e.time ? `${e.time} Uhr` : '', e.location].filter(Boolean).join(', ');
       if (allIn(ws, base)) {
         evOut.push({ group: 'Veranstaltungen', icon: 'calendar', title: e.title, sub: when, run: go(`#/veranstaltungen/${e.id}`), live: e.live?.status === 'running' });
         continue;
@@ -227,7 +226,7 @@ function searchEntries(q) {
     items.sort((a, b) => starts(a) - starts(b) || a.name.localeCompare(b.name, 'de'));
     out.push(...items.slice(0, 10).map((i) => ({
       group: 'Inventar', icon: i.kind === 'set' ? 'case' : i.kind === 'verbrauch' ? 'tape' : 'box', title: i.name,
-      sub: `📍 ${d.place.path(i) || 'kein Lagerort'}${i.locationDetail ? ` · ${i.locationDetail}` : ''}`,
+      sub: `${d.place.path(i) || 'kein Lagerort'}${i.locationDetail ? `, ${i.locationDetail}` : ''}`,
       side: amount(i), run: go(`#/inventar/${i.id}`),
     })));
 

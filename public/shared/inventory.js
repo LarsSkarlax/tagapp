@@ -1007,7 +1007,7 @@ export class InventoryService {
       const diff = after - before;
       this.#log(data, user, {
         type: 'item', entityId: itemId, entityName: item.name, action: 'stock',
-        text: `${verb}${diff ? ` ${diff > 0 ? '+' : '−'}${Math.abs(diff)}` : ''}: Bestand ${before} → ${amountText(after, item)}${comment ? ` · ${comment}` : ''}`,
+        text: `${verb}${diff ? ` ${diff > 0 ? '+' : '−'}${Math.abs(diff)}` : ''}: Bestand ${before} → ${amountText(after, item)}${comment ? `, ${comment}` : ''}`,
       });
       return item;
     });
@@ -1148,7 +1148,7 @@ export class InventoryService {
         sessionsBefore !== sessionsAfter ? `Termine: ${sessionsAfter || '–'}` : '',
         before !== after ? `Besetzung: ${after || '–'}` : '',
         micsBefore !== Boolean(event.mics?.enabled) ? `Mikrofon-Belegung ${event.mics.enabled ? 'eingeschaltet' : 'ausgeschaltet'}` : '',
-      ].filter(Boolean).join(' · ') || 'Details geändert';
+      ].filter(Boolean).join(', ') || 'Details geändert';
       this.#log(data, user, { type: 'event', entityId: id, entityName: event.title, action: 'update', text });
       return event;
     });
@@ -1384,7 +1384,7 @@ export class InventoryService {
           booked += 1;
           this.#log(data, user, {
             type: 'item', entityId: item.id, entityName: item.name, action: 'stock', relatedIds: [eventId],
-            text: `${delta > 0 ? 'Verbraucht' : 'Korrektur'} bei „${event.title}“: ${delta > 0 ? '−' : '+'}${Math.abs(delta)} · Bestand ${before} → ${amountText(item.quantity, item)}`,
+            text: `${delta > 0 ? 'Verbraucht' : 'Korrektur'} bei „${event.title}“: ${delta > 0 ? '−' : '+'}${Math.abs(delta)}, Bestand ${before} → ${amountText(item.quantity, item)}`,
           });
         }
       }

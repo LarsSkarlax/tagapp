@@ -1,5 +1,7 @@
-// Inventar › Geräte & Material: alle Einträge der AG, mit Detailseite pro Eintrag.
-// (Der zweite Reiter „Lagerorte“ steht in views/storage.js.)
+// Inventar › Geräte und Material: alle Einträge der AG, mit Detailseite pro Eintrag.
+// Am großen Bildschirm öffnet ein Klick die Einzelheiten rechts neben der Liste,
+// sonst die ganze Seite. Dazu „Nachkaufen“ (#/nachkaufen): Material, das knapp ist.
+// (Die Unterseite „Lagerorte“ steht in views/storage.js.)
 // Ein Eintrag ist ein Gerät, Verbrauchsmaterial (mit Bestand) oder ein Set/Case
 // (mit festem Inhalt).
 
@@ -9,13 +11,16 @@ import {
 } from '../../shared/inventory.js';
 import { thumbHtml } from '../images.js';
 import { inventoryToXlsx } from '../../shared/excel-export.js';
+import { articleRow } from './knowledge.js';
 import { saveFile } from '../storage/file-sync.js';
 import {
   $, $$, esc, fmtDate, today, toast, confirmDialog, registerActions, registerChanges, groupBy,
-  changedBy, locationOptions, placeLinks, placeOptions, historyHtml, loginHint, amount, stockPill, plural, icon, areaHead, AREA_TABS, trashToast
+  changedBy, locationOptions, placeLinks, placeOptions, historyHtml, loginHint, amount, stockPill, plural, icon, areaHead, AREA_TABS, trashToast, box, pageHead, menuButton,
 } from '../ui.js';
 
-const state = { search: '', category: '', locationId: '', kind: '', filtersOpen: false };
+const state = { search: '', category: '', locationId: '', kind: '', broken: false, filtersOpen: false, selected: null };
+/** So breit muss das Fenster sein, damit die Einzelheiten neben die Liste passen (wie in style.css). */
+const WIDE = window.matchMedia('(min-width: 1200px)');
 let ctx; // { backend, render, handleError, canEdit }
 
 const svc = () => ctx.backend.service;
@@ -27,6 +32,7 @@ const NEW_TITLE = { geraet: 'Neues Gerät', verbrauch: 'Neues Verbrauchsmaterial
 
 export function initInventory(context) {
   ctx = context;
+  WIDE.addEventListener('change', () => { if (state.selected && document.body.dataset.page === 'inventar') ctx.render(); });
   $('#item-form').addEventListener('submit', saveItem);
   $('#item-delete').addEventListener('click', deleteItem);
   $('#notes-form').addEventListener('submit', saveNotes);
@@ -55,84 +61,107 @@ export function itemSide(i, place, { inventoryNumber = true } = {}) {
     ${i.kind === 'set' ? `<span class="pill pill-set">${plural(place.contents(i.id).length, 'Teil', 'Teile')}</span>` : `<span class="qty">${amount(i)}</span>`}`;
 }
 
-/** Hinweis „X nachkaufen“ – auf der Startseite und im Inventar. */
-export function restockNotice(items) {
-  const low = items.filter(needsRestock);
-  if (!low.length) return '';
-  const names = low.slice(0, 4).map((i) => esc(i.name)).join(', ') + (low.length > 4 ? ' …' : '');
-  return `<button class="card notice warn-notice" data-action="show-restock">
-    <strong>⚠︎ ${low.length === 1 ? '1 Verbrauchsmaterial' : `${low.length} Verbrauchsmaterialien`} nachkaufen</strong>
-    <span class="small">${names}</span>
-  </button>`;
-}
-
 // ---------- Liste ----------
 
-export async function viewInventory(id) {
+export async function viewInventory(id, { restock = false } = {}) {
+  if (restock) return viewRestock();
   if (id) return viewItem(id);
   const [items, locations] = await Promise.all([svc().listItems(), svc().listLocations()]);
   const place = placeIndex(items, locations);
   const loc = place.loc;
+  const edit = ctx.canEdit();
   const categories = [...new Set(items.map((i) => i.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
   const inLocation = state.locationId
     ? new Set([state.locationId, ...loc.descendants(state.locationId).map((l) => l.id)]) : null;
-  const kindOk = (i) => !state.kind || (state.kind === 'nachkaufen' ? needsRestock(i) : i.kind === state.kind);
   const shown = items.filter((i) =>
-    kindOk(i) &&
+    (!state.kind || i.kind === state.kind) &&
+    (!state.broken || i.condition !== 'ok') &&
     (!state.category || i.category === state.category) &&
     (!inLocation || inLocation.has(place.locationIdOf(i))) &&
     itemMatches(i, state.search, place));
-  const lowCount = items.filter(needsRestock).length;
+  const low = items.filter(needsRestock).length;
+  const broken = items.filter((i) => i.condition !== 'ok').length;
+  if (!broken) state.broken = false;
   const perKind = Object.keys(KIND_FILTERS).map((k) => [k, items.filter((i) => i.kind === k).length]).filter(([, n]) => n);
+  const selected = WIDE.matches ? items.find((i) => i.id === state.selected) ?? null : null;
 
-  // Mit Zwischenüberschriften je Kategorie (außer es ist schon nach Kategorie gefiltert).
-  const grouped = !state.category && state.kind !== 'nachkaufen';
-  const row = (i) => `
-    <li><a class="card item" href="#/inventar/${esc(i.id)}">
+  const row = (i) => {
+    const where = [place.path(i), i.locationDetail].filter(Boolean).join(', ');
+    return `
+    <li><a class="inv-row ${i.id === selected?.id ? 'sel' : ''}" href="#/inventar/${esc(i.id)}" data-action="peek-item" data-id="${esc(i.id)}">
       ${thumbHtml(i)}
-      <div class="item-main">
-        <strong>${i.kind === 'set' ? '🧳 ' : ''}${esc(i.name)}</strong>
-        <span class="muted">${esc([grouped ? '' : i.category, place.path(i), i.locationDetail].filter(Boolean).join(' · '))}</span>
-      </div>
-      <div class="item-side">${itemSide(i, place)}</div>
+      <strong class="row-main">${esc(i.name)}</strong>
+      <span class="inv-place ${where ? '' : 'none'}">${where ? esc(where) : 'kein Lagerort'}</span>
+      <span class="item-side">${itemSide(i, place)}</span>
     </a></li>`;
+  };
+  // Mit Zwischenüberschriften je Kategorie (außer es ist schon nach Kategorie gefiltert).
   const byCategory = [...groupBy(shown, (i) => i.category || '')]
     .sort(([a], [b]) => (a ? (b ? a.localeCompare(b, 'de') : -1) : 1));
-  const listHtml = !shown.length
-    ? `<p class="empty">${state.kind === 'nachkaufen' ? 'Nichts nachzukaufen. 👍' : 'Nichts gefunden.'}</p>`
-    : grouped
+  const listHtml = !shown.length ? '<p class="empty">Nichts gefunden.</p>'
+    : !state.category
       ? byCategory.map(([cat, list]) => `
-        <h3 class="cat-head">${esc(cat || 'Ohne Kategorie')} <span class="count">${list.length}</span></h3>
-        <ul class="list">${list.map(row).join('')}</ul>`).join('')
-      : `<ul class="list">${shown.map(row).join('')}</ul>`;
-  const activeFilters = [state.kind, state.category, state.locationId].filter(Boolean).length;
+        <h2 class="cat-head">${esc(cat || 'Ohne Kategorie')} <span class="count">${list.length}</span></h2>
+        <ul class="inv-list">${list.map(row).join('')}</ul>`).join('')
+      : `<ul class="inv-list">${shown.map(row).join('')}</ul>`;
+  const activeFilters = [state.kind, state.category, state.locationId, state.broken].filter(Boolean).length;
+  const total = `${plural(items.length, 'Eintrag', 'Einträge')}${perKind.length > 1 ? `: ${perKind.map(([k, n]) => `${n} ${n === 1 ? DIALOG_TITLE[k] : KIND_PLURAL[k]}`).join(', ')}` : ''}`;
 
   return `
     ${areaHead('Inventar', AREA_TABS.inventar, 'liste', `
-      <button class="btn" data-action="export-excel" ${items.length ? '' : 'disabled'} title="Inventar als Excel-Datei speichern">Excel-Export</button>
-      ${ctx.canEdit() ? '<button class="btn primary" data-action="new-item">+ Neu</button>' : ''}`)}
-    ${ctx.canEdit() ? '' : loginHint('Um Geräte anzulegen oder zu ändern,')}
-    ${state.kind === 'nachkaufen' ? '' : restockNotice(items)}
-    <div class="filters ${state.filtersOpen || activeFilters ? 'open' : ''}">
-      <input type="search" id="search" data-input="inventory-search" placeholder="Filtern (Name, Ort, Nummer …)" value="${esc(state.search)}">
-      <button class="btn filter-toggle" data-action="toggle-filters" aria-expanded="${state.filtersOpen || activeFilters ? 'true' : 'false'}">${icon('filter')} Filter${activeFilters ? ` <span class="count">${activeFilters}</span>` : ''}</button>
-      <select data-change="kind-filter" aria-label="Art">
-        <option value="">Alle Arten</option>
-        ${Object.entries(KIND_FILTERS).map(([k, label]) => `<option value="${k}" ${k === state.kind ? 'selected' : ''}>${label}</option>`).join('')}
-        <option value="nachkaufen" ${state.kind === 'nachkaufen' ? 'selected' : ''}>⚠︎ Nachkaufen (${lowCount})</option>
-      </select>
-      <select data-change="category-filter" aria-label="Kategorie">
-        <option value="">Alle Kategorien</option>
-        ${categories.map((c) => `<option ${c === state.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-      </select>
-      <select data-change="location-filter" aria-label="Lagerort">
-        ${locationOptions(loc, state.locationId, { emptyLabel: 'Alle Lagerorte' })}
-      </select>
-    </div>
-    <p class="muted small">${plural(items.length, 'Eintrag', 'Einträge')}${perKind.length > 1 ? ` (${perKind.map(([k, n]) => `${n} ${n === 1 ? DIALOG_TITLE[k] : KIND_PLURAL[k]}`).join(', ')})` : ''}${shown.length !== items.length ? ` · ${shown.length} angezeigt` : ''}</p>
-    ${items.length === 0
-      ? `<p class="empty">Noch nichts erfasst.${ctx.canEdit() ? ' Leg mit „+ Neu“ das erste Gerät, Material oder Set an.' : ''}</p>`
-      : listHtml}`;
+      <button class="btn" data-action="export-excel" ${items.length ? '' : 'disabled'} title="Inventar als Excel-Datei speichern">${icon('download')} Excel-Export</button>
+      ${edit ? menuButton(`${icon('plus')} Neu ${icon('down')}`, Object.entries(NEW_TITLE).map(([k, label]) => `<button class="menu-item" data-action="new-item" data-kind="${k}">${icon({ geraet: 'box', verbrauch: 'tape', set: 'case' }[k])} ${label}</button>`).join(''), { button: 'btn primary' }) : ''}`,
+  { sub: items.length ? total : '' })}
+    ${edit ? '' : loginHint('Um Geräte anzulegen oder zu ändern,')}
+    <div class="with-side">
+      <div>
+        <div class="filters ${state.filtersOpen || activeFilters ? 'open' : ''}">
+          <div class="search-field">${icon('search')}<input type="search" id="search" data-input="inventory-search" placeholder="Name, Ort oder Nummer" aria-label="Inventar filtern" value="${esc(state.search)}"></div>
+          <button class="btn filter-toggle" data-action="toggle-filters" aria-expanded="${state.filtersOpen || activeFilters ? 'true' : 'false'}">${icon('filter')} Filter${activeFilters ? ` <span class="count">${activeFilters}</span>` : ''}</button>
+          <select data-change="kind-filter" aria-label="Art">
+            <option value="">Alle Arten</option>
+            ${Object.entries(KIND_FILTERS).map(([k, label]) => `<option value="${k}" ${k === state.kind ? 'selected' : ''}>${label}</option>`).join('')}
+          </select>
+          <select data-change="category-filter" aria-label="Kategorie">
+            <option value="">Alle Kategorien</option>
+            ${categories.map((c) => `<option ${c === state.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+          </select>
+          <select data-change="location-filter" aria-label="Lagerort">
+            ${locationOptions(loc, state.locationId, { emptyLabel: 'Alle Lagerorte' })}
+          </select>
+          ${broken ? `<button class="btn f-more ${state.broken ? 'on' : ''}" data-action="broken-filter" aria-pressed="${state.broken}" title="Nur was defekt, beschädigt oder in Reparatur ist">${icon('wrench')} Nicht in Ordnung ${broken}</button>` : ''}
+          ${low ? `<a class="btn f-more" href="#/nachkaufen">${icon('alert')} Nachkaufen ${low}</a>` : ''}
+        </div>
+        ${shown.length !== items.length ? `<p class="muted">${shown.length} von ${items.length} angezeigt</p>` : ''}
+        ${items.length === 0
+    ? `<p class="empty">Noch nichts erfasst.${edit ? ' Leg mit „Neu“ das erste Gerät, Material oder Set an.' : ''}</p>`
+    : listHtml}
+      </div>
+      ${selected ? await itemPanel(selected.id) : ''}
+    </div>`;
+}
+
+// ---------- Nachkaufen ----------
+
+async function viewRestock() {
+  const [items, locations] = await Promise.all([svc().listItems(), svc().listLocations()]);
+  const place = placeIndex(items, locations);
+  const edit = ctx.canEdit();
+  const all = items.filter((i) => i.kind === 'verbrauch');
+  const low = all.filter(needsRestock);
+  const rest = all.filter((i) => !needsRestock(i));
+  const row = (i) => `
+    <li>
+      <a class="row-link" href="#/inventar/${esc(i.id)}">${thumbHtml(i)}
+        <span class="row-main"><strong>${esc(i.name)}</strong><span class="sub">${esc([place.path(i), i.minStock !== null ? `Mindestbestand ${amountText(i.minStock, i)}` : 'kein Mindestbestand'].filter(Boolean).join(', '))}</span></span></a>
+      <div class="row-side">${stockPill(i)}<span class="qty">${amount(i)}</span>
+        ${edit ? `<button class="btn small" data-action="stock-book" data-id="${esc(i.id)}">Buchen …</button>` : ''}</div>
+    </li>`;
+  return `
+    ${areaHead('Inventar', AREA_TABS.inventar, 'nachkaufen', edit ? `<button class="btn primary" data-action="new-item" data-kind="verbrauch">${icon('plus')} Verbrauchsmaterial</button>` : '',
+    { sub: low.length ? `${plural(low.length, 'Material ist', 'Materialien sind')} knapp oder leer` : 'Material, das knapp oder leer ist' })}
+    ${low.length ? `<ul class="rows card-rows">${low.map(row).join('')}</ul>` : `<p class="empty">Nichts nachzukaufen.${all.length ? '' : ' Verbrauchsmaterial wie Gaffa oder Batterien bekommt einen Bestand und einen Mindestbestand. Wird es knapp, steht es hier.'}</p>`}
+    ${rest.length ? `<h2>Genug da</h2><ul class="rows card-rows">${rest.map(row).join('')}</ul>` : ''}`;
 }
 
 // ---------- Detailseite ----------
@@ -141,17 +170,17 @@ function stockCard(item) {
   const st = stockStatus(item);
   const unit = item.unit || 'Stück';
   return `
-    <section class="card pad stock stock-${st}">
+    <section class="panel filled stock stock-${st}">
       <div class="stock-main">
-        <span class="where-label">Bestand</span>
+        <span class="muted">Bestand</span>
         <span class="stock-amount">${amount(item)}</span>
-        <span class="muted small">${item.minStock !== null ? `Mindestbestand: ${esc(amountText(item.minStock, item))}` : 'Kein Mindestbestand festgelegt'}</span>
+        <span class="muted">${item.minStock !== null ? `Mindestbestand ${esc(amountText(item.minStock, item))}` : 'Kein Mindestbestand festgelegt'}</span>
         ${st !== 'ok' ? `<span>${stockPill(item)}</span>` : ''}
       </div>
       ${ctx.canEdit() ? `<div class="stock-actions">
-        <button class="seg" data-action="stock-change" data-id="${esc(item.id)}" data-change-by="-1" title="1 ${esc(unit)} entnommen" aria-label="1 entnommen" ${item.quantity ? '' : 'disabled'}>−1</button>
-        <button class="seg" data-action="stock-change" data-id="${esc(item.id)}" data-change-by="1" title="1 ${esc(unit)} dazu" aria-label="1 dazu">+1</button>
-        <button class="btn small" data-action="stock-book" data-id="${esc(item.id)}">Buchen …</button>
+        <button class="btn icon-only" data-action="stock-change" data-id="${esc(item.id)}" data-change-by="-1" title="1 ${esc(unit)} entnommen" aria-label="1 entnommen" ${item.quantity ? '' : 'disabled'}>−1</button>
+        <button class="btn icon-only" data-action="stock-change" data-id="${esc(item.id)}" data-change-by="1" title="1 ${esc(unit)} dazu" aria-label="1 dazu">+1</button>
+        <button class="btn" data-action="stock-book" data-id="${esc(item.id)}">Buchen …</button>
       </div>` : ''}
     </section>`;
 }
@@ -159,105 +188,110 @@ function stockCard(item) {
 function setContents(item, place) {
   const contents = place.contents(item.id);
   const edit = ctx.canEdit();
-  return `
-    <div class="section-head">
-      <h2>Inhalt <span class="muted small">(${plural(contents.length, 'Eintrag', 'Einträge')})</span></h2>
-      ${edit ? `<div class="toolbar-actions">
-        <button class="btn small" data-action="add-to-set" data-id="${esc(item.id)}">Vorhandene hineinlegen …</button>
-        <button class="btn small primary" data-action="new-item" data-set="${esc(item.id)}">+ Neues Teil</button>
-      </div>` : ''}
-    </div>
-    ${contents.length ? `<ul class="list">${contents.map((c) => `
-      <li><a class="card item compact" href="#/inventar/${esc(c.id)}">
+  return box(`Inhalt <span class="count">${contents.length}</span>`, contents.length ? `<ul class="rows">${contents.map((c) => `
+      <li><a class="row-link" href="#/inventar/${esc(c.id)}">
         ${thumbHtml(c, 'small')}
-        <div class="item-main">
-          <strong>${esc(c.name)}</strong>
-          ${c.locationDetail || c.inventoryNumber ? `<span class="muted small">${esc([c.locationDetail, c.inventoryNumber].filter(Boolean).join(' · '))}</span>` : ''}
-        </div>
-        <div class="item-side">${itemSide(c, place, { inventoryNumber: false })}</div>
+        <span class="row-main"><strong>${esc(c.name)}</strong>
+          ${c.locationDetail || c.inventoryNumber ? `<span class="sub">${esc([c.locationDetail, c.inventoryNumber].filter(Boolean).join(', '))}</span>` : ''}</span>
+        <span class="row-side">${itemSide(c, place, { inventoryNumber: false })}</span>
       </a></li>`).join('')}</ul>`
-      : `<p class="muted small">Noch leer.${edit ? ' Leg neue Teile an oder lege vorhandene Geräte hinein.' : ''}</p>`}`;
+    : `<p class="panel-empty">Noch leer.${edit ? ' Leg neue Teile an oder lege vorhandene Geräte hinein.' : ''}</p>`,
+  { more: edit ? `
+        <button class="btn small" data-action="add-to-set" data-id="${esc(item.id)}">Vorhandene hineinlegen …</button>
+        <button class="btn small soft" data-action="new-item" data-set="${esc(item.id)}">${icon('plus')} Neues Teil</button>` : '' });
 }
 
-async function viewItem(id) {
+/** Alles zu einem Eintrag, in Kästen: für die ganze Seite und die Tafel neben der Liste. */
+async function itemParts(id) {
   const [item, items, locations, events, articles] = await Promise.all([
     svc().getItem(id), svc().listItems(), svc().listLocations(), svc().listEvents(), svc().listArticles(),
   ]);
   const place = placeIndex(items, locations);
-  const history = ctx.canEdit() ? await svc().listHistory({ entityId: id, limit: 30 }) : null;
+  const edit = ctx.canEdit();
+  const history = edit ? await svc().listHistory({ entityId: id, limit: 30 }) : null;
   const usedIn = events.filter((e) => e.items.some((x) => x.itemId === id)).slice(0, 10);
   const guides = articles.filter((a) => a.itemIds.includes(id) || (item.setId && a.itemIds.includes(item.setId)));
+  const more = (action, text, attrs = '') => (edit ? `<button class="more" data-action="${action}" data-id="${esc(item.id)}" ${attrs}>${text}</button>` : '');
   // Leere Angaben weglassen, damit die Seite auf dem Handy kurz bleibt.
   const field = (label, value, cls = '') => (value ? `<dt>${label}</dt><dd class="${cls}">${value}</dd>` : '');
-  return `
-    <p class="crumbs"><a href="#/inventar">${icon('arrow-left')} Inventar</a></p>
-    <div class="toolbar">
-      <div>
-        <h1>${item.kind === 'set' ? '🧳 ' : ''}${esc(item.name)}</h1>
-        <p class="muted small">${item.kind !== 'geraet' ? `<span class="pill pill-set">${esc(KIND_LABEL[item.kind])}</span> ` : ''}${changedBy(item)}</p>
-      </div>
-      ${ctx.canEdit() ? `<button class="btn primary" data-action="edit-item" data-id="${esc(item.id)}">Bearbeiten</button>` : ''}
-    </div>
-    <section class="card pad where">
-      <span class="where-label">${item.kind === 'set' ? 'Das Set steht hier' : 'Gehört hierhin'}</span>
-      <span class="where-path">${placeLinks(place, item)}${item.locationDetail ? ` <span class="muted">· ${esc(item.locationDetail)}</span>` : ''}</span>
-      ${!place.locationIdOf(item) && !place.setOf(item) && ctx.canEdit() ? `<button class="btn small" data-action="edit-item" data-id="${esc(item.id)}">${icon('pin')} Lagerort festlegen</button>` : ''}
-    </section>
-    ${item.kind === 'verbrauch' ? stockCard(item) : ''}
-    <section class="card pad">
-      <dl class="details">
-        ${item.kind === 'geraet' ? field('Anzahl', `${item.quantity}×`) : ''}
+  const photos = item.images?.length ?? 0;
+  const homeless = !place.locationIdOf(item) && !place.setOf(item);
+  return {
+    item, place,
+    where: `
+    <section class="panel filled where">
+      <span class="where-label">${icon('pin')} ${item.kind === 'set' ? 'Das Set steht hier' : 'Gehört hierhin'}</span>
+      <span class="where-path">${placeLinks(place, item)}${item.locationDetail ? `<span class="muted">, ${esc(item.locationDetail)}</span>` : ''}</span>
+      ${homeless && edit ? `<button class="btn small" data-action="edit-item" data-id="${esc(item.id)}">Lagerort festlegen</button>` : ''}
+    </section>`,
+    stock: item.kind === 'verbrauch' ? stockCard(item) : '',
+    details: `
+    <section class="panel filled">
+      <dl class="details lined">
+        ${item.kind === 'geraet' ? field('Anzahl', String(item.quantity)) : ''}
         ${field('Kategorie', esc(item.category))}
         ${field('Zustand', item.condition === 'ok' ? CONDITION_LABEL.ok : `<span class="pill pill-${esc(item.condition)}">${esc(CONDITION_LABEL[item.condition])}</span>`)}
-        ${field('Inventarnummer', esc(item.inventoryNumber), 'mono')}
+        ${field('Inventarnummer', esc(item.inventoryNumber) || (edit ? more('edit-item', 'Eintragen') : ''))}
         ${field('Hersteller', esc(item.manufacturer))}
         ${field('Modell', esc(item.model))}
-        ${field('Seriennummer', esc(item.serialNumber), 'mono')}
+        ${field('Seriennummer', esc(item.serialNumber))}
       </dl>
-    </section>
-    ${item.kind === 'set' ? setContents(item, place) : ''}
-
-    <div class="section-head">
-      <h2>Notizen</h2>
-      ${ctx.canEdit() ? `<button class="btn small" data-action="edit-notes" data-id="${esc(item.id)}">${item.notes ? 'Bearbeiten' : '+ Notiz'}</button>` : ''}
-    </div>
-    ${item.notes ? `<section class="card pad notes pre">${esc(item.notes)}</section>` : '<p class="muted small">Noch keine Notizen.</p>'}
-
-    <div class="section-head">
-      <h2>Anleitungen</h2>
-      ${ctx.canEdit() ? `<button class="btn small" data-action="new-article" data-item="${esc(item.id)}">+ Anleitung</button>` : ''}
-    </div>
-    ${guides.length ? `<ul class="list">${guides.map((a) => `
-      <li><a class="card item compact" href="#/wissen/${esc(a.id)}">
-        <div class="item-main"><strong>📖 ${esc(a.title)}</strong>${a.itemIds.includes(id) ? '' : `<span class="muted small">zum Set ${esc(place.setOf(item)?.name ?? '')}</span>`}</div>
-        ${a.topic ? `<span class="pill pill-label">${esc(a.topic)}</span>` : ''}
-      </a></li>`).join('')}</ul>` : '<p class="muted small">Noch keine Anleitung zu diesem Eintrag.</p>'}
-
-    <div class="section-head">
-      <h2>Fotos</h2>
-      ${ctx.canEdit() && (item.images?.length ?? 0) < MAX_IMAGES_PER_ITEM
-        ? `<button class="btn small" data-action="add-photo" data-id="${esc(item.id)}">+ Foto</button>` : ''}
-    </div>
-    ${item.images?.length ? `<div class="photos">${item.images.map((img, n) => `
+    </section>`,
+    contents: item.kind === 'set' ? setContents(item, place) : '',
+    notes: box('Notizen', item.notes ? `<p class="notes pre">${esc(item.notes)}</p>` : '<p class="panel-empty">Noch keine Notizen</p>', { more: more('edit-notes', item.notes ? 'Bearbeiten' : 'Notiz schreiben') }),
+    photos: box('Fotos', photos ? `<div class="photos">${item.images.map((img, n) => `
       <button class="photo" data-action="show-photo" data-item="${esc(item.id)}" data-index="${n}" aria-label="Foto ${n + 1} groß anzeigen">
         <img data-image="${esc(img.id)}" data-variant="thumb" alt="Foto ${n + 1} von ${esc(item.name)}" loading="lazy">
       </button>`).join('')}</div>
-      <p class="muted small">Fotos werden nur in der App gespeichert, nicht im Excel-Export und nicht in der Sicherung.</p>`
-      : `<p class="muted small">Noch keine Fotos.${ctx.canEdit() ? ' Mit „+ Foto“ kannst du eins aufnehmen oder aus der Galerie wählen.' : ''}</p>`}
-    ${usedIn.length ? `
-      <h2>Veranstaltungen</h2>
-      <ul class="list">${usedIn.map((e) => {
-        const entry = e.items.find((x) => x.itemId === id);
-        const done = Boolean(e.returnCheck.completedAt) || entry.status !== 'offen';
-        const used = entry.kind === 'verbrauch' && entry.returned !== null ? `, ${esc(amountText(Math.max(0, entry.quantity - entry.returned), entry))} verbraucht` : '';
-        return `<li><a class="card check" href="#/veranstaltungen/${esc(e.id)}/rueckkontrolle">
-          <div class="item-main"><strong>${esc(e.title)}</strong><span class="muted">${esc(fmtDate(e.date))} · ${esc(amountText(entry.quantity, entry))} mitgenommen${used}</span></div>
+      <p class="panel-foot muted">Nur in der App gespeichert, nicht im Excel-Export und nicht in der Sicherung als Datei.</p>`
+      : '<p class="panel-empty">Noch keine Fotos</p>', { more: photos < MAX_IMAGES_PER_ITEM ? more('add-photo', 'Foto hinzufügen') : '' }),
+    guides: box('Anleitungen', guides.length ? `<ul class="rows">${guides.map((a) => articleRow(a, a.itemIds.includes(id) ? '' : `zum Set ${place.setOf(item)?.name ?? ''}`)).join('')}</ul>` : '<p class="panel-empty">Noch keine Anleitung dazu</p>',
+      { more: more('new-article', 'Anleitung schreiben', `data-item="${esc(item.id)}"`) }),
+    events: box('Veranstaltungen', usedIn.length ? `<ul class="rows">${usedIn.map((e) => {
+      const entry = e.items.find((x) => x.itemId === id);
+      const done = Boolean(e.returnCheck.completedAt) || entry.status !== 'offen';
+      const used = entry.kind === 'verbrauch' && entry.returned !== null ? `, ${amountText(Math.max(0, entry.quantity - entry.returned), entry)} verbraucht` : '';
+      return `<li><a class="row-link" href="#/veranstaltungen/${esc(e.id)}/rueckkontrolle">
+          <span class="row-main"><strong>${esc(e.title)}</strong><span class="sub">${esc(fmtDate(e.date))}, ${esc(`${amountText(entry.quantity, entry)} mitgenommen${used}`)}</span></span>
           ${done && entry.kind !== 'verbrauch' ? `<span class="pill pill-${esc(entry.status)}">${esc(RETURN_STATUS_LABEL[entry.status])}</span>` : ''}
         </a></li>`;
-      }).join('')}</ul>` : ''}
-    <h2>Verlauf</h2>
-    ${history ? historyHtml(history.slice(0, 5), { withEntity: false }) : loginHint('Um den Verlauf zu sehen,')}
-    ${history?.length > 5 ? `<details class="more-history"><summary>Ältere Einträge anzeigen (${history.length - 5}${history.length >= 30 ? '+' : ''})</summary>${historyHtml(history.slice(5), { withEntity: false })}</details>` : ''}`;
+    }).join('')}</ul>` : '<p class="panel-empty">Bisher bei keiner eingeplant</p>'),
+    history: box('Verlauf', history ? `${historyHtml(history.slice(0, 5), { withEntity: false })}
+      ${history.length > 5 ? `<details class="more-history"><summary>Ältere Einträge anzeigen (${history.length - 5}${history.length >= 30 ? '+' : ''})</summary>${historyHtml(history.slice(5), { withEntity: false })}</details>` : ''}` : loginHint('Um den Verlauf zu sehen,')),
+  };
+}
+
+const kindText = (item) => [item.kind !== 'geraet' ? KIND_LABEL[item.kind] : '', changedBy(item)].filter(Boolean).join('. ');
+
+/** Tafel rechts neben der Liste. */
+async function itemPanel(id) {
+  const p = await itemParts(id);
+  return `
+    <aside class="side-panel" aria-label="${esc(p.item.name)}">
+      <div class="sp-head">
+        <div><h2>${esc(p.item.name)}</h2><p class="muted">${kindText(p.item)}</p></div>
+        <button class="icon-btn small" data-action="peek-close" title="Schließen" aria-label="Schließen">${icon('x')}</button>
+      </div>
+      <div class="sp-actions">
+        ${ctx.canEdit() ? `<button class="btn primary" data-action="edit-item" data-id="${esc(id)}">${icon('pencil')} Bearbeiten</button>` : ''}
+        <a class="btn" href="#/inventar/${esc(id)}">Ganze Seite</a>
+      </div>
+      ${p.where}${p.stock}${p.details}${p.contents}${p.notes}${p.photos}${p.guides}${p.events}${p.history}
+    </aside>`;
+}
+
+async function viewItem(id) {
+  const p = await itemParts(id);
+  const { item } = p;
+  return `
+    ${pageHead({
+    title: item.name, sub: kindText(item), back: { href: '#/inventar', label: 'Inventar', always: true },
+    actions: ctx.canEdit() ? `<button class="btn primary" data-action="edit-item" data-id="${esc(item.id)}">${icon('pencil')} Bearbeiten</button>` : '',
+  })}
+    <div class="cols">
+      <div class="stack">${p.where}${p.stock}${p.contents}${p.notes}${p.photos}${p.events}</div>
+      <div class="stack">${p.details}${p.guides}${p.history}</div>
+    </div>`;
 }
 
 // ---------- Anlegen / Bearbeiten ----------
@@ -359,7 +393,7 @@ async function openStockDialog(id) {
   form.reset();
   form.dataset.mode = 'take';
   $('h2', dlg).textContent = `Bestand: ${item.name}`;
-  $('#stock-current', dlg).textContent = `Jetzt da: ${amountText(item.quantity, item)}${item.minStock !== null ? ` · Mindestbestand ${amountText(item.minStock, item)}` : ''}`;
+  $('#stock-current', dlg).textContent = `Jetzt da: ${amountText(item.quantity, item)}${item.minStock !== null ? `, Mindestbestand ${amountText(item.minStock, item)}` : ''}`;
   dlg.dataset.id = id;
   dlg.showModal();
   form.elements.amount.focus();
@@ -396,7 +430,7 @@ async function openAddToSetDialog(setId) {
       <legend>${esc(cat)}</legend>
       ${list.map((i) => `<label class="check-option" data-filter="${esc(`${i.name} ${i.inventoryNumber} ${place.path(i)}`.toLowerCase())}">
         <input type="checkbox" name="itemIds" value="${esc(i.id)}"> ${esc(i.name)}
-        <span class="muted">${esc(amountText(i.quantity, i))}${place.path(i) ? ` · ${esc(place.path(i))}` : ''}</span></label>`).join('')}
+        <span class="muted">${esc(amountText(i.quantity, i))}${place.path(i) ? `, ${esc(place.path(i))}` : ''}</span></label>`).join('')}
     </fieldset>`).join('');
   dlg.dataset.set = setId;
   dlg.showModal();
@@ -487,7 +521,7 @@ async function showPhoto(itemId, index) {
   const el = $('img', dlg);
   el.removeAttribute('src');
   el.alt = `Foto ${index + 1} von ${item.name}`;
-  $('#photo-caption', dlg).textContent = `${item.name} · Foto ${index + 1} von ${item.images.length}${img.createdBy ? ` · von ${img.createdBy.name}` : ''}`;
+  $('#photo-caption', dlg).textContent = `${item.name}, Foto ${index + 1} von ${item.images.length}${img.createdBy ? `, von ${img.createdBy.name}` : ''}`;
   $('#photo-prev', dlg).disabled = index === 0;
   $('#photo-next', dlg).disabled = index >= item.images.length - 1;
   $('#photo-delete', dlg).hidden = !ctx.canEdit();
@@ -518,11 +552,11 @@ registerActions({
   // Handy: Art/Kategorie/Lagerort aufklappen (am Computer stehen sie immer da).
   'toggle-filters': () => { state.filtersOpen = !state.filtersOpen; ctx.render(); },
   'new-item': (el) => {
-    const preset = {};
+    const preset = el.dataset.kind ? { kind: el.dataset.kind } : {};
     if (el.dataset.location) preset.locationId = el.dataset.location;
     if (el.dataset.set) preset.setId = el.dataset.set;
     // In der gefilterten Liste „Verbrauchsmaterial“ gleich die passende Art vorschlagen.
-    if (!el.dataset.location && !el.dataset.set && state.kind) preset.kind = state.kind === 'nachkaufen' ? 'verbrauch' : state.kind;
+    if (!el.dataset.location && !el.dataset.set && !el.dataset.kind && state.kind) preset.kind = state.kind;
     return openItemDialog(null, preset);
   },
   'edit-item': (el) => openItemDialog(el.dataset.id),
@@ -539,14 +573,16 @@ registerActions({
   },
   'stock-book': (el) => openStockDialog(el.dataset.id),
   'add-to-set': (el) => openAddToSetDialog(el.dataset.id),
-  // Inventar gefiltert öffnen, z. B. von der Startseite: data-kind="nachkaufen" / "set" / …
-  'show-restock': (el) => {
-    state.kind = el.dataset.kind ?? 'nachkaufen';
-    state.search = '';
-    state.category = '';
-    state.locationId = '';
-    if (location.hash === '#/inventar') ctx.render(); else location.hash = '#/inventar';
+  'show-restock': () => { location.hash = '#/nachkaufen'; },
+  'broken-filter': () => { state.broken = !state.broken; ctx.render(); },
+  // Großer Bildschirm: Einzelheiten rechts neben der Liste (Strg/Cmd-Klick öffnet weiter die Seite).
+  'peek-item': (el, event) => {
+    if (!WIDE.matches || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    state.selected = state.selected === el.dataset.id ? null : el.dataset.id;
+    ctx.render();
   },
+  'peek-close': () => { state.selected = null; ctx.render(); },
 });
 
 registerChanges({

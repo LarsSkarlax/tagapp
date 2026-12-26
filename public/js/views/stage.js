@@ -20,11 +20,11 @@
 import {
   SHAPES, SHAPE_LABEL, LINE_SHAPES, VENUE_LAYER, VENUE_PRESETS, MAX_SIZE,
   stagePlans, planBase, planSize, stageItemIds, venueUsage, elementTitle, elementBounds, channelText,
-  typesByCategory, elementContent, stageElementCount,
+  typesByCategory, elementContent,
 } from '../../shared/stage.js';
 import { patchDevices, channelRows } from '../../shared/patch.js';
 import {
-  $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, icon, renderGate, areaHead, AREA_TABS, trashToast
+  $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, icon, renderGate, areaHead, pageHead, AREA_TABS, trashToast,
 } from '../ui.js';
 
 let ctx;
@@ -33,6 +33,7 @@ const svc = () => ctx.backend.service;
 const state = {
   planByEvent: {},          // eventId → gewählter Plan
   selected: { key: null, ids: [] },
+  openCats: null,           // aufgeklappte Bausteine-Bereiche
   views: {},                // Board → Ausschnitt { x, y, w, h } in Metern
   hidden: new Set(),        // ausgeblendete Ebenen (Bereiche)
   snap: true,
@@ -224,7 +225,7 @@ function backgroundSvg(board) {
     <path class="st-grid" d="${lines.join('')}" stroke-width="${num(sw)}"/>
     <rect class="st-edge" x="0" y="0" width="${num(W)}" height="${num(D)}" stroke-width="${num(sw * 3)}"/>
     ${ticks.join('')}
-    <text class="st-ruler" font-size="${num(fs)}" x="${num(W)}" y="${num(D + fs * 1.6)}" text-anchor="end">${num(W)} × ${num(D)} m · Raster 1 m</text>`;
+    <text class="st-ruler" font-size="${num(fs)}" x="${num(W)}" y="${num(D + fs * 1.6)}" text-anchor="end">${num(W)} × ${num(D)} m, Raster 1 m</text>`;
 }
 
 /** Auswahlrahmen mit Griffen zum Drehen und für die Größe. */
@@ -333,28 +334,50 @@ async function boardHtml(board) {
   if (state.selected.key === board.key) select(board.key, state.selected.ids.filter((id) => board.elements.some((e) => e.id === id)));
   const categories = [...new Set([...(board.base.length ? [VENUE_LAYER] : []), ...board.elements.map((e) => e.category || '')])];
   return `
-    <div class="stage-board" data-board="${esc(board.key)}">
-      <div class="stage-tools">
-        ${categories.length > 1 || state.hidden.size ? `<div class="stage-layers" role="group" aria-label="Ebenen">
-          <span class="muted small">Ebenen:</span>
-          ${categories.map((c) => `<button class="chip small ${state.hidden.has(c) ? '' : 'on'}" data-action="stage-layer" data-cat="${esc(c)}" aria-pressed="${!state.hidden.has(c)}">${esc(c || 'Ohne Bereich')}</button>`).join('')}
-        </div>` : '<span></span>'}
-        <div class="stage-zoom">
-          ${board.edit ? `<label class="toggle small" title="Beim Verschieben auf 10 cm und beim Drehen auf 15° einrasten"><input type="checkbox" data-change="stage-snap" ${state.snap ? 'checked' : ''}> Einrasten</label>` : ''}
-          <button class="seg" data-action="stage-zoom" data-f="0.8" title="Verkleinern" aria-label="Verkleinern">−</button>
-          <button class="seg" data-action="stage-zoom" data-f="1.25" title="Vergrößern" aria-label="Vergrößern">+</button>
-          <button class="seg" data-action="stage-fit" title="Ganzen Plan zeigen">Ganz</button>
-        </div>
-      </div>
+    <div class="stage-board ${board.edit ? 'with-lib' : ''}" data-board="${esc(board.key)}">
+      ${board.edit ? `<aside class="stage-lib">${libraryHtml(board)}</aside>` : ''}
       <div class="stage-main">
+        <div class="stage-tools">
+          ${categories.length > 1 || state.hidden.size ? `<div class="stage-layers" role="group" aria-label="Ebenen">
+            <span class="muted">Ebenen</span>
+            ${categories.map((c) => `<button class="layer ${state.hidden.has(c) ? '' : 'on'}" data-action="stage-layer" data-cat="${esc(c)}" aria-pressed="${!state.hidden.has(c)}">${esc(c || 'Ohne Bereich')}</button>`).join('')}
+          </div>` : '<span></span>'}
+          <div class="stage-zoom">
+            ${board.edit ? `<label class="toggle" title="Beim Verschieben auf 10 cm und beim Drehen auf 15° einrasten"><input type="checkbox" data-change="stage-snap" ${state.snap ? 'checked' : ''}> Einrasten</label>` : ''}
+            <div class="switch">
+              <button type="button" data-action="stage-zoom" data-f="0.8" title="Verkleinern" aria-label="Verkleinern">−</button>
+              <button type="button" data-action="stage-fit" title="Ganzen Plan zeigen">Ganz</button>
+              <button type="button" data-action="stage-zoom" data-f="1.25" title="Vergrößern" aria-label="Vergrößern">+</button>
+            </div>
+          </div>
+        </div>
         <div class="stage-canvas" style="aspect-ratio: ${num(fullView(board).w)} / ${num(fullView(board).h)}">${svgHtml(board)}</div>
-        <aside class="stage-side card pad">${await sideHtml(board)}</aside>
       </div>
+      <aside class="stage-side panel filled">${sideHtml(board)}</aside>
       ${legendHtml(board)}
     </div>`;
 }
 
-async function sideHtml(board) {
+/** Bausteine zum Antippen, nach Bereich gruppiert. */
+function libraryHtml(board) {
+  const q = state.typeFilter.trim().toLowerCase();
+  const types = board.types.filter((t) => !q || `${t.name} ${t.category} ${t.symbol}`.toLowerCase().includes(q));
+  const groups = typesByCategory(types);
+  return `
+    <h2>Bausteine</h2>
+    <div class="search-field">${icon('search')}<input type="search" class="stage-type-filter" data-input="stage-type-filter" data-focus-key="st:type-filter" value="${esc(state.typeFilter)}" placeholder="Suchen" aria-label="Baustein suchen"></div>
+    <div class="stage-palette">
+      ${[...groups].map(([cat, list], i) => `
+        <details ${q || (state.openCats ? state.openCats.has(cat) : i === 1) ? 'open' : ''} data-cat="${esc(cat)}">
+          <summary data-action="stage-cat" data-cat="${esc(cat)}"><span>${esc(cat)}</span><span class="muted">${list.length}</span></summary>
+          <div class="stage-types">${list.map((t) => `<button class="stage-type" data-action="stage-add" data-type="${esc(t.id)}" title="${esc(`${t.name} (${r2(t.w)} × ${r2(t.h)} m)`)}">${typeIcon(t)}<span>${esc(t.name)}</span></button>`).join('')}</div>
+        </details>`).join('') || '<p class="muted">Kein Baustein gefunden.</p>'}
+    </div>
+    <p class="muted small">Antippen legt den Baustein in die Mitte der Ansicht. Eigene Bausteine unter <a href="#/vorlagen">Vorlagen</a>.</p>`;
+}
+
+/** Rechts: Eigenschaften des ausgewählten Elements. */
+function sideHtml(board) {
   const ids = selectedIds(board.key);
   const els = ids.map((id) => board.elements.find((e) => e.id === id)).filter(Boolean);
   if (els.length === 1) return inspectorHtml(board, els[0]);
@@ -371,20 +394,7 @@ async function sideHtml(board) {
   if (!board.edit) {
     return `<h3>Bühnenplan</h3><p class="muted small">Tippe auf ein Element für Details. Ziehen verschiebt die Ansicht, zwei Finger oder Mausrad zoomen.</p>${loginHint('Zum Bearbeiten')}`;
   }
-  const q = state.typeFilter.trim().toLowerCase();
-  const types = board.types.filter((t) => !q || `${t.name} ${t.category} ${t.symbol}`.toLowerCase().includes(q));
-  const groups = typesByCategory(types);
-  return `
-    <h3>Bausteine</h3>
-    <p class="muted small">Antippen legt den Baustein in die Mitte der Ansicht. Eigene Bausteine: <a href="#/vorlagen">Veranstaltungen › Vorlagen</a>.</p>
-    <input type="search" class="stage-type-filter" data-input="stage-type-filter" data-focus-key="st:type-filter" value="${esc(state.typeFilter)}" placeholder="Baustein suchen …" aria-label="Baustein suchen">
-    <div class="stage-palette">
-      ${[...groups].map(([cat, list]) => `
-        <details ${q || cat !== VENUE_LAYER ? 'open' : ''}>
-          <summary>${esc(cat)} <span class="muted small">${list.length}</span></summary>
-          <div class="stage-types">${list.map((t) => `<button class="stage-type" data-action="stage-add" data-type="${esc(t.id)}" title="${esc(`${t.name} (${r2(t.w)} × ${r2(t.h)} m)`)}">${typeIcon(t)}<span>${esc(t.name)}</span></button>`).join('')}</div>
-        </details>`).join('') || '<p class="muted small">Kein Baustein gefunden.</p>'}
-    </div>`;
+  return `<h3>Eigenschaften</h3><p class="muted small">Tippe auf ein Element im Plan, um es zu beschriften, zu drehen oder mit Gerät und Kanal zu verknüpfen. Ziehen verschiebt es, zwei Finger oder Mausrad zoomen.</p>`;
 }
 
 function itemOptions(board) {
@@ -398,12 +408,12 @@ function channelOptions(board, el) {
   const groups = board.devices.flatMap((d) => ['in', 'out'].map((dir) => {
     const rows = channelRows(d, dir);
     if (!rows.length) return '';
-    return `<optgroup label="${esc(`${d.name} – ${dir === 'in' ? 'Eingänge' : 'Ausgänge'}`)}">${rows.map((r) => {
+    return `<optgroup label="${esc(`${d.name}, ${dir === 'in' ? 'Eingänge' : 'Ausgänge'}`)}">${rows.map((r) => {
       const v = `${d.id}|${dir}|${r.n}`;
-      return `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(`${dir === 'in' ? 'Ein' : 'Aus'} ${r.port.name}${r.label ? ` – ${r.label}` : ''}${r.device ? ` (${r.device})` : ''}`)}</option>`;
+      return `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(`${dir === 'in' ? 'Ein' : 'Aus'} ${r.port.name}${r.label ? `: ${r.label}` : ''}${r.device ? ` (${r.device})` : ''}`)}</option>`;
     }).join('')}</optgroup>`;
   })).join('');
-  return `<option value="">– kein Kanal –</option>${groups}`;
+  return `<option value="">Kein Kanal</option>${groups}`;
 }
 
 function inspectorHtml(board, el) {
@@ -419,11 +429,11 @@ function inspectorHtml(board, el) {
     return `
       <h3>${esc(elementTitle(el))}</h3>
       <dl class="details small">
-        <dt>Art</dt><dd>${esc(el.kind)}${el.category ? ` <span class="muted">· ${esc(el.category)}</span>` : ''}</dd>
+        <dt>Art</dt><dd>${esc(el.kind)}${el.category ? `, <span class="muted">${esc(el.category)}</span>` : ''}</dd>
         <dt>Position</dt><dd>${r2(el.x)} m / ${r2(el.y)} m, ${r2(el.rot)}°</dd>
         <dt>Größe</dt><dd>${r2(el.w)} × ${r2(el.h)} m</dd>
         ${el.itemId ? `<dt>Gerät</dt><dd>${item ? `<a href="#/inventar/${esc(item.id)}">${esc(itemLabel(item))}</a>` : 'nicht mehr im Inventar'}</dd>` : ''}
-        ${chan ? `<dt>Kanal</dt><dd>${esc(chan)}${chanLabel ? ` – ${esc(chanLabel)}` : ''}</dd>` : ''}
+        ${chan ? `<dt>Kanal</dt><dd>${esc(chan)}${chanLabel ? `: ${esc(chanLabel)}` : ''}</dd>` : ''}
         ${el.note ? `<dt>Notiz</dt><dd>${esc(el.note)}</dd>` : ''}
       </dl>
       <button class="btn small" data-action="stage-deselect">Schließen</button>`;
@@ -431,7 +441,7 @@ function inspectorHtml(board, el) {
   return `
     <div class="st-inspector-head">
       <h3>${typeIcon(el)} ${esc(el.kind)}</h3>
-      <button class="seg ghost" data-action="stage-deselect" title="Auswahl aufheben" aria-label="Auswahl aufheben">✕</button>
+      <button class="seg ghost" data-action="stage-deselect" title="Auswahl aufheben" aria-label="Auswahl aufheben">${icon('x')}</button>
     </div>
     <div class="st-form">
       ${f('label', 'Beschriftung', val('label', `maxlength="80" placeholder="${esc(el.shape === 'text' ? 'Text' : chanLabel || 'z. B. Gesang Lead, Anna, Spot 3')}"`))}
@@ -443,14 +453,14 @@ function inspectorHtml(board, el) {
       </div>
       <div class="st-rot">
         ${f('rot', 'Drehung (°)', numIn('rot', 15))}
-        <button class="seg" data-action="stage-rotate" data-by="-90" title="90° nach links">⟲ 90°</button>
-        <button class="seg" data-action="stage-rotate" data-by="90" title="90° nach rechts">⟳ 90°</button>
+        <button class="seg" data-action="stage-rotate" data-by="-90" title="90° nach links">${icon('rotate')} 90°</button>
+        <button class="seg" data-action="stage-rotate" data-by="90" title="90° nach rechts">${icon('rotate', 'flip')} 90°</button>
       </div>
       ${board.items ? `
         <label class="st-field">Gerät aus dem Inventar
           <span class="st-item-wrap">
             <input data-field="item" data-change="stage-field" data-focus-key="st:item" list="stage-items" autocomplete="off" value="${esc(item ? itemLabel(item) : '')}" placeholder="${el.itemId && !item ? 'nicht mehr im Inventar' : 'z. B. Shure SM58'}">
-            ${item ? `<a class="patch-link" href="#/inventar/${esc(item.id)}" title="Im Inventar öffnen" aria-label="Im Inventar öffnen">↗</a>` : ''}
+            ${item ? `<a class="patch-link" href="#/inventar/${esc(item.id)}" title="Im Inventar öffnen" aria-label="Im Inventar öffnen">${icon('chevron')}</a>` : ''}
           </span>
         </label>` : ''}
       ${board.devices.length ? `
@@ -459,7 +469,7 @@ function inspectorHtml(board, el) {
         </label>` : board.event ? `<p class="muted small">Kanal verknüpfen: zuerst eine <a href="#/veranstaltungen/${esc(board.event.id)}/kanaele">Kanalbelegung</a> anlegen.</p>` : ''}
       ${f('note', 'Notiz', `<textarea data-field="note" data-change="stage-field" data-focus-key="st:note" rows="2" maxlength="300" placeholder="z. B. auf Podest, Kabel unter dem Teppich">${esc(el.note)}</textarea>`)}
       <details class="st-more">
-        <summary>Aussehen</summary>
+        <summary>Form, Farbe und Kürzel ${icon('down')}</summary>
         <div class="st-grid2">
           ${f('kind', 'Art', val('kind', 'maxlength="40"'))}
           ${f('category', 'Ebene / Bereich', `${val('category', 'maxlength="30" list="stage-categories"')}<datalist id="stage-categories">${categories.map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>`)}
@@ -496,7 +506,7 @@ function legendHtml(board, { print = false } = {}) {
   }
   const sel = new Set(print ? [] : selectedIds(board.key));
   return `
-    <section class="card pad stage-legend">
+    <section class="panel stage-legend">
       <h3>Legende <span class="muted small">${plural(els.length, 'Element', 'Elemente')}</span></h3>
       <div class="stage-legend-cols">
       ${[...groups].map(([cat, list]) => `
@@ -543,29 +553,28 @@ export async function sectionStage(event) {
   const closed = Boolean(event.returnCheck.completedAt);
 
   const board = {
-    key: `plan:${plan.id}`, where: { eventId: event.id, planId: plan.id }, title: `${event.title} – ${plan.name}`,
+    key: `plan:${plan.id}`, where: { eventId: event.id, planId: plan.id }, title: `${event.title}, ${plan.name}`,
     ...size, base, elements: plan.elements, edit, devices, items: choices, event, plan,
     channelLabel: (c) => devices.find((d) => d.id === c.deviceId)?.channels.find((x) => x.dir === c.dir && x.n === c.n)?.label ?? '',
   };
   return `
-    <div class="toolbar stage-toolbar">
-      <div class="chips stage-plans" role="tablist" aria-label="Bühnenpläne">
-        ${plans.map((p) => `<button class="chip ${p.id === plan.id ? 'on' : ''}" role="tab" aria-selected="${p.id === plan.id}" data-action="stage-plan" data-plan="${esc(p.id)}">${esc(p.name)} <span class="count">${p.elements.length}</span></button>`).join('')}
-        ${edit ? '<button class="chip" data-action="stage-new-plan" title="Weiterer Plan, z. B. für einen Umbau, einen anderen Akt oder eine Formation">+ Plan</button>' : ''}
+    <div class="tools-row">
+      <div class="switch wrap stage-plans" role="tablist" aria-label="Bühnenpläne">
+        ${plans.map((p) => `<button type="button" class="${p.id === plan.id ? 'on' : ''}" role="tab" aria-selected="${p.id === plan.id}" data-action="stage-plan" data-plan="${esc(p.id)}">${esc(p.name)} <span class="muted">${p.elements.length}</span></button>`).join('')}
       </div>
-      <div class="patch-buttons">
-        ${edit ? '<button class="btn" data-action="stage-edit-plan">Plan bearbeiten</button>' : ''}
-        <button class="btn" data-action="stage-print">Drucken</button>
-      </div>
+      ${edit ? `<button class="btn soft" data-action="stage-new-plan" title="Weiterer Plan, z. B. für einen Umbau, einen anderen Akt oder eine Formation">${icon('plus')} Plan</button>` : ''}
+      <span class="muted stage-sub">${venue ? `<a href="#/orte/${esc(venue.id)}">${esc(venue.name)}</a>, ` : plan.base ? 'Ort (Kopie, Original gelöscht), ' : 'Freie Fläche, '}${num(size.width)} × ${num(size.depth)} m${plan.notes ? `, ${esc(plan.notes)}` : ''}</span>
+      <span class="spacer"></span>
+      ${edit ? `<button class="btn" data-action="stage-edit-plan">${icon('pencil')} Plan bearbeiten</button>` : ''}
+      <button class="btn" data-action="stage-print">${icon('printer')} Drucken</button>
     </div>
     ${edit ? '' : loginHint('Zum Bearbeiten')}
-    <p class="muted small stage-sub">${venue ? `Ort: <a href="#/orte/${esc(venue.id)}">${esc(venue.name)}</a> · ` : plan.base ? 'Ort (Kopie, Original gelöscht) · ' : 'Freie Fläche · '}${num(size.width)} × ${num(size.depth)} m${plan.notes ? ` · ${esc(plan.notes)}` : ''}</p>
     ${missing.length && edit && !closed ? `
       <p class="patch-missing warn-notice">${plural(missing.length, 'verknüpftes Gerät steht', 'verknüpfte Geräte stehen')} noch nicht auf der Geräteliste: ${missing.map((id) => esc(byId.get(id).name)).join(', ')}.
         <button class="btn small" data-action="stage-add-items">Zur Geräteliste hinzufügen</button></p>` : ''}
     <div class="stage-print-head">
-      <strong>Bühnenplan · ${esc(event.title)} · ${esc(plan.name)}</strong>
-      <span>${esc([event.date ? fmtDate(event.date) : '', venue?.name ?? event.location].filter(Boolean).join(' · '))}</span>
+      <strong>Bühnenplan, ${esc(event.title)}, ${esc(plan.name)}</strong>
+      <span>${esc([event.date ? fmtDate(event.date) : '', venue?.name ?? event.location].filter(Boolean).join(', '))}</span>
     </div>
     ${await boardHtml(board)}`;
 }
@@ -579,13 +588,13 @@ export function planSheetHtml(event, plan, { venues = [], items = [] } = {}) {
   const size = planSize(plan, venues);
   const devices = patchDevices(event);
   const board = {
-    key: `print:${plan.id}`, title: `${event.title} – ${plan.name}`, ...size, base, elements: plan.elements, edit: false, devices, items,
+    key: `print:${plan.id}`, title: `${event.title}, ${plan.name}`, ...size, base, elements: plan.elements, edit: false, devices, items,
     channelLabel: (c) => devices.find((d) => d.id === c.deviceId)?.channels.find((x) => x.dir === c.dir && x.n === c.n)?.label ?? '',
   };
   const v = fullView(board);
   const ordered = (list) => [...list.filter((e) => e.shape === 'area'), ...list.filter((e) => e.shape !== 'area')];
   return `
-    <p class="muted small">${esc([venue ? `Ort: ${venue.name}` : plan.base ? 'Ort (Kopie)' : 'Freie Fläche', `${num(size.width)} × ${num(size.depth)} m`, plan.notes].filter(Boolean).join(' · '))}</p>
+    <p class="muted small">${esc([venue ? `Ort: ${venue.name}` : plan.base ? 'Ort (Kopie)' : 'Freie Fläche', `${num(size.width)} × ${num(size.depth)} m`, plan.notes].filter(Boolean).join(', '))}</p>
     <div class="mp-plan" style="aspect-ratio: ${num(v.w)} / ${num(v.h)}">
       <svg class="stage-svg-print" viewBox="${vbText(v)}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(`Bühnenplan ${board.title}`)}" xmlns="http://www.w3.org/2000/svg">
         ${backgroundSvg(board)}
@@ -603,7 +612,7 @@ async function stageEmpty(event) {
   const guess = venues.find((v) => loc && (loc.includes(v.name.toLowerCase()) || v.name.toLowerCase().includes(loc)));
   const others = events.filter((e) => e.id !== event.id && stagePlans(e).length);
   return `
-    <section class="card pad stage-start">
+    <section class="panel start-box">
       <h2>Bühnenplan anlegen</h2>
       <p class="muted">Zeichnet auf, wo was steht: Mikrofone, Monitore, Scheinwerfer, Instrumente, Podeste, Positionen von Schauspieler:innen oder Tänzer:innen, Requisiten, Kabelwege. Alles lässt sich frei verschieben, drehen und beschriften und mit dem Inventar und der Kanalbelegung verknüpfen.</p>
       <div class="row stage-start-row">
@@ -621,15 +630,13 @@ async function stageEmpty(event) {
         <h3>Oder von einer anderen Veranstaltung übernehmen</h3>
         <div class="row patch-copy">
           <select id="stage-copy-from" aria-label="Bühnenplan">
-            ${others.map((e) => `<optgroup label="${esc(`${e.title}${e.date ? ` – ${fmtDate(e.date)}` : ''}`)}">${stagePlans(e).map((p) => `<option value="${esc(`${e.id}|${p.id}`)}">${esc(p.name)} (${plural(p.elements.length, 'Element', 'Elemente')})</option>`).join('')}</optgroup>`).join('')}
+            ${others.map((e) => `<optgroup label="${esc(`${e.title}${e.date ? `, ${fmtDate(e.date)}` : ''}`)}">${stagePlans(e).map((p) => `<option value="${esc(`${e.id}|${p.id}`)}">${esc(p.name)} (${plural(p.elements.length, 'Element', 'Elemente')})</option>`).join('')}</optgroup>`).join('')}
           </select>
           <button class="btn" data-action="stage-copy">Übernehmen</button>
         </div>` : ''}
     </section>`;
 }
 
-/** Zähler für den Reiter. */
-export const stageBadge = (event) => (stagePlans(event).length ? `<span class="count">${stageElementCount(event) || stagePlans(event).length}</span>` : '');
 
 // ======================================================================
 // Orte
@@ -640,18 +647,18 @@ export async function viewVenues(id) {
   const [venues, events] = await Promise.all([svc().listVenues(), svc().listEvents()]);
   const edit = ctx.canEdit();
   return `
-    ${areaHead('Veranstaltungen', AREA_TABS.veranstaltungen, 'orte', edit ? '<button class="btn primary" data-action="stage-new-venue">+ Ort</button>' : '')}
-    <p class="muted">Orte sind die Grundlage für Bühnenpläne: Größe des Raums, Bühne, Publikum, Wände, Steckdosen, Stagebox-Anschlüsse, Traversen, Notausgänge. Jede Veranstaltung legt ihre Pläne darauf – ändert ihr hier etwas (z. B. eine neue Steckdose), sehen es alle Pläne.</p>
+    ${areaHead('Veranstaltungen', AREA_TABS.veranstaltungen, 'orte', edit ? `<button class="btn primary" data-action="stage-new-venue">${icon('plus')} Ort</button>` : '')}
+    <p class="lead">Orte sind die Grundlage für Bühnenpläne: Größe des Raums, Bühne, Publikum, Wände, Steckdosen, Stagebox-Anschlüsse, Traversen, Notausgänge. Jede Veranstaltung legt ihre Pläne darauf. Ändert ihr hier etwas (z. B. eine neue Steckdose), sehen es alle Pläne.</p>
     ${edit ? '' : loginHint('Zum Anlegen')}
     ${venues.length ? `<div class="stage-venues">${venues.map((v) => {
       const used = venueUsage(v.id, events);
       const board = { key: `preview:${v.id}`, width: v.width, depth: v.depth, base: [], elements: v.elements, edit: false, devices: [], title: v.name };
       return `
-        <a class="card stage-venue-card" href="#/orte/${esc(v.id)}">
+        <a class="stage-venue-card" href="#/orte/${esc(v.id)}">
           <div class="stage-preview">${previewSvg(board)}</div>
           <div class="pad">
             <strong>${esc(v.name)}</strong>
-            <span class="muted small">${num(v.width)} × ${num(v.depth)} m · ${plural(v.elements.length, 'Element', 'Elemente')} · ${used.length ? `in ${plural(used.length, 'Plan', 'Plänen')}` : 'noch nicht benutzt'}</span>
+            <span class="muted small">${num(v.width)} × ${num(v.depth)} m, ${plural(v.elements.length, 'Element', 'Elemente')}, ${used.length ? `in ${plural(used.length, 'Plan', 'Plänen')}` : 'noch nicht benutzt'}</span>
           </div>
         </a>`;
     }).join('')}</div>` : '<p class="empty">Noch keine Orte angelegt.</p>'}`;
@@ -676,25 +683,21 @@ async function viewVenue(id) {
     width: venue.width, depth: venue.depth, base: [], elements: venue.elements, edit, devices: [], items: null, venue,
   };
   return `
-    <p class="crumbs"><a href="#/orte">${icon('arrow-left')} Orte</a></p>
-    <div class="toolbar">
-      <div>
-        <h1>${esc(venue.name)}</h1>
-        <p class="muted small">${num(venue.width)} × ${num(venue.depth)} m${venue.notes ? ` · ${esc(venue.notes)}` : ''}</p>
-      </div>
-      <div class="patch-buttons">
-        ${edit ? `<button class="btn" data-action="stage-edit-venue" data-venue="${esc(venue.id)}">Bearbeiten</button>
-          <button class="btn" data-action="stage-copy-venue" data-venue="${esc(venue.id)}">Kopieren</button>` : ''}
-        <button class="btn" data-action="stage-print">Drucken</button>
-      </div>
-    </div>
-    <p class="muted small">Hier gehört hin, was an diesem Ort <strong>immer</strong> so ist: Bühne, Publikum, Wände, Steckdosen, Anschlüsse, Traversen, Notausgänge. Was nur für eine Veranstaltung gilt, kommt in deren Bühnenplan.</p>
-    <div class="stage-print-head"><strong>Ort · ${esc(venue.name)}</strong><span>${num(venue.width)} × ${num(venue.depth)} m</span></div>
+    ${pageHead({
+    title: venue.name, back: { href: '#/orte', label: 'Orte', always: true },
+    sub: `${num(venue.width)} × ${num(venue.depth)} m${venue.notes ? `, ${esc(venue.notes)}` : ''}`,
+    actions: `
+      <button class="btn" data-action="stage-print">${icon('printer')} Drucken</button>
+      ${edit ? `<button class="btn" data-action="stage-copy-venue" data-venue="${esc(venue.id)}">${icon('copy')} Kopieren</button>
+      <button class="btn primary" data-action="stage-edit-venue" data-venue="${esc(venue.id)}">${icon('pencil')} Bearbeiten</button>` : ''}`,
+  })}
+    <p class="lead">Hier gehört hin, was an diesem Ort <strong>immer</strong> so ist: Bühne, Publikum, Wände, Steckdosen, Anschlüsse, Traversen, Notausgänge. Was nur für eine Veranstaltung gilt, kommt in deren Bühnenplan.</p>
+    <div class="stage-print-head"><strong>Ort, ${esc(venue.name)}</strong><span>${num(venue.width)} × ${num(venue.depth)} m</span></div>
     ${await boardHtml(board)}
     ${used.length ? `
-      <section class="card pad stage-used">
-        <h3>Benutzt in</h3>
-        <ul class="list">${used.map(({ event, plan }) => `<li><a href="#/veranstaltungen/${esc(event.id)}/buehne" data-action="stage-goto-plan" data-event="${esc(event.id)}" data-plan="${esc(plan.id)}">${esc(event.title)} – ${esc(plan.name)}</a> <span class="muted small">${esc(event.date ? fmtDate(event.date) : '')}</span></li>`).join('')}</ul>
+      <section class="panel stage-used">
+        <div class="panel-head"><h2>Benutzt in</h2></div>
+        <ul class="rows">${used.map(({ event, plan }) => `<li><a class="row-link" href="#/veranstaltungen/${esc(event.id)}/buehne" data-action="stage-goto-plan" data-event="${esc(event.id)}" data-plan="${esc(plan.id)}"><span class="row-main"><strong>${esc(event.title)}</strong><span class="sub">${esc([plan.name, event.date ? fmtDate(event.date) : ''].filter(Boolean).join(', '))}</span></span></a></li>`).join('')}</ul>
       </section>` : ''}`;
 }
 
@@ -716,12 +719,12 @@ export async function stageTypesCard() {
       <td><input name="h" type="number" min="0.05" max="${MAX_SIZE}" step="0.05" value="${r2(t.h)}" aria-label="Tiefe in m" inputmode="decimal" ${dis}></td>
       <td><input name="color" type="color" value="${esc(t.color)}" aria-label="Farbe" ${dis}></td>
       <td><input name="symbol" value="${esc(t.symbol)}" maxlength="6" aria-label="Kürzel" ${dis}></td>
-      ${edit ? '<td><button type="button" class="seg ghost" data-action="stage-type-remove" title="Entfernen" aria-label="Entfernen">✕</button></td>' : ''}
+      ${edit ? `<td><button type="button" class="seg ghost" data-action="stage-type-remove" title="Entfernen" aria-label="Entfernen">${icon('x')}</button></td>` : ''}
     </tr>`;
   return `
-    <section class="card pad" id="stage-types">
+    <section class="panel" id="stage-types">
       <h2>Bühnenplan-Bausteine</h2>
-      <p class="muted small">Die Bausteine in der Seitenleiste des Bühnenplans. Ergänzt, was ihr braucht (z. B. Nebelmaschine, In-Ear-Sender, Beamer), und gruppiert sie mit „Bereich“ – der Bereich ist gleichzeitig die Ebene, die man im Plan ein- und ausblenden kann. Größen in Metern. Bestehende Pläne ändern sich dadurch nicht. Räume mit Grundriss stehen unter <a href="#/orte">Orte</a>.</p>
+      <p class="muted small">Die Bausteine in der Seitenleiste des Bühnenplans. Ergänzt, was ihr braucht (z. B. Nebelmaschine, In-Ear-Sender, Beamer), und gruppiert sie mit „Bereich“. Der Bereich ist gleichzeitig die Ebene, die man im Plan ein- und ausblenden kann. Größen in Metern. Bestehende Pläne ändern sich dadurch nicht. Räume mit Grundriss stehen unter <a href="#/orte">Orte</a>.</p>
       <details>
         <summary>${plural(types.length, 'Baustein', 'Bausteine')} bearbeiten</summary>
         <form id="stage-types-form">
@@ -733,7 +736,7 @@ export async function stageTypesCard() {
           </div>
           <datalist id="stage-type-cats">${[...new Set(types.map((t) => t.category))].map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>
           ${edit ? `<div class="dialog-actions">
-            <button type="button" class="btn" data-action="stage-type-add">+ Baustein</button>
+            <button type="button" class="btn" data-action="stage-type-add">${icon('plus')} Baustein</button>
             <button type="button" class="btn" data-action="stage-type-reset">Standard wiederherstellen</button>
             <span class="spacer"></span>
             <button type="button" class="btn primary" data-action="stage-types-save">Speichern</button>
@@ -1157,6 +1160,12 @@ registerActions({
     const svg = svgOf(b.key);
     if (svg) { applyView(svg); redrawOverlay(b); }
   },
+  // Aufklappen macht der Browser selbst; hier wird es nur für das nächste Zeichnen gemerkt.
+  'stage-cat': (el) => {
+    state.openCats ??= new Set($$('.stage-palette details[open]').map((d) => d.dataset.cat));
+    const c = el.dataset.cat;
+    if (el.parentElement.open) state.openCats.delete(c); else state.openCats.add(c);
+  },
   'stage-layer': (el) => {
     const c = el.dataset.cat;
     if (state.hidden.has(c)) state.hidden.delete(c); else state.hidden.add(c);
@@ -1221,7 +1230,7 @@ registerActions({
         <td><input name="h" type="number" min="0.05" step="0.05" value="0.5" aria-label="Tiefe in m" inputmode="decimal"></td>
         <td><input name="color" type="color" value="#0ea5e9" aria-label="Farbe"></td>
         <td><input name="symbol" value="" maxlength="6" aria-label="Kürzel"></td>
-        <td><button type="button" class="seg ghost" data-action="stage-type-remove" title="Entfernen" aria-label="Entfernen">✕</button></td>
+        <td><button type="button" class="seg ghost" data-action="stage-type-remove" title="Entfernen" aria-label="Entfernen">${icon('x')}</button></td>
       </tr>`);
     $('#stage-type-rows tr:last-child input').select();
   },

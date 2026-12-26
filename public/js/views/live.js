@@ -2,8 +2,12 @@
 //
 // Live-Ansicht: für die Technik-Crew auf jedem Gerät (Handy, iPad, Laptop).
 //   Aufgebaut wie ein Show-Monitor:
-//   - Kopfleiste: Veranstaltung, Status, Uhr und wie lange die Show schon läuft,
-//     darunter ein Fortschrittsbalken über alle Bausteine.
+//   - Kopf: Veranstaltung, Status, Uhr und wie lange die Show schon läuft,
+//     darunter alle Bausteine als Blöcke, ganz in ihrer Farbe (Dialog „Farbe“);
+//     der laufende ist größer und umrandet.
+//   - Knopf „Nach unten“: Kopf und Blöcke wandern an den unteren Rand, damit
+//     das Textbuch so weit oben wie möglich steht (je Gerät gemerkt, für
+//     Live-Ansicht und Regie getrennt).
 //   - „Anweisungen für“: welche Teams man sehen will (Licht, Ton …).
 //     Angemeldete sehen zuerst ihre eigenen Team-Labels.
 //   - JETZT: der laufende Baustein groß, mit Restzeit (bei eingetragener Dauer,
@@ -20,24 +24,25 @@
 //
 // Für eine Gruppe: Stehen bei Bausteinen Auftritts-Gruppen („Wer tritt auf?“,
 //   z. B. Tanz 5b, Chor), gibt es neben „Anweisungen für“ ein kleines
-//   Auswahlfeld 👯. Ist ein Gerät (z. B. ein iPad hinter der Bühne) auf eine
+//   Auswahlfeld. Ist ein Gerät (z. B. ein iPad hinter der Bühne) auf eine
 //   Gruppe gestellt (je Gerät gemerkt), bleibt die Live-Ansicht wie sonst, nur
 //   ohne Technik-Anweisungen; oben steht dauerhaft, wann die Gruppe dran ist
-//   („Euer Auftritt: 6. … · 3 Bausteine davor“, „bereit machen!“, „Ihr seid
+//   („Euer Auftritt: 6. …, 3 Bausteine davor“, „bereit machen!“, „Ihr seid
 //   dran!“). Tänzerinnen und Tänzer brauchen dafür keine Rollen im Textbuch.
 //
 // Regie: wie die Live-Ansicht, dazu GO (nächster Baustein), Zurück, Springen,
 //   Beenden – und im Textbuch Zeile für Zeile mitgehen (Zeile antippen oder
 //   ↓/↑; nur Text und Regieanweisungen, Technik-Zeilen werden übersprungen). Bedienbar auch mit Tastatur oder einer Presenter-Fernbedienung.
-//   „⟲ Zeit neu“ zählt die Restzeit ab jetzt, falls die Musik erst nach dem GO
+//   „Zeit neu starten“ zählt die Restzeit ab jetzt, falls die Musik erst nach dem GO
 //   gestartet wurde.
 //
-// Vollbild (Knopf oben rechts in der Kopfleiste): blendet Kopfzeile, Menü und
-//   Hinweise der App aus, schaltet – wo das Gerät es kann – das echte Vollbild
-//   des Browsers ein und ordnet alles so an, dass Uhr, Laufzeit, Fortschritt,
-//   JETZT, ALS NÄCHSTES, der eigene nächste Einsatz und die folgenden Bausteine
-//   ohne Scrollen auf einen Blick zu sehen sind (lange Texte scrollen in ihrer
-//   Karte). Beenden: Knopf, Esc oder Seite verlassen.
+// Am Computer und iPad quer füllt die Ansicht genau den Bildschirm (lange Texte
+//   scrollen in ihrer Karte), der ganze Ablauf steht darunter. Die Knöpfe der
+//   Regie bleiben immer unten im Bild.
+//
+// Vollbild (Knopf im Kopf): schaltet – wo das Gerät es kann – das echte Vollbild
+//   des Browsers ein und lässt den Ablauf darunter weg, damit nichts verrutscht.
+//   Beenden: Knopf, Esc oder Seite verlassen.
 //
 // Echtzeit: Mit Server kommt jeder Klick der Regie sofort auf alle Geräte
 // (backend.onLive, Server-Sent Events). Ohne Server nur in anderen Tabs
@@ -65,8 +70,9 @@ export function initLive(context) {
   setInterval(tick, 1000);
   document.addEventListener('keydown', onKey);
   document.addEventListener('tag:rendered', (e) => {
-    if (e.detail?.page === 'live') scrollScriptToLine(); else { shown = null; stopGlide(); }
+    if (e.detail?.page === 'live') { measure(); scrollScriptToLine(); } else { shown = null; stopGlide(); }
   });
+  window.addEventListener('resize', measure);
   document.addEventListener('visibilitychange', () => { wakeLock = null; syncWakeLock(); });
   // Mit Esc aus dem Browser-Vollbild: auch die Vollbild-Ansicht beenden.
   onFullscreenChange((on) => { if (!on && fullMode.browser) setFullMode(false); });
@@ -96,6 +102,25 @@ async function setFullMode(on) {
     if (wasBrowser && isFullscreen()) exitFullscreen();
   }
   if (document.body.dataset.page === 'live') ctx.render();
+}
+
+// ---------- Leiste oben oder unten? ----------
+
+const posKey = () => `technik-inventar:${isRegiePage() ? 'regie' : 'live'}Pos`;
+function barAtBottom() {
+  try { return localStorage.getItem(posKey()) === 'unten'; } catch { return false; }
+}
+
+/** Höhe der Leiste unten als CSS-Variable, damit die Karten genau den Rest füllen. */
+function measure() {
+  const dock = $('.lv-dock');
+  document.documentElement.style.setProperty('--dock-h', `${dock ? Math.ceil(dock.getBoundingClientRect().height) : 0}px`);
+}
+
+/** Schrift auf einer farbigen Fläche: dunkel oder weiß, je nachdem, was besser lesbar ist. */
+function inkOn(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? '#16201d' : '#ffffff';
 }
 
 // ---------- Welche Teams will diese Person sehen? ----------
@@ -140,7 +165,7 @@ function cueTeams(cue) {
   for (const x of [...cue.blocks, ...cue.lines.filter((l) => l.kind === 'tech')]) if (!out.some((t) => same(t, x.team))) out.push(x.team);
   return out;
 }
-const teamDots = (cue, teams) => cueTeams(cue).map((t) => `<span class="lv-dot ${teams.some((x) => same(x, t)) ? 'on' : ''}" ${teamStyle(t)} title="${esc(t)}">${esc(t)}</span>`).join('');
+const teamMarks = (cue, teams) => cueTeams(cue).map((t) => `<span class="team-pill ${teams.some((x) => same(x, t)) ? 'on' : ''}" ${teamStyle(t)}>${esc(t)}</span>`).join('');
 
 // ---------- Ansicht ----------
 
@@ -170,9 +195,9 @@ export async function viewLive(id, mode) {
   const show = shows.find((x) => x.id === st.live.sessionId) ?? (st.status === 'off' ? showFor(event, today(), clock) : null);
   const nextShow = st.status === 'ended' ? showAfter(event, show) : null;
   const showLine = !shows.length ? '' : regie && st.status === 'off' && shows.length > 1 ? `
-      <label class="live-show-pick">⭐ Für welche Show?
-        <select data-change="live-session">${shows.map((x) => `<option value="${esc(x.id)}" ${x.id === show?.id ? 'selected' : ''}>${esc(sessionText(event, x))}${x.liveAt ? ' ✓' : ''}</option>`).join('')}</select>
-      </label>` : show ? `<span class="lv-show">⭐ ${esc(sessionText(event, show))}${shows.length > 1 ? ` <span class="muted">(${shows.indexOf(show) + 1} von ${shows.length})</span>` : ''}</span>` : '';
+      <label class="live-show-pick">Für welche Show?
+        <select data-change="live-session">${shows.map((x) => `<option value="${esc(x.id)}" ${x.id === show?.id ? 'selected' : ''}>${esc(sessionText(event, x))}${x.liveAt ? ' (gespielt)' : ''}</option>`).join('')}</select>
+      </label>` : show ? `<span>${esc(sessionText(event, show))}${shows.length > 1 ? ` (${shows.indexOf(show) + 1} von ${shows.length})` : ''}</span>` : '';
 
   const endsAt = cueEndsAt(event);
   const isoAt = (ms) => esc(new Date(ms).toISOString());
@@ -185,34 +210,39 @@ export async function viewLive(id, mode) {
   const runtime = elapsed === null || (stale && !running) ? ''
     : stale ? `<div class="lv-clock lv-runtime"><span class="lv-k">Läuft seit</span><span class="mono">${esc(fmtDate(st.live.startedAt))}</span></div>`
       : `<div class="lv-clock lv-runtime"><span class="lv-k">${running ? 'Show läuft' : 'Dauer'}</span><span class="mono" ${running ? `data-since="${esc(st.live.startedAt)}"` : ''}>${running ? '' : esc(fmtElapsed(elapsed))}</span></div>`;
-  const head = `
+  const atBottom = barAtBottom();
+  const by = st.live.by && st.status !== 'off' ? `<span class="lv-by">Regie: ${esc(st.live.by.name)}</span>` : '';
+  const bar = `
     <div class="lv-bar">
-      <div class="lv-bar-main">
-        <a class="lv-back" href="#/veranstaltungen/${esc(event.id)}/ablauf" title="Ablauf bearbeiten" aria-label="Zurück zum Ablauf">←</a>
-        <div class="lv-titles">
-          <h1>${esc(event.title)}</h1>
-          <div class="lv-sub">${statusPill}${showLine}${st.live.by && st.status !== 'off' ? `<span class="muted lv-by">Regie: ${esc(st.live.by.name)}</span>` : ''}</div>
-        </div>
+      <a class="lv-btn lv-back" href="#/veranstaltungen/${esc(event.id)}/ablauf" title="Zurück zum Ablauf" aria-label="Zurück zum Ablauf">${icon('arrow-left')}</a>
+      <div class="lv-titles">
+        <h1>${esc(event.title)}</h1>
+        <div class="lv-sub">${[showLine, by].filter(Boolean).join('')}</div>
       </div>
+      ${statusPill}
+      ${ctx.canRegie() ? `<div class="lv-switch">
+        <a class="lv-tab ${regie ? '' : 'on'}" href="#/live/${esc(event.id)}">${icon('play')} Live-Ansicht</a>
+        <a class="lv-tab ${regie ? 'on' : ''}" href="#/live/${esc(event.id)}/regie">${icon('clapper')} Regie</a>
+      </div>` : ''}
       <div class="lv-clocks">
-        ${endsAt !== null ? `<div class="lv-clock lv-left" data-until="${esc(new Date(endsAt).toISOString())}" data-total="${cueSeconds(st.current)}"><span class="lv-k">${cueIcon(st.current)} Restzeit</span><span class="mono" data-until-text></span></div>` : ''}
-        <div class="lv-clock"><span class="lv-k">Uhrzeit</span><span class="mono" data-clock></span></div>
+        ${endsAt !== null ? `<div class="lv-clock lv-left" data-until="${esc(new Date(endsAt).toISOString())}" data-total="${cueSeconds(st.current)}"><span class="lv-k">Restzeit</span><span class="mono" data-until-text></span></div>` : ''}
         ${runtime}
-        <button class="lv-full-btn" type="button" data-action="live-fullscreen" title="${fullMode.on ? 'Vollbild beenden (Esc)' : 'Vollbild: alles Wichtige auf einen Blick'}" aria-pressed="${fullMode.on}">${icon(fullMode.on ? 'shrink' : 'expand')}<span>${fullMode.on ? 'Beenden' : 'Vollbild'}</span></button>
+        <div class="lv-clock lv-time"><span class="lv-k">Uhrzeit</span><span class="mono" data-clock></span></div>
       </div>
-    </div>
-    ${ctx.canRegie() ? `<div class="lv-switch">
-      <a class="lv-tab ${regie ? '' : 'on'}" href="#/live/${esc(event.id)}">${icon('monitor')} Live-Ansicht</a>
-      <a class="lv-tab ${regie ? 'on' : ''}" href="#/live/${esc(event.id)}/regie">${icon('clapper')} Regie</a>
-    </div>` : ''}
+      <div class="lv-tools">
+        <button class="lv-btn" type="button" data-action="live-bar-pos" aria-pressed="${atBottom}" title="${atBottom ? 'Leiste und Uhr wieder nach oben' : 'Leiste und Uhr nach unten, damit das Textbuch ganz oben steht'}">${icon(atBottom ? 'to-top' : 'to-bottom')}<span>${atBottom ? 'Nach oben' : 'Nach unten'}</span></button>
+        <button class="lv-btn" type="button" data-action="live-fullscreen" title="${fullMode.on ? 'Vollbild beenden (Esc)' : 'Vollbild: alles Wichtige auf einen Blick'}" aria-pressed="${fullMode.on}">${icon(fullMode.on ? 'shrink' : 'expand')}<span>${fullMode.on ? 'Beenden' : 'Vollbild'}</span></button>
+      </div>
+    </div>`;
+  const hints = `
     ${ctx.backend.kind === 'local' ? '<p class="muted small">Ohne Server läuft das Live-Script nur auf diesem Gerät (auch in anderen Tabs). Damit alle mitlesen, die App über den gemeinsamen Server öffnen.</p>' : ''}
     ${wantsRegie && !regie && ctx.user() ? '<p class="live-hint">Die Regie dürfen nur Admins und Mitglieder mit Regie-Recht führen. Ein Admin kann es dir unter Einstellungen › Benutzer geben. Hier siehst du die Live-Ansicht.</p>' : ''}
     ${stale && running ? `<p class="live-hint">Dieser Live-Lauf läuft schon seit ${esc(fmtDate(st.live.startedAt))}. Wahrscheinlich wurde er nach einer Probe nicht beendet.${regie ? ' Mit „Zurücksetzen“ startest du neu.' : ''}</p>` : ''}
-    ${offline ? '<p class="live-offline">Verbindung zum Server unterbrochen – wird neu verbunden …</p>' : ''}`;
+    ${offline ? '<p class="live-offline">Verbindung zum Server unterbrochen, wird neu verbunden …</p>' : ''}`;
 
   if (!event.cues.some((c) => !isSection(c))) {
-    return `<div class="live" id="live-view" data-event="${esc(event.id)}">${head}
-      <p class="empty">Für diese Veranstaltung gibt es noch kein Live-Script.
+    return `<div class="live" id="live-view" data-event="${esc(event.id)}">${bar}${hints}
+      <p class="empty">Für diese Veranstaltung gibt es noch keinen Ablauf.
       <a href="#/veranstaltungen/${esc(event.id)}/ablauf">Ablauf planen</a></p></div>`;
   }
 
@@ -220,8 +250,12 @@ export async function viewLive(id, mode) {
   const colors = cueColors(event.cues);
   const progress = `
     <div class="lv-progress" role="img" aria-label="${running ? `Baustein ${st.number} von ${st.total}` : LIVE_STATUS_LABEL[st.status]}">
-      ${event.cues.map((c, i) => (isSection(c) ? '<span class="lv-seg-gap"></span>'
-    : `<span class="lv-seg ${st.status === 'ended' || i < st.index ? 'done' : i === st.index && running ? 'now' : ''} ${isMine(c) ? 'mine' : ''} ${colors.has(c.id) ? 'has-color' : ''}" ${colors.has(c.id) ? `style="--cue-color: ${esc(colors.get(c.id))}"` : ''} title="${numbers.get(c.id)}. ${esc(c.title)}"></span>`)).join('')}
+      ${event.cues.map((c, i) => {
+    if (isSection(c)) return i ? '<span class="lv-seg-gap"></span>' : '';
+    const color = colors.get(c.id);
+    const state = st.status === 'ended' || i < st.index ? 'done' : i === st.index && running ? 'now' : '';
+    return `<span class="lv-seg ${state} ${isMine(c) ? 'mine' : ''} ${color ? 'has-color' : ''}" ${color ? `style="--cue-color: ${esc(color)}; --cue-ink: ${inkOn(color)}"` : ''} title="${numbers.get(c.id)}. ${esc(c.title)}"><span>${numbers.get(c.id)}</span></span>`;
+  }).join('')}
     </div>`;
 
   // Kleines Auswahlfeld statt einer ganzen Leiste – nimmt den anderen Monitoren keinen Platz weg.
@@ -229,7 +263,7 @@ export async function viewLive(id, mode) {
     <label class="lv-group-pick" title="Dieses Gerät für eine Gruppe (Tanz, Chor …) einstellen: Sie sieht dann immer, wann sie dran ist">
       <span class="sr-only">Gerät für eine Gruppe</span>
       <select data-change="live-group">
-        <option value="">👯 ${group ? 'Keine Gruppe (alle)' : 'Für Gruppe …'}</option>
+        <option value="">${group ? 'Keine Gruppe (alle)' : 'Für Gruppe …'}</option>
         ${groups.map((g) => `<option value="${esc(g)}" ${g === group ? 'selected' : ''}>${esc(g)}</option>`).join('')}
       </select>
     </label>` : '';
@@ -239,10 +273,11 @@ export async function viewLive(id, mode) {
     <div class="lv-teams" role="group" aria-label="Anweisungen für">
       ${availableTeams.length ? `<span class="lv-k">Anweisungen für</span>
       <div class="lv-chips">
-        <button class="chip ${teams.length ? '' : 'on'}" data-action="live-filter" data-value="">Alle Teams</button>
+        <button class="chip ${teams.length ? '' : 'on'}" data-action="live-filter" data-value=""><span>Alle<span class="d-only"> Teams</span></span></button>
         ${availableTeams.map((t) => `<button class="chip team-chip ${teams.some((x) => same(x, t)) ? 'on' : ''}" ${teamStyle(t)} data-action="live-filter" data-value="${esc(t)}">${esc(t)}</button>`).join('')}
       </div>` : ''}
       ${groupPick}
+      ${regie ? '<span class="regie-keys muted" title="Tastatur oder Presenter: Leertaste, → oder Bild↓ = nächster Baustein, ← oder Bild↑ = zurück, ↓ und ↑ = Zeile im Textbuch. Zeile oder Baustein antippen, um dorthin zu springen.">Leertaste: GO, Pfeile hoch und runter: Zeile im Textbuch</span>' : ''}
     </div>` : '';
 
   const cur = st.current;
@@ -284,55 +319,50 @@ export async function viewLive(id, mode) {
   const micLine = (cue, { small = false } = {}) => {
     const rows = cue && showMics ? micsInCue(event, cue) : [];
     if (!rows.length) return '';
-    return `<p class="lv-mics ${small ? 'small' : ''}"><span class="lv-k">🎙 Mikrofone</span> ${rows.map((r) => `<span class="lv-mic"><strong>${esc(micName(r))}</strong>${r.channel ? ` <span class="muted">K${esc(r.channel)}</span>` : ''} ${esc(wearerLabel(r))}</span>`).join('')}</p>`;
+    return `<p class="lv-mics ${small ? 'small' : ''}"><span class="lv-k">Mikrofone</span> ${rows.map((r) => `<span class="lv-mic"><strong>${esc(micName(r))}</strong>${r.channel ? ` <span class="muted">K${esc(r.channel)}</span>` : ''} ${esc(wearerLabel(r))}</span>`).join('')}</p>`;
   };
 
   const nowCard = running && cur ? `
     <section class="lv-card lv-now ${mineNow ? 'mine' : ''}">
-      <div class="lv-card-head">
-        <span class="lv-tag lv-tag-now">Jetzt</span>
-        ${crumbOf(st.index)}
-        <span class="lv-count">${st.number} / ${st.total}</span>
-      </div>
       <div class="lv-now-title">
         <span class="lv-num">${st.number}</span>
         <div class="lv-now-name">
-          <h2>${cueIcon(cur)} ${esc(cur.title)}</h2>
-          ${cueTimeText(cur, times[st.index]) ? `<p class="muted small">Geplant ${esc(cueTimeText(cur, times[st.index]))}</p>` : ''}
+          <p class="lv-now-meta"><span class="lv-tag lv-tag-now">Jetzt</span> ${[crumbOf(st.index), `<span>${st.number} von ${st.total}</span>`, cueTimeText(cur, times[st.index]) ? `<span class="lv-planned">Geplant ${esc(cueTimeText(cur, times[st.index]))}</span>` : ''].filter(Boolean).join('')}</p>
+          <h2>${esc(cur.title)}</h2>
         </div>
         ${timer(st.live.cueStartedAt, cur)}
       </div>
-      ${cur.notes ? `<p class="lv-notes">ℹ︎ ${esc(cur.notes)}</p>` : ''}
+      ${cur.notes ? `<p class="lv-notes">${icon('info')}<span>${esc(cur.notes)}</span></p>` : ''}
       ${groupsHtml(cur) ? `<p class="lv-groups-line">${groupsHtml(cur)}</p>` : ''}
       ${micLine(cur)}
       ${cur.blocks.length && !group ? `
         <div class="lv-actions">
-          ${teams.length ? `<p class="lv-k">${myBlocksNow.length ? `Deine Anweisungen · ${esc(teams.join(', '))}` : `Nichts für ${esc(teams.join(', '))} zu Beginn`}</p>` : '<p class="lv-k">Anweisungen</p>'}
+          ${teams.length ? `<p class="lv-k">${myBlocksNow.length ? `Deine Anweisungen, ${esc(teams.join(', '))}` : `Nichts für ${esc(teams.join(', '))} zu Beginn`}</p>` : '<p class="lv-k">Anweisungen</p>'}
           ${cueBlocksHtml(cur, { teams, big: true })}
         </div>` : ''}
-      ${techAhead ? `<p class="lv-ahead" ${teamStyle(techAhead.team)}><span class="lv-k">Gleich für dich</span> ${teamPill(techAhead.team)} ${techAhead.ref ? `<span class="cue-ref">${esc(techAhead.ref)}</span>` : ''} <strong>${esc(techAhead.text)}</strong> <span class="muted">${techAheadIn === 0 ? 'als Nächstes im Text' : `nach ${plural(techAheadIn, 'Zeile', 'Zeilen')}`}</span></p>` : ''}
+      ${techAhead ? `<p class="lv-ahead"><span class="lv-ahead-k">Gleich für dich</span> ${teamPill(techAhead.team)} ${techAhead.ref ? `<span class="cue-ref">${esc(techAhead.ref)}</span>` : ''} <strong>${esc(techAhead.text)}</strong> <span class="lv-ahead-in">${techAheadIn === 0 ? 'als Nächstes im Text' : `nach ${plural(techAheadIn, 'Zeile', 'Zeilen')}`}</span></p>` : ''}
       ${cur.lines.length ? `
         <div class="lv-script">
-          <div class="lv-script-head"><span class="lv-k">Textbuch</span><span class="muted small">${posText || linesSummary(cur.lines)}</span></div>
+          <div class="lv-script-head"><span class="lv-k">Textbuch${regie ? '<span class="d-only">, Zeile zum Springen antippen</span>' : ''}</span><span class="muted">${posText || linesSummary(cur.lines)}</span></div>
           <div class="script-scroll" data-script-scroll data-cue="${esc(cur.id)}">
-            ${st.lineIndex < 0 ? '<p class="muted small script-start">▸ Szene beginnt</p>' : ''}
+            ${st.lineIndex < 0 ? '<p class="muted small script-start">Szene beginnt</p>' : ''}
             ${scriptLinesHtml(cur.lines, { teams: group ? ['\u0000'] : teams, current: st.lineIndex, clickable: regie, big: true, micOf })}
           </div>
         </div>` : ''}
     </section>` : st.status === 'ended' ? `
     <section class="lv-card lv-now ended">
       <div class="lv-card-head"><span class="lv-tag">Beendet</span></div>
-      <h2>🏁 Alle ${st.total} Bausteine durch</h2>
+      <h2>Alle ${st.total} Bausteine durch</h2>
       ${nextShow ? `
       <p class="muted">Danke an alle! Nächste Show: <strong>${esc(sessionText(event, nextShow))}</strong>.</p>
-      ${regie ? `<p><button class="btn primary" data-action="live-next-show" data-session="${esc(nextShow.id)}">⭐ ${esc(sessionTitle(event, nextShow))} vorbereiten</button></p>` : ''}` : `
+      ${regie ? `<p><button class="btn primary" data-action="live-next-show" data-session="${esc(nextShow.id)}">${esc(sessionTitle(event, nextShow))} vorbereiten</button></p>` : ''}` : `
       <p class="muted">Danke an alle! Jetzt geht es an den Abbau und die Rückkontrolle.</p>
       <p><a class="btn" href="#/veranstaltungen/${esc(event.id)}/rueckkontrolle">Zur Rückkontrolle</a></p>`}
     </section>` : `
     <section class="lv-card lv-now waiting">
       <div class="lv-card-head"><span class="lv-tag">Bereit</span></div>
       <h2>Gleich geht’s los</h2>
-      <p class="muted">${regie ? 'Mit „Start“ beginnt das Live-Script beim ersten Baustein.' : 'Sobald die Regie startet, steht hier, was gerade passiert – und daneben, was als Nächstes kommt.'}</p>
+      <p class="muted">${regie ? 'Mit „Start“ beginnt das Live-Script beim ersten Baustein.' : 'Sobald die Regie startet, steht hier, was gerade passiert, und daneben, was als Nächstes kommt.'}</p>
       ${times.find((t) => t.time && !t.estimated) ? `<p class="lv-start">Beginn geplant <strong class="mono">${esc(times.find((t) => t.time && !t.estimated).time)}</strong></p>` : ''}
     </section>`;
 
@@ -343,21 +373,21 @@ export async function viewLive(id, mode) {
   const nextCard = upcoming ? `
     <section class="lv-card lv-next ${upMine ? 'mine' : ''}">
       <div class="lv-card-head">
-        <span class="lv-tag ${upMine ? 'lv-tag-standby' : ''}">${upMine ? (group ? 'Achtung · Gleich ihr' : 'Achtung · Standby') : st.status === 'off' ? 'Als Erstes' : 'Als Nächstes'}</span>
+        <span class="lv-tag ${upMine ? 'lv-tag-standby' : ''}">${upMine ? (group ? 'Achtung, gleich ihr' : 'Achtung, Standby') : st.status === 'off' ? 'Als Erstes' : 'Als Nächstes'}</span>
         ${crumbOf(upIndex)}
         ${cueTimeText(upcoming, times[upIndex]) ? `<span class="muted small lv-count">${esc(cueTimeText(upcoming, times[upIndex]))}</span>` : ''}
       </div>
-      <h3><span class="lv-num small">${numbers.get(upcoming.id)}</span> ${cueIcon(upcoming)} ${esc(upcoming.title)}</h3>
+      <h3><span class="lv-num small">${numbers.get(upcoming.id)}</span> ${cueIcon(upcoming)} <span>${esc(upcoming.title)}</span></h3>
       ${upAt !== null ? `<p class="lv-eta" data-until="${isoAt(upAt)}" data-total="${cueSeconds(cur) ?? ''}" data-late="jeden Moment"><span class="lv-k" data-until-label="Beginnt in ca." data-late-label="Beginnt">Beginnt in ca.</span> <strong class="mono" data-until-text></strong></p>` : ''}
-      ${upcoming.notes ? `<p class="lv-notes small">ℹ︎ ${esc(upcoming.notes)}</p>` : ''}
+      ${upcoming.notes ? `<p class="lv-notes small">${icon('info')}<span>${esc(upcoming.notes)}</span></p>` : ''}
       ${groupsHtml(upcoming) ? `<p class="lv-groups-line small">${groupsHtml(upcoming)}</p>` : ''}
       ${micLine(upcoming, { small: true })}
       ${group ? '' : cueBlocksHtml(upcoming, { teams })}
-      ${upcoming.lines.length ? `<p class="muted small">📜 ${esc(linesSummary(upcoming.lines))}${teams.length && techLinesFor(upcoming, teams).length ? ` · ${plural(techLinesFor(upcoming, teams).length, 'Einsatz', 'Einsätze')} für dich im Text` : ''}</p>` : ''}
+      ${upcoming.lines.length ? `<p class="muted small">Textbuch: ${esc(linesSummary(upcoming.lines))}${teams.length && techLinesFor(upcoming, teams).length ? `, ${plural(techLinesFor(upcoming, teams).length, 'Einsatz', 'Einsätze')} für dich im Text` : ''}</p>` : ''}
     </section>` : running ? `
     <section class="lv-card lv-next">
       <div class="lv-card-head"><span class="lv-tag">Als Nächstes</span></div>
-      <h3>🏁 Ende</h3>
+      <h3>Ende</h3>
       <p class="muted small">Das ist der letzte Baustein.</p>
     </section>` : '';
 
@@ -367,9 +397,10 @@ export async function viewLive(id, mode) {
     const myNext = nextCueFor(event, st.status === 'off' ? -1 : st.index, teams);
     if (myNext && myNext.index > upIndex) {
       const myAt = running ? startsAt(event, myNext.index) : null;
-      myNextHtml = `<section class="lv-card lv-mine" ${teamStyle(teams[0])}>
-        <div class="lv-card-head"><span class="lv-tag">Dein nächster Einsatz</span><span class="lv-count">in ${plural(myNext.distance, 'Baustein', 'Bausteinen')}${myAt !== null ? ` · <span data-until="${isoAt(myAt)}" data-late="gleich"><span data-until-label="ca." data-late-label="">ca.</span> <span class="mono" data-until-text></span></span>` : ''}</span></div>
-        <p><strong>${numbers.get(myNext.cue.id)}. ${esc(myNext.cue.title)}</strong>${cueTimeText(myNext.cue, times[myNext.index]) ? ` <span class="muted small">· ${esc(cueTimeText(myNext.cue, times[myNext.index]))}</span>` : ''}</p>
+      myNextHtml = `<section class="lv-card lv-mine">
+        <div class="lv-card-head"><span class="lv-tag lv-tag-standby">Dein nächster Einsatz</span><span class="lv-count">in ${plural(myNext.distance, 'Baustein', 'Bausteinen')}${myAt !== null ? `, <span data-until="${isoAt(myAt)}" data-late="gleich"><span data-until-label="ca." data-late-label="">ca.</span> <span class="mono" data-until-text></span></span>` : ''}</span></div>
+        <h3><span class="lv-num small">${numbers.get(myNext.cue.id)}</span> ${cueIcon(myNext.cue)} <span>${esc(myNext.cue.title)}</span></h3>
+        ${cueTimeText(myNext.cue, times[myNext.index]) ? `<p class="muted small">${esc(cueTimeText(myNext.cue, times[myNext.index]))}</p>` : ''}
         ${cueBlocksHtml(myNext.cue, { teams })}
       </section>`;
     } else if (!myNext && !mineNow && !(showMics && teams.every(isMicTeam))) {
@@ -380,34 +411,33 @@ export async function viewLive(id, mode) {
   // Danach: die nächsten paar Bausteine als kurze Liste.
   const later = [];
   if (st.status !== 'ended') {
-    for (let i = Math.max(upIndex, 0) + 1; i < event.cues.length && later.length < 4; i++) if (!isSection(event.cues[i])) later.push(i);
+    for (let i = Math.max(upIndex, 0) + 1; i < event.cues.length && later.length < 6; i++) if (!isSection(event.cues[i])) later.push(i);
   }
   const laterHtml = upcoming && later.length ? `
     <section class="lv-card lv-later">
-      <div class="lv-card-head"><span class="lv-tag">Danach</span></div>
-      <ol class="lv-rows">${later.map((i) => rowHtml(event.cues[i], i, { numbers, times, teams, colors, isMine, compact: true })).join('')}</ol>
+      <div class="lv-card-head"><h4>Danach</h4><button class="more" data-action="live-show-all">Ganzer Ablauf</button></div>
+      <ol class="lv-rows">${later.map((i) => rowHtml(event.cues[i], i, { numbers, times, teams, colors, isMine, regie, compact: true })).join('')}</ol>
     </section>` : '';
 
   const controls = regie ? `
     <div class="regie-bar">
-      <button class="btn regie-prev" data-action="live-prev" ${st.status === 'off' ? 'disabled' : ''}>◀ Zurück</button>
+      ${running && pos?.total ? `
+      <div class="regie-lines">
+        <button class="btn" data-action="live-prev-line" ${pos.hasPrev ? '' : 'disabled'}>${icon('up')} Zeile zurück</button>
+        <button class="btn" data-action="live-next-line" ${pos.hasNext ? '' : 'disabled'}>${icon('down')} Nächste Zeile</button>
+      </div>` : ''}
+      <button class="btn regie-prev" data-action="live-prev" ${st.status === 'off' ? 'disabled' : ''}>${icon('arrow-left')} Zurück</button>
       <button class="btn primary regie-go" data-action="live-next" ${st.status === 'ended' ? 'disabled' : ''}>
-        <span class="go-main">${st.status === 'off' ? '▶ Start' : st.next ? 'GO ▶' : '🏁 Beenden'}</span>
-        ${st.status !== 'ended' ? `<span class="go-sub">${st.next ? `${numbers.get(st.next.id)}. ${esc(st.next.title)}` : 'letzter Baustein'}</span>` : ''}
+        <span class="go-main">${st.status === 'off' ? 'Start' : st.next ? 'GO' : 'Beenden'}</span>
+        ${st.status !== 'ended' ? `<span class="go-sub">${st.next ? `${numbers.get(st.next.id)} ${esc(st.next.title)}` : 'letzter Baustein'}</span>` : ''}
       </button>
+      ${st.status === 'off' ? '' : `
       <div class="regie-more">
-        ${running && cueSeconds(cur) ? '<button class="btn small" data-action="live-timer" title="Restzeit ab jetzt neu zählen – z. B. wenn die Musik erst nach dem GO gestartet wurde">⟲ Zeit neu</button>' : ''}
-        ${running ? '<button class="btn small" data-action="live-stop">Beenden</button>' : ''}
-        ${st.status !== 'off' ? '<button class="btn small" data-action="live-reset">Zurücksetzen</button>' : ''}
-      </div>
-    </div>
-    ${running && pos?.total ? `
-    <div class="regie-lines">
-      <button class="btn" data-action="live-prev-line" ${pos.hasPrev ? '' : 'disabled'}>▲ Zeile zurück</button>
-      <span class="muted small">Textbuch: ${pos.number ? `Zeile ${pos.number} von ${pos.total}` : `${plural(pos.total, 'Zeile', 'Zeilen')} – noch nicht begonnen`}</span>
-      <button class="btn" data-action="live-next-line" ${pos.hasNext ? '' : 'disabled'}>▼ Nächste Zeile</button>
-    </div>` : ''}
-    <p class="muted small regie-keys">Tastatur oder Presenter: Leertaste, → oder Bild↓ = nächster Baustein · ← oder Bild↑ = zurück · ↓/↑ = Zeile im Textbuch (nur Text und Regieanweisungen, Technik-Zeilen werden übersprungen). Zeile oder Baustein antippen, um dorthin zu springen.</p>`
+        ${running ? `<button class="btn" data-action="live-timer" ${cueSeconds(cur) ? '' : 'disabled'} title="Restzeit ab jetzt neu zählen, z. B. wenn die Musik erst nach dem GO gestartet wurde">${icon('rotate')} <span>Zeit neu<span class="d-only"> starten</span></span></button>` : ''}
+        <button class="btn" data-action="live-reset">Zurücksetzen</button>
+        ${running ? '<button class="btn danger" data-action="live-stop">Beenden</button>' : ''}
+      </div>`}
+    </div>`
     : wantsRegie && !ctx.user() ? loginHint('Für die Regie') : '';
 
   // Ganzer Ablauf: kompakte Liste, nach Akten gegliedert, Erledigtes eingeklappt.
@@ -428,44 +458,50 @@ export async function viewLive(id, mode) {
   // Nach dem Einsetzen scrollt der Textbuch-Kasten (Ereignis „tag:rendered“, siehe initLive).
   setTimeout(tick, 0);
 
+  // Alles, was der Knopf „Nach unten“ bzw. „Nach oben“ verschiebt.
+  const teamRow = group ? '' : teamBar;
+  const top = `<div class="lv-top">${atBottom ? `${teamRow}${progress}${bar}` : `${bar}${progress}${teamRow}`}</div>`;
   return `
-    <div class="live ${regie ? 'regie' : ''} ${teams.length ? 'lv-teams-on' : ''} ${group ? 'lv-group-on' : ''}" id="live-view" data-event="${esc(event.id)}" data-marker="${esc(liveMarker(event))}" data-line="${esc(st.line?.id ?? '')}" data-has-lines="${cur?.lines.some(isStageLine) ? 'yes' : ''}">
-      ${head}
-      ${progress}
-      ${controls}
-      ${teamBar}
-      <div class="lv-grid">
-        <div class="lv-col-main">${nowCard}</div>
-        <div class="lv-col-side">${nextCard}${myNextHtml}${laterHtml}</div>
+    <div class="live ${regie ? 'regie' : ''} ${atBottom ? 'bar-bottom' : ''} ${teams.length ? 'lv-teams-on' : ''} ${group ? 'lv-group-on' : ''}" id="live-view" data-event="${esc(event.id)}" data-marker="${esc(liveMarker(event))}" data-line="${esc(st.line?.id ?? '')}" data-has-lines="${cur?.lines.some(isStageLine) ? 'yes' : ''}">
+      <div class="lv-screen">
+        ${atBottom ? '' : top}
+        ${hints}
+        ${group ? teamBar : ''}
+        <div class="lv-grid ${running && cur?.lines.length ? 'fills' : ''}">
+          <div class="lv-col-main">${nowCard}</div>
+          <div class="lv-col-side">${nextCard}${myNextHtml}${laterHtml}</div>
+        </div>
       </div>
-      <section class="lv-rundown">
+      <section class="lv-rundown" id="lv-rundown">
         <div class="lv-rundown-head">
-          <h3>Ablauf</h3>
-          ${doneCount > 3 ? `<button class="link small" data-action="live-toggle-done">${showDone ? 'Erledigte ausblenden' : `✓ ${plural(doneCount, 'erledigter Baustein', 'erledigte Bausteine')} – anzeigen`}</button>` : ''}
+          <h2>Ganzer Ablauf</h2>
+          <span class="muted">${plural(st.total, 'Baustein', 'Bausteine')}</span>
+          ${doneCount > 3 ? `<button class="more" data-action="live-toggle-done">${showDone ? 'Erledigte ausblenden' : `${plural(doneCount, 'erledigten Baustein', 'erledigte Bausteine')} anzeigen`}</button>` : ''}
         </div>
         <ol class="lv-rows lv-list">${list}</ol>
       </section>
+      ${atBottom || controls ? `<div class="lv-dock">${atBottom ? top : ''}${controls}</div>` : ''}
     </div>`;
 }
 
-/** Eine Zeile im Ablauf: Nr · Zeit · Titel (+ eigene Anweisungen) · Teams · Dauer */
+/** Eine Zeile im Ablauf: Nr, Zeit, Titel (+ eigene Anweisungen), Teams, Dauer */
 function rowHtml(cue, i, { numbers, times, teams, colors, isMine, done = false, current = false, regie = false, compact = false }) {
   const mine = isMine(cue);
   const myBlocks = teams.length ? blocksFor(cue, teams) : [];
   const t = times[i];
   return `
-    <li class="lv-row ${done ? 'is-done' : ''} ${current ? 'is-current' : ''} ${mine ? 'mine' : ''} ${colors?.has(cue.id) ? 'has-color' : ''}" ${colors?.has(cue.id) ? `style="--cue-color: ${esc(colors.get(cue.id))}"` : ''} data-cue="${esc(cue.id)}">
+    <li class="lv-row ${compact ? 'compact' : ''} ${regie ? 'can-go' : ''} ${done ? 'is-done' : ''} ${current ? 'is-current' : ''} ${mine ? 'mine' : ''} ${colors?.has(cue.id) ? 'has-color' : ''}" ${colors?.has(cue.id) ? `style="--cue-color: ${esc(colors.get(cue.id))}"` : ''} data-cue="${esc(cue.id)}">
       <span class="lv-row-num">${numbers.get(cue.id)}</span>
       <span class="lv-row-time mono">${t?.time ? `${t.estimated ? '~' : ''}${esc(t.time)}` : ''}</span>
       <span class="lv-row-main">
-        <span class="lv-row-title">${cueIcon(cue)} ${esc(cue.title)}${current ? ' <span class="pill pill-live">Jetzt</span>' : ''}</span>
-        ${!compact && myBlocks.length ? `<span class="lv-row-mine">${myBlocks.map((b) => `${b.ref ? `<span class="cue-ref">${esc(b.ref)}</span> ` : ''}${esc(b.text)}`).join(' · ')}</span>` : ''}
+        <span class="lv-row-title">${compact ? '' : cueIcon(cue)}<span>${esc(cue.title)}</span></span>
+        ${!compact && myBlocks.length ? `<span class="lv-row-mine">${myBlocks.map((b) => `${b.ref ? `<span class="cue-ref">${esc(b.ref)}</span> ` : ''}${esc(b.text)}`).join(', ')}</span>` : ''}
         ${!compact && cue.notes && !done ? `<span class="lv-row-notes muted small">${esc(cue.notes)}</span>` : ''}
         ${!compact && !done && groupsHtml(cue) ? `<span class="lv-row-groups small">${groupsHtml(cue)}</span>` : ''}
       </span>
-      <span class="lv-row-teams">${teamDots(cue, teams)}</span>
+      <span class="lv-row-teams">${teamMarks(cue, teams)}</span>
       <span class="lv-row-dur muted small mono">${esc(durationText(cueSeconds(cue), { short: true }))}</span>
-      ${regie && !current && !compact ? '<button class="btn small lv-row-go" data-action="live-goto" title="Hierhin springen">▶</button>' : ''}
+      ${regie ? `<button class="seg ghost lv-row-go" data-action="live-goto" title="Hierhin springen" aria-label="Zu Baustein ${numbers.get(cue.id)} springen" ${current ? 'disabled' : ''}>${icon('play')}</button>` : ''}
     </li>`;
 }
 
@@ -485,7 +521,7 @@ function groupBanner(event, group, st, { numbers, times, groupPick }) {
   let side = '';
   if (!g) {
     state = 'done';
-    main = st.status === 'ended' ? 'Die Show ist vorbei – danke!' : 'Kein Auftritt mehr – danke!';
+    main = st.status === 'ended' ? 'Die Show ist vorbei, danke!' : 'Kein Auftritt mehr, danke!';
   } else if (g.now) {
     state = 'now';
     main = `Ihr seid dran! <span class="lv-gb-cue">${cueName(g.cue)}</span>`;
@@ -496,7 +532,7 @@ function groupBanner(event, group, st, { numbers, times, groupPick }) {
     const next = running ? g.distance <= 1 : g.distance === 0;
     state = next ? 'next' : g.distance === 2 ? 'soon' : 'wait';
     main = next
-      ? `Als Nächstes seid ihr dran – bereit machen! <span class="lv-gb-cue">${cueName(g.cue)}</span>`
+      ? `Als Nächstes seid ihr dran, bereit machen! <span class="lv-gb-cue">${cueName(g.cue)}</span>`
       : `${running ? 'Euer Auftritt' : 'Euer erster Auftritt'}: <span class="lv-gb-cue">${cueName(g.cue)}</span>`;
     const planned = !running && times[g.index]?.time ? `geplant ${times[g.index].estimated ? 'ca. ' : ''}${esc(times[g.index].time)}` : '';
     side = [
@@ -507,7 +543,7 @@ function groupBanner(event, group, st, { numbers, times, groupPick }) {
   }
   return `
     <section class="lv-gbanner lv-gb-${state}" aria-live="polite">
-      <span class="lv-gb-name">👯 ${esc(group)}</span>
+      <span class="lv-gb-name">${icon('users')} ${esc(group)}</span>
       <p class="lv-gb-main">${main}${g?.later ? `<span class="lv-gb-later muted small">Danach noch ${plural(g.later, 'Auftritt', 'Auftritte')}</span>` : ''}</p>
       ${side ? `<div class="lv-gb-side">${side}</div>` : ''}
       ${groupPick}
@@ -701,6 +737,15 @@ registerActions({
     ctx.render();
   },
   'live-toggle-done': () => { showDone = !showDone; ctx.render(); },
+  'live-bar-pos': () => {
+    const next = barAtBottom() ? 'oben' : 'unten';
+    try { localStorage.setItem(posKey(), next); } catch { /* egal */ }
+    ctx.render();
+  },
+  'live-show-all': async () => {
+    if (fullMode.on) { await setFullMode(false); await ctx.render(); }
+    $('#lv-rundown')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
   'live-fullscreen': () => setFullMode(!fullMode.on),
   'live-next': () => control('next'),
   'live-prev': () => control('prev'),

@@ -89,7 +89,7 @@ export function addToShift(shift, user, ts) {
 export function shiftNotification(event, { reminder = false, dateText = event.date } = {}) {
   const sum = shiftSummary(event);
   const multi = (event.sessions?.length ?? 0) > 0;
-  const when = [dateText, !multi && event.time ? `${event.time} Uhr` : '', event.location].filter(Boolean).join(' · ');
+  const when = [dateText, !multi && event.time ? `${event.time} Uhr` : '', event.location].filter(Boolean).join(', ');
   const wanted = sum.needed
     ? (sum.open ? `Gesucht: ${openRolesText(event)}` : 'Alle Plätze sind besetzt.')
     : '';
