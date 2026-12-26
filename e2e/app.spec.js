@@ -68,6 +68,7 @@ test('Veranstaltung und Ablauf anlegen, nichts geht beim Schließen verloren', a
 
   // Gespeichert: kein Entwurf mehr. Ohne Änderung schließt Esc sofort.
   await main(page).locator('[data-action="add-cue"][data-type="programm"]').click();
+  await expect(cue).toBeVisible();
   await expect(cue.locator('.draft-offer')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(cue).toBeHidden();
@@ -80,6 +81,7 @@ test('Veranstaltung und Ablauf anlegen, nichts geht beim Schließen verloren', a
   await ask.getByRole('button', { name: 'Verwerfen' }).click();
   await expect(cue).toBeHidden();
   await main(page).locator('[data-action="add-cue"][data-type="programm"]').click();
+  await expect(cue).toBeVisible();
   await expect(cue.locator('.draft-offer')).toHaveCount(0);
 });
 
