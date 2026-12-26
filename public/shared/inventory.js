@@ -47,7 +47,8 @@
 
 import { hashPassword, verifyPassword, needsRehash, randomHex, sha256 } from './auth.js';
 import { GUIDE_ID, GUIDE_REVISION, guideArticle } from './guide.js';
-import { sanitizeCue, emptyLive, applyLiveAction, MAX_CUES, liveState } from './script.js';
+import { sanitizeCue, emptyLive, applyLiveAction, MAX_CUES, liveState, isSection } from './script.js';
+import { recordRun, runTimes } from './runs.js';
 import { readAblauf, exportAblauf, cueToExchange } from './ablauf.js';
 import { sanitizeShifts as checkShifts, addToShift as addShiftPerson } from './shifts.js';
 import { sanitizeSessions as checkSessions, applySessionDates, showFor, sessionText, sessionTitle } from './sessions.js';
@@ -98,6 +99,14 @@ export const MAX_IMAGES_PER_ITEM = 12;
 
 export const MAX_ATTACHMENTS_PER_ARTICLE = 20;
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024; // 25 MB pro Datei
+export const MAX_ATTACHMENTS_PER_EVENT = 40;
+export const MAX_EVENT_FILE_BYTES = 100 * 1024 * 1024; // Playbacks (WAV), Videos und Präsentationen sind größer
+
+/** Woran Dateien hängen können, und wie viele wie große. */
+export const ATTACHMENT_OWNERS = {
+  article: { list: 'articles', label: 'Anleitung', count: MAX_ATTACHMENTS_PER_ARTICLE, bytes: MAX_ATTACHMENT_BYTES },
+  event: { list: 'events', label: 'Veranstaltung', count: MAX_ATTACHMENTS_PER_EVENT, bytes: MAX_EVENT_FILE_BYTES },
+};
 
 // Dateitypen, die die App direkt anzeigen kann. Alles andere (z. B. Szenen-
 // Dateien vom Mischpult) lässt sich trotzdem anhängen und herunterladen.
@@ -137,7 +146,8 @@ export function sanitizeFileName(name) {
 export const SUGGESTED_TEAMS = ['Licht', 'Ton', 'Mikros', 'Stage', 'Video', 'Leitung'];
 const MAX_TEAMS = 10;
 
-const SESSION_DAYS = 30;
+/** So lange bleibt man angemeldet, gerechnet ab der letzten Benutzung. */
+export const SESSION_DAYS = 30;
 // Gilt nur für neue Passwörter; bestehende kürzere funktionieren weiter.
 export const MIN_PASSWORD = 8;
 const MAX_HISTORY = 5000;
@@ -611,10 +621,21 @@ export class InventoryService {
   constructor(store, { actor } = {}) {
     this.store = store;
     this.actor = actor ?? (() => null);
+    this.extending = new Map(); // laufende Verlängerungen von Anmeldungen
   }
 
+  /**
+   * Der aktuelle Stand NUR zum Lesen. Der Server-Speicher gibt ihn ohne Kopie
+   * heraus (peek), das spart bei jeder Anfrage viel Zeit. Deshalb: nichts daran
+   * ändern, auch nicht sortieren – vorher kopieren.
+   */
+  #peek() { return this.store.peek ? this.store.peek() : this.store.read(); }
+
+  /** Ein einzelner Datensatz als eigene Kopie. */
+  #copy(record) { return this.store.peek ? structuredClone(record) : record; }
+
   async revision() {
-    return (await this.store.read()).revision;
+    return (await this.#peek()).revision;
   }
 
   // ---------- Rechte ----------
@@ -671,7 +692,7 @@ export class InventoryService {
   // ======================= Anmeldung & Benutzer =======================
 
   async hasUsers() {
-    return (await this.store.read()).users.length > 0;
+    return (await this.#peek()).users.length > 0;
   }
 
   /** Ganz am Anfang: Den ersten Benutzer (Admin) anlegen. */
@@ -709,25 +730,43 @@ export class InventoryService {
       if (rehash) { const u = data.users.find((x) => x.id === user.id); if (u) u.password = rehash; }
       data.sessions = data.sessions.filter((s) => s.expiresAt > ts);
       data.sessions.push({ tokenHash, userId: user.id, createdAt: new Date(ts).toISOString(), expiresAt: ts + SESSION_DAYS * 86400000 });
-    });
+    }, { quiet: true });
     return { token, user: publicUser(user) };
   }
 
   async logout(token) {
     if (!token) return { ok: true };
     const tokenHash = await sha256(token);
-    await this.store.transaction((data) => { data.sessions = data.sessions.filter((s) => s.tokenHash !== tokenHash); });
+    await this.store.transaction((data) => { data.sessions = data.sessions.filter((s) => s.tokenHash !== tokenHash); }, { quiet: true });
     return { ok: true };
   }
 
-  /** Wer gehört zu diesem Token? -> Benutzer oder null */
-  async userForToken(token) {
+  /**
+   * Wer gehört zu diesem Token? -> Benutzer oder null.
+   * `onExtend` wird aufgerufen, wenn die Anmeldung dabei verlängert wurde.
+   */
+  async userForToken(token, { onExtend } = {}) {
     if (!token) return null;
     const tokenHash = await sha256(token);
-    const data = await this.store.read();
+    const data = await this.#peek();
     const session = data.sessions.find((s) => s.tokenHash === tokenHash && s.expiresAt > Date.now());
     const user = session && data.users.find((u) => u.id === session.userId && u.active);
+    if (!user) return null;
+    // Wer die App benutzt, bleibt angemeldet: höchstens einmal am Tag verlängern.
+    if (session.expiresAt - Date.now() < (SESSION_DAYS - 1) * 86400000) await this.#extendSession(tokenHash).then(() => onExtend?.(), () => {});
     return publicUser(user);
+  }
+
+  /** Anmeldung ab jetzt wieder volle 30 Tage gültig. */
+  #extendSession(tokenHash) {
+    // Beim Öffnen der App kommen viele Anfragen gleichzeitig: nur einmal speichern.
+    if (!this.extending.has(tokenHash)) {
+      this.extending.set(tokenHash, this.store.transaction((data) => {
+        const s = data.sessions.find((x) => x.tokenHash === tokenHash);
+        if (s) s.expiresAt = Date.now() + SESSION_DAYS * 86400000;
+      }, { quiet: true }).finally(() => this.extending.delete(tokenHash)));
+    }
+    return this.extending.get(tokenHash);
   }
 
   async listUsers() {
@@ -829,7 +868,7 @@ export class InventoryService {
   /** Neueste zuerst. `entityId`: nur Einträge zu diesem Gerät/Ort/dieser Veranstaltung. */
   async listHistory({ entityId, limit = 100, before } = {}) {
     await this.#requireLogin();
-    const { history } = await this.store.read();
+    const { history } = await this.#peek();
     const out = [];
     for (let i = history.length - 1; i >= 0 && out.length < Number(limit); i--) {
       const h = history[i];
@@ -843,7 +882,7 @@ export class InventoryService {
   // ======================= Lager =======================
 
   async listLocations() {
-    return (await this.store.read()).locations;
+    return (await this.#peek()).locations;
   }
 
   async createLocation(input = {}) {
@@ -910,12 +949,12 @@ export class InventoryService {
   // ======================= Inventar =======================
 
   async listItems() {
-    const { items } = await this.store.read();
-    return items.sort((a, b) => a.category.localeCompare(b.category, 'de') || a.name.localeCompare(b.name, 'de'));
+    const { items } = await this.#peek();
+    return [...items].sort((a, b) => a.category.localeCompare(b.category, 'de') || a.name.localeCompare(b.name, 'de'));
   }
 
   async getItem(id) {
-    return find((await this.store.read()).items, id, 'Eintrag');
+    return this.#copy(find((await this.#peek()).items, id, 'Eintrag'));
   }
 
   async createItem(input) {
@@ -1089,12 +1128,17 @@ export class InventoryService {
 
   /** Neueste/kommende zuerst. */
   async listEvents() {
-    const { events } = await this.store.read();
-    return events.sort((a, b) => (b.date || b.createdAt).localeCompare(a.date || a.createdAt));
+    return (await this.eventsSnapshot()).events;
+  }
+
+  /** Alle Veranstaltungen und die Revision, zu der sie gehören (für den Server). */
+  async eventsSnapshot() {
+    const { events, revision } = await this.#peek();
+    return { revision, events: [...events].sort((a, b) => (b.date || b.createdAt).localeCompare(a.date || a.createdAt)) };
   }
 
   async getEvent(id) {
-    return find((await this.store.read()).events, id, 'Veranstaltung');
+    return this.#copy(find((await this.#peek()).events, id, 'Veranstaltung'));
   }
 
   /** `itemIds` (optional): Geräte, die gleich mit eingeplant werden. */
@@ -1474,18 +1518,45 @@ export class InventoryService {
     });
   }
 
-  /** Schiebt einen Baustein an eine neue Stelle (0 = ganz oben). */
-  async moveCue(eventId, cueId, toIndex) {
+  /**
+   * Schiebt einen Baustein an eine neue Stelle. `to` ist entweder die Nummer
+   * (0 = ganz oben) oder { beforeId, withSection }: vor diesen Baustein, ohne
+   * `beforeId` ans Ende. `withSection`: ein Akt nimmt alle seine Bausteine mit.
+   */
+  async moveCue(eventId, cueId, to) {
+    if (to && typeof to === 'object') return this.#moveCueBefore(eventId, cueId, to);
+    const toIndex = to;
     const user = await this.#requireUser();
     return this.store.transaction((data) => {
       const event = find(data.events, eventId, 'Veranstaltung');
       const from = event.cues.findIndex((c) => c.id === cueId);
       if (from < 0) throw new NotFoundError('Baustein nicht gefunden.');
-      const to = Math.max(0, Math.min(event.cues.length - 1, Number.parseInt(toIndex, 10) || 0));
-      if (to === from) return event;
+      const index = Math.max(0, Math.min(event.cues.length - 1, Number.parseInt(toIndex, 10) || 0));
+      if (index === from) return event;
       const [cue] = event.cues.splice(from, 1);
-      event.cues.splice(to, 0, cue);
-      this.#cueLog(data, user, event, `Live-Script: „${cue.title}“ verschoben (${from + 1} → ${to + 1})`);
+      event.cues.splice(index, 0, cue);
+      this.#cueLog(data, user, event, `Live-Script: „${cue.title}“ verschoben (${from + 1} → ${index + 1})`);
+      return event;
+    });
+  }
+
+  async #moveCueBefore(eventId, cueId, { beforeId = null, withSection = false }) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const { cues } = event;
+      const from = cues.findIndex((c) => c.id === cueId);
+      if (from < 0) throw new NotFoundError('Baustein nicht gefunden.');
+      let end = from + 1;
+      if (withSection && isSection(cues[from])) while (end < cues.length && !isSection(cues[end])) end += 1;
+      const target = beforeId ? cues.findIndex((c) => c.id === beforeId) : cues.length;
+      if (target < 0) throw new NotFoundError('Der Ablauf wurde gerade geändert. Bitte noch einmal verschieben.');
+      if (target >= from && target <= end) return event; // bleibt, wo es ist
+      const moved = cues.splice(from, end - from);
+      const index = target > from ? target - moved.length : target;
+      cues.splice(index, 0, ...moved);
+      const more = moved.length - 1;
+      this.#cueLog(data, user, event, `Live-Script: „${moved[0].title}“${more ? ` mit ${more} ${more === 1 ? 'Baustein' : 'Bausteinen'}` : ''} verschoben (${from + 1} → ${index + 1})`);
       return event;
     });
   }
@@ -1600,6 +1671,7 @@ export class InventoryService {
         const show = shows.find((x) => x.id === live.sessionId);
         if (show) show.liveAt = ts;
       }
+      recordRun(event, event.live, live, { action: input.action, ts });
       event.live = live;
       if (before !== after || input.action === 'reset') {
         const show = shows.find((x) => x.id === live.sessionId);
@@ -1607,7 +1679,47 @@ export class InventoryService {
           + (show && after !== 'off' ? ` (${sessionText(event, show)})` : '');
         this.#cueLog(data, user, event, text);
       }
-      return { id: event.id, live };
+      // Für die anderen Geräte: Hat sich nur `live` geändert (full: false), setzen sie es
+      // direkt ein und müssen nichts nachladen (js/storage/remote-service.js).
+      return { id: event.id, live, revision: (data.revision ?? 0) + 1, full: before !== after || input.action === 'reset' };
+    });
+  }
+
+  /** Vor dem Start: Ein Team meldet sich bereit (oder nimmt es zurück). Darf jeder, der mitarbeitet. */
+  async setReady(eventId, { team, ready = true } = {}) {
+    const user = await this.#requireUser();
+    const [name] = labels([team], 'Team');
+    if (!name) throw new ValidationError('Bitte ein Team angeben.');
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      if (liveState(event).status !== 'off') throw new ConflictError('Das Live-Script läuft schon.', { id: event.id, live: event.live });
+      const others = (event.live.ready ?? []).filter((r) => r.team.toLowerCase() !== name.toLowerCase());
+      if (others.length >= 30) throw new ValidationError('Zu viele Teams.');
+      event.live = { ...event.live, ready: ready ? [...others, { team: name, at: now(), by: userRef(user) }] : others };
+      return { id: event.id, live: event.live, revision: (data.revision ?? 0) + 1, full: false };
+    });
+  }
+
+  /** Übernimmt gemessene Zeiten aus einem Lauf als Dauer in den Ablauf (shared/runs.js). */
+  async applyRunTimes(eventId, { runId, cueIds } = {}) {
+    const user = await this.#requireUser();
+    if (!Array.isArray(cueIds) || !cueIds.length) throw new ValidationError('Bitte mindestens einen Baustein auswählen.');
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      if (liveState(event).status === 'running') throw new ValidationError('Während die Show läuft, bleiben die Zeiten, wie sie sind. Bitte erst beenden.');
+      const run = (event.runs ?? []).find((r) => r.id === runId);
+      if (!run) throw new NotFoundError('Diesen Lauf gibt es nicht mehr.');
+      let count = 0;
+      for (const { cueId, sec } of runTimes(run)) {
+        const cue = cueIds.includes(cueId) && event.cues.find((c) => c.id === cueId);
+        if (!cue) continue;
+        Object.assign(cue, cueFields({ ...cue, durationSec: sec }, cue.lines));
+        touch(cue, user);
+        count += 1;
+      }
+      if (!count) throw new ValidationError('Für diese Bausteine gibt es in dem Lauf keine Zeiten.');
+      this.#cueLog(data, user, event, `Live-Script: echte Zeiten für ${count === 1 ? 'einen Baustein' : `${count} Bausteine`} übernommen`);
+      return event;
     });
   }
 
@@ -1888,8 +2000,8 @@ export class InventoryService {
 
   /** Orte nach Name. Lesen darf jeder. */
   async listVenues() {
-    const { venues } = await this.store.read();
-    return venues.sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+    const { venues } = await this.#peek();
+    return [...venues].sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
   }
 
   async getVenue(id) {
@@ -2163,8 +2275,8 @@ export class InventoryService {
 
   /** Alle Anleitungen, nach Bereich und Titel sortiert. Lesen darf jeder. */
   async listArticles() {
-    const { articles } = await this.store.read();
-    return articles.sort((a, b) => (!a.topic - !b.topic) || a.topic.localeCompare(b.topic, 'de')
+    const { articles } = await this.#peek();
+    return [...articles].sort((a, b) => (!a.topic - !b.topic) || a.topic.localeCompare(b.topic, 'de')
       || a.title.localeCompare(b.title, 'de', { numeric: true }));
   }
 
@@ -2244,45 +2356,55 @@ export class InventoryService {
   // Die Dateien selbst liegen im Browser in IndexedDB bzw. auf dem Server im
   // Ordner data/anhaenge. Sie sind nicht in der JSON-Sicherung enthalten.
 
-  async addArticleAttachment(articleId, { id, name, size } = {}) {
+  addArticleAttachment(articleId, file) { return this.#addAttachment('article', articleId, file); }
+  removeArticleAttachment(articleId, attachmentId) { return this.#removeAttachment('article', articleId, attachmentId); }
+  addEventAttachment(eventId, file) { return this.#addAttachment('event', eventId, file); }
+  removeEventAttachment(eventId, attachmentId) { return this.#removeAttachment('event', eventId, attachmentId); }
+
+  // Bei Veranstaltungen bleibt die Version gleich (wie beim Ablauf): Wer gerade
+  // die Angaben bearbeitet, soll wegen einer neuen Datei keinen Konflikt bekommen.
+  async #addAttachment(type, ownerId, { id, name, size } = {}) {
     const user = await this.#requireUser();
+    const { list, label, count, bytes: maxBytes } = ATTACHMENT_OWNERS[type];
     if (!/^[0-9a-f-]{36}$/.test(String(id ?? ''))) throw new ValidationError('Ungültige Datei-ID.');
     const cleanName = sanitizeFileName(name);
     const bytes = Number(size);
     if (!Number.isFinite(bytes) || bytes <= 0) throw new ValidationError('Die Datei ist leer.');
-    if (bytes > MAX_ATTACHMENT_BYTES) throw new ValidationError(`„${cleanName}“ ist zu groß (höchstens ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB).`);
+    if (bytes > maxBytes) throw new ValidationError(`„${cleanName}“ ist zu groß (höchstens ${maxBytes / 1024 / 1024} MB).`);
     return this.store.transaction((data) => {
-      const article = find(data.articles, articleId, 'Anleitung');
-      article.attachments ??= [];
-      if (article.attachments.length >= MAX_ATTACHMENTS_PER_ARTICLE) {
-        throw new ValidationError(`Höchstens ${MAX_ATTACHMENTS_PER_ARTICLE} Dateien pro Anleitung.`);
-      }
+      const owner = find(data[list], ownerId, label);
+      owner.attachments ??= [];
+      if (owner.attachments.length >= count) throw new ValidationError(`Höchstens ${count} Dateien pro ${label}.`);
       const ts = now();
-      article.attachments.push({ id, name: cleanName, type: attachmentInfo(cleanName).kind, size: bytes, createdAt: ts, createdBy: userRef(user) });
-      touch(article, user, ts);
-      this.#log(data, user, { type: 'article', entityId: articleId, entityName: article.title, action: 'attachment', text: `Datei angehängt: ${cleanName}` });
-      return article;
+      owner.attachments.push({ id, name: cleanName, type: attachmentInfo(cleanName).kind, size: bytes, createdAt: ts, createdBy: userRef(user) });
+      if (type === 'article') touch(owner, user, ts);
+      this.#log(data, user, { type, entityId: ownerId, entityName: owner.title, action: 'attachment', text: `Datei angehängt: ${cleanName}` });
+      return owner;
     });
   }
 
-  async removeArticleAttachment(articleId, attachmentId) {
+  async #removeAttachment(type, ownerId, attachmentId) {
     const user = await this.#requireUser();
+    const { list, label } = ATTACHMENT_OWNERS[type];
     return this.store.transaction((data) => {
-      const article = find(data.articles, articleId, 'Anleitung');
-      const att = (article.attachments ?? []).find((a) => a.id === attachmentId);
+      const owner = find(data[list], ownerId, label);
+      const att = (owner.attachments ?? []).find((a) => a.id === attachmentId);
       if (!att) throw new NotFoundError('Datei nicht gefunden.');
-      article.attachments = article.attachments.filter((a) => a.id !== attachmentId);
-      touch(article, user);
-      this.#log(data, user, { type: 'article', entityId: articleId, entityName: article.title, action: 'attachment', text: `Datei gelöscht: ${att.name}` });
-      return article;
+      owner.attachments = owner.attachments.filter((a) => a.id !== attachmentId);
+      if (type === 'article') touch(owner, user);
+      this.#log(data, user, { type, entityId: ownerId, entityName: owner.title, action: 'attachment', text: `Datei gelöscht: ${att.name}` });
+      return owner;
     });
   }
 
-  /** Sucht einen Anhang über alle Anleitungen (für das Ausliefern der Datei). */
+  /** Sucht einen Anhang über alle Anleitungen und Veranstaltungen (für das Ausliefern der Datei). */
   async findAttachment(attachmentId) {
-    for (const article of (await this.store.read()).articles) {
-      const att = (article.attachments ?? []).find((a) => a.id === attachmentId);
-      if (att) return att;
+    const data = await this.#peek();
+    for (const { list } of Object.values(ATTACHMENT_OWNERS)) {
+      for (const owner of data[list]) {
+        const att = (owner.attachments ?? []).find((a) => a.id === attachmentId);
+        if (att) return att;
+      }
     }
     return null;
   }
@@ -2461,7 +2583,7 @@ export class InventoryService {
     const keep = trashFiles(data.trash ?? []);
     const used = new Set([
       ...data.items.flatMap((i) => (i.images ?? []).map((x) => x.id)),
-      ...data.articles.flatMap((a) => (a.attachments ?? []).map((x) => x.id)),
+      ...[...data.articles, ...data.events].flatMap((a) => (a.attachments ?? []).map((x) => x.id)),
       ...keep.images.map((x) => x.id), ...keep.attachments.map((x) => x.id),
     ]);
     return { images: images.filter((x) => !used.has(x.id)), attachments: attachments.filter((x) => !used.has(x.id)) };

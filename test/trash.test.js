@@ -115,6 +115,27 @@ test('Lagerort: Geräte wandern beim Wiederherstellen zurück', async () => {
   assert.equal((await s.listLocations()).find((l) => l.id === box.id).parentId, wagen.id);
 });
 
+test('Veranstaltung mit Dateien: Papierkorb hebt sie auf, endgültig löschen nennt sie', async () => {
+  const store = new MemoryStore();
+  const s = as(MEMBER, store);
+  const event = await s.createEvent({ title: 'Theater' });
+  const withFile = await s.addEventAttachment(event.id, { id: uuid(), name: 'Playback.wav', size: 60 * 1024 * 1024 });
+  const [att] = withFile.attachments;
+  assert.equal(att.type, 'audio');
+  assert.equal(withFile.version, event.version, 'kein Konflikt für jemanden, der gerade die Angaben bearbeitet');
+  await assert.rejects(s.addEventAttachment(event.id, { id: uuid(), name: 'film.mp4', size: 101 * 1024 * 1024 }), /höchstens 100 MB/);
+  await s.updateEvent(event.id, { title: 'Theater 2', attachments: [] }, withFile.version);
+  assert.equal((await s.getEvent(event.id)).attachments.length, 1, 'Bearbeiten lässt die Dateien in Ruhe');
+
+  await s.deleteEvent(event.id);
+  assert.equal(await s.findAttachment(att.id), null);
+  assert.equal((await s.listTrash())[0].files, 1);
+  await s.restoreTrash(event.id);
+  assert.equal((await s.findAttachment(att.id)).name, 'Playback.wav');
+  await s.deleteEvent(event.id);
+  assert.deepEqual((await as(ADMIN, store).deleteFromTrash()).attachments, [{ id: att.id }]);
+});
+
 test('Wissen und Orte: wiederherstellen, Anhänge bleiben erhalten', async () => {
   const s = as(MEMBER, new MemoryStore());
   const article = await s.createArticle({ title: 'Beamer', body: 'Text' });

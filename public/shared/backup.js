@@ -87,4 +87,5 @@ export const BACKUP_REASON_LABEL = {
   manual: 'Von Hand',
   'vor-einlesen': 'Vor dem Einlesen einer Sicherung',
   'vor-wiederherstellen': 'Vor dem Wiederherstellen',
+  'vor-update': 'Vor einem Update des Servers',
 };

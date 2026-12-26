@@ -20,7 +20,10 @@ import {
 } from '../../shared/script.js';
 import { readAblauf, exportAblauf, ablaufToText, ablaufSummary, aiPrompt } from '../../shared/ablauf.js';
 import { saveFile } from '../storage/file-sync.js';
+import { hasRuns } from './runs.js';
 import { $, $$, esc, toast, confirmDialog, textDialog, registerActions, registerChanges, loginHint, plural, fmtDate, today, icon, trashToast, menuButton } from '../ui.js';
+import { offerDraft, clearDraft, DRAFT_KEPT } from '../drafts.js';
+import { initCueDrag } from './cue-drag.js';
 
 let ctx;
 const svc = () => ctx.backend.service;
@@ -30,6 +33,7 @@ export function initScript(context) {
   $('#cue-form').addEventListener('submit', saveCue);
   $('#copy-script-form').addEventListener('submit', submitCopyScript);
   $('#ablauf-form').addEventListener('submit', submitImport);
+  initCueDrag({ onMove: dropCue, refresh: () => ctx.render() });
 }
 
 // Einstellungen dieses Geräts (nur Darstellung).
@@ -145,6 +149,7 @@ export function sectionScript(event) {
   if (selected.event !== event.id) Object.assign(selected, { event: event.id, cue: null });
   const open = event.cues.find((c) => c.id === selected.cue) ?? null;
 
+  const grip = edit ? `<span class="cue-grip" title="Ziehen zum Verschieben" aria-hidden="true">${icon('grip')}</span>` : '';
   const tools = (cue, i) => (edit ? `<div class="cue-tools">
         <button class="seg ghost" data-action="edit-cue" title="Bearbeiten" aria-label="Bearbeiten">${icon('pencil')}</button>
         <button class="seg ghost" data-action="move-cue" data-dir="-1" title="Nach oben" aria-label="Nach oben" ${i === 0 ? 'disabled' : ''}>${icon('arrow-up')}</button>
@@ -162,7 +167,7 @@ export function sectionScript(event) {
     const sub = [cueTimeText(cue, times[i]), cue.lines.length ? plural(cue.lines.length, 'Zeile', 'Zeilen') : ''].filter(Boolean).join(', ');
     return `
     <li class="cue ${live ? 'is-current' : ''} ${cue.id === open?.id ? 'is-open' : ''} ${colors.has(cue.id) ? 'has-color' : ''}" ${colorAttr(cue)} data-cue="${esc(cue.id)}" data-version="${cue.version}" ${hidden ? 'hidden data-collapsed' : ''}>
-      <span class="cue-num">${numbers.get(cue.id)}</span>
+      ${grip}<span class="cue-num">${numbers.get(cue.id)}</span>
       ${cueIcon(cue)}
       <button class="cue-main" data-action="select-cue" aria-expanded="${cue.id === open?.id}">
         <strong class="cue-title">${esc(cue.title)}</strong>
@@ -185,7 +190,7 @@ export function sectionScript(event) {
     const here = st.status === 'running' && st.section?.id === s.id;
     return `
     <li class="cue-section ${here ? 'is-here' : ''} ${s.color ? 'has-color' : ''}" ${colorAttr(s)} data-cue="${esc(s.id)}" data-version="${s.version}" data-section>
-      <button class="section-toggle seg ghost" data-action="toggle-section" aria-expanded="${!closed}" title="${closed ? 'Aufklappen' : 'Zuklappen'}" aria-label="${closed ? 'Aufklappen' : 'Zuklappen'}">${icon('chevron')}</button>
+      ${grip}<button class="section-toggle seg ghost" data-action="toggle-section" aria-expanded="${!closed}" title="${closed ? 'Aufklappen' : 'Zuklappen'}" aria-label="${closed ? 'Aufklappen' : 'Zuklappen'}">${icon('chevron')}</button>
       <div class="cue-main">
         <strong class="cue-title">${esc(s.title)}</strong>
         ${here ? '<span class="pill pill-live">Hier sind wir</span>' : ''}
@@ -206,6 +211,7 @@ export function sectionScript(event) {
       ${CUE_TYPES.map((t) => `<button class="btn soft small" data-action="add-cue" data-type="${t.id}">${esc(t.label)}</button>`).join('')}
     </div>` : '';
   const exchange = `
+    ${hasRuns(event) ? `<a class="btn" href="#/veranstaltungen/${esc(event.id)}/zeiten" title="Wie lange die Bausteine bei Probe oder Show wirklich gedauert haben">${icon('clock')} Echte Zeiten</a>` : ''}
     <button class="btn" data-action="ablauf-open" title="Ablauf als Datei exportieren oder z. B. aus einem KI-Ablaufplan importieren">${icon('swap')} Import und Export</button>
     ${edit ? `<button class="btn" data-action="copy-script" title="Ablauf aus einer anderen Veranstaltung übernehmen">${icon('copy')} Aus anderer Veranstaltung</button>` : ''}`;
 
@@ -273,6 +279,7 @@ function cuePanel(cue, { number, planned, edit, own }) {
 function filterScript(query) {
   const q = query.trim().toLowerCase();
   const items = $$('.cue-list > li');
+  $('.cue-list')?.classList.toggle('is-filtered', Boolean(q)); // beim Suchen nicht ziehen: es fehlen Zeilen dazwischen
   let hits = 0;
   let sectionLi = null;
   let sectionHit = false;
@@ -292,6 +299,15 @@ function filterScript(query) {
   closeSection();
   const none = $('.script-nohit');
   if (none) none.hidden = !q || hits > 0;
+}
+
+/** Ein Baustein (oder ein ganzer Akt) wurde an eine neue Stelle gezogen. */
+async function dropCue({ cueId, beforeId, withSection, into }) {
+  // In einen zugeklappten Akt gelegt? Dann aufklappen, sonst wäre der Baustein verschwunden.
+  const collapsed = new Set(pref.get('collapsedSections', []));
+  if (into && collapsed.delete(into)) pref.set('collapsedSections', [...collapsed]);
+  try { await svc().moveCue(eventIdNow(), cueId, { beforeId, withSection }); } catch (err) { ctx.handleError(err); }
+  await ctx.render();
 }
 
 // ---------- Dialog: Baustein ----------
@@ -406,33 +422,52 @@ async function openCueDialog({ eventId, cueId = null, type = 'programm', afterId
   $('#cue-blocks', dlg).innerHTML = (cue?.blocks ?? []).map(blockRow).join('');
   $('#cue-block-add', dlg).innerHTML = teams.slice(0, 8).map((x) => `<button type="button" class="chip team-chip" ${teamStyle(x)} data-action="add-cue-block" data-team="${esc(x)}">+ ${esc(x)}</button>`).join('')
     + '<button type="button" class="chip" data-action="add-cue-block">+ Anderes Team …</button>';
+  offerDraft(dlg, {
+    id: cueId ?? `neu:${eventId}`,
+    read: () => cueInput(form),
+    write: (v) => {
+      for (const f of ['type', 'title', 'time', 'duration', 'notes', 'groups', 'scriptText']) form.elements[f].value = v[f] ?? '';
+      $('#cue-colors', dlg).innerHTML = colorPickerHtml(v.color ?? '');
+      $('#cue-blocks', dlg).innerHTML = v.blocks.map(blockRow).join('');
+      if (v.scriptText) $('#cue-script-box', dlg).open = true;
+      setDialogType(v.type);
+      updateDurationInfo();
+      updateScriptInfo();
+    },
+  });
   dlg.showModal();
   if (field) form.elements[field]?.focus();
   else if (!cue) form.elements.title.select();
 }
 
-async function saveCue(e) {
-  e.preventDefault();
-  const dlg = $('#cue-dialog');
-  const f = e.target.elements;
-  const blocks = $$('.cue-block-row', dlg).map((row) => ({
+/** Alles aus dem Dialog, so wie der Server es bekommt. */
+function cueInput(form) {
+  const f = form.elements;
+  const blocks = $$('.cue-block-row', form).map((row) => ({
     id: $('[name=b-id]', row).value || undefined,
     team: $('[name=b-team]', row).value,
     ref: $('[name=b-ref]', row).value,
     text: $('[name=b-text]', row).value,
   }));
-  const input = {
+  return {
     type: f.type.value, title: f.title.value, time: f.time.value, duration: f.duration.value, notes: f.notes.value,
     color: f.color.value === 'custom' ? f.colorCustom.value : f.color.value,
     groups: f.groups.value,
     blocks, scriptText: f.scriptText.value,
   };
+}
+
+async function saveCue(e) {
+  e.preventDefault();
+  const dlg = $('#cue-dialog');
+  const input = cueInput(e.target);
   try {
     if (dlg.dataset.cue) await svc().updateCue(dlg.dataset.event, dlg.dataset.cue, input, Number(dlg.dataset.version));
     else await svc().addCue(dlg.dataset.event, input, { afterId: dlg.dataset.after || undefined });
+    clearDraft(dlg);
     dlg.close();
   } catch (err) {
-    if (err.status === 409) dlg.close();
+    if (err.status === 409) { dlg.close(); err.message += ` ${DRAFT_KEPT}`; }
     ctx.handleError(err);
   }
 }

@@ -57,12 +57,13 @@ export function trashToast(service, name, id, { onRestore } = {}) {
   });
 }
 
-export function confirmDialog(message, okLabel = 'OK', danger = false) {
+export function confirmDialog(message, okLabel = 'OK', danger = false, cancelLabel = 'Abbrechen') {
   return new Promise((resolve) => {
     const dlg = $('#confirm');
     $('#confirm-text', dlg).textContent = message;
     const ok = $('#confirm-ok', dlg);
     ok.textContent = okLabel;
+    $('#confirm-cancel', dlg).textContent = cancelLabel;
     ok.className = danger ? 'btn danger' : 'btn primary';
     dlg.returnValue = '';
     dlg.onclose = () => resolve(dlg.returnValue === 'ok');

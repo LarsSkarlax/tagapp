@@ -397,7 +397,24 @@ export function cueColors(cues = []) {
 }
 
 export function emptyLive() {
-  return { status: 'off', cueId: null, lineId: null, startedAt: null, cueStartedAt: null, endedAt: null, by: null, seq: 0, sessionId: null };
+  return { status: 'off', cueId: null, lineId: null, startedAt: null, cueStartedAt: null, endedAt: null, by: null, seq: 0, sessionId: null, ready: [] };
+}
+
+// ---------- „Bereit“ vor dem Start ----------
+// live.ready = [{ team, at, by }]: Welche Teams sind startklar? Beim
+// Zurücksetzen (nächste Show) fängt es wieder von vorn an.
+
+/** So lange gilt eine Meldung. Die von der Probe gestern zählt heute nicht mehr. */
+export const READY_MS = 12 * 3600 * 1000;
+
+/** Teams, auf die die Regie wartet: alle mit Anweisungen im Ablauf (`extra`: z. B. Mikros). */
+export function readyState(event, { extra = [], nowMs = Date.now() } = {}) {
+  const teams = [...scriptTeams(event)];
+  for (const t of extra) if (!inList(teams, t)) teams.push(t);
+  const reports = (event.live?.ready ?? []).filter((r) => nowMs - Date.parse(r.at) < READY_MS);
+  for (const r of reports) if (!inList(teams, r.team)) teams.push(r.team);
+  const list = teams.map((team) => ({ team, report: reports.find((r) => same(r.team, team)) ?? null }));
+  return { list, missing: list.filter((x) => !x.report).map((x) => x.team) };
 }
 
 // ---------- Filtern nach Team ----------

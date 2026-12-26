@@ -52,11 +52,12 @@ import {
   liveState, liveMarker, scriptTeams, nextCueFor, blocksFor, techLinesFor, cueHasTeam,
   plannedTimes, cueNumbers, groupBySection, isSection, LIVE_STATUS_LABEL,
   cueSeconds, cueEndsAt, startsAt, durationText, cueColors,
-  isStageLine, stageLinePosition, scriptGroups, cueHasGroup, nextGroupCue,
+  isStageLine, stageLinePosition, scriptGroups, cueHasGroup, nextGroupCue, readyState,
 } from '../../shared/script.js';
 import { $, $$, esc, icon, toast, confirmDialog, registerActions, registerChanges, loginHint, plural, today, fmtDate } from '../ui.js';
 import { showFor, showAfter, sessionText, sessionTitle } from '../../shared/sessions.js';
 import { micsFor, micsInCue, wearerLabel, micName, micsEnabled, wantsMics, isMicTeam, MIC_TEAM } from '../../shared/mics.js';
+import { hasRuns } from './runs.js';
 import { enterFullscreen, exitFullscreen, isFullscreen, onFullscreenChange } from '../fullscreen.js';
 import { cueBlocksHtml, cueIcon, cueTimeText, teamStyle, teamPill, scriptLinesHtml, linesSummary, groupsHtml } from './script.js';
 
@@ -246,6 +247,9 @@ export async function viewLive(id, mode) {
       <a href="#/veranstaltungen/${esc(event.id)}/ablauf">Ablauf planen</a></p></div>`;
   }
 
+  // Vor dem Start melden sich die Teams bereit.
+  const ready = readyState(event, { extra: micsEnabled(event) ? [MIC_TEAM] : [], nowMs: ctx.backend.serverNow() });
+
   // Fortschritt über alle Bausteine (Akte als Trenner), in den Farben der Bausteine.
   const colors = cueColors(event.cues);
   const progress = `
@@ -358,12 +362,14 @@ export async function viewLive(id, mode) {
       ${regie ? `<p><button class="btn primary" data-action="live-next-show" data-session="${esc(nextShow.id)}">${esc(sessionTitle(event, nextShow))} vorbereiten</button></p>` : ''}` : `
       <p class="muted">Danke an alle! Jetzt geht es an den Abbau und die Rückkontrolle.</p>
       <p><a class="btn" href="#/veranstaltungen/${esc(event.id)}/rueckkontrolle">Zur Rückkontrolle</a></p>`}
+      ${hasRuns(event) && !group ? `<p><a class="more" href="#/veranstaltungen/${esc(event.id)}/zeiten">Echte Zeiten ansehen</a></p>` : ''}
     </section>` : `
     <section class="lv-card lv-now waiting">
       <div class="lv-card-head"><span class="lv-tag">Bereit</span></div>
       <h2>Gleich geht’s los</h2>
       <p class="muted">${regie ? 'Mit „Start“ beginnt das Live-Script beim ersten Baustein.' : 'Sobald die Regie startet, steht hier, was gerade passiert, und daneben, was als Nächstes kommt.'}</p>
       ${times.find((t) => t.time && !t.estimated) ? `<p class="lv-start">Beginn geplant <strong class="mono">${esc(times.find((t) => t.time && !t.estimated).time)}</strong></p>` : ''}
+      ${group ? '' : readyHtml(ready, { teams, regie })}
     </section>`;
 
   const upcoming = st.next;
@@ -429,7 +435,7 @@ export async function viewLive(id, mode) {
       <button class="btn regie-prev" data-action="live-prev" ${st.status === 'off' ? 'disabled' : ''}>${icon('arrow-left')} Zurück</button>
       <button class="btn primary regie-go" data-action="live-next" ${st.status === 'ended' ? 'disabled' : ''}>
         <span class="go-main">${st.status === 'off' ? 'Start' : st.next ? 'GO' : 'Beenden'}</span>
-        ${st.status !== 'ended' ? `<span class="go-sub">${st.next ? `${numbers.get(st.next.id)} ${esc(st.next.title)}` : 'letzter Baustein'}</span>` : ''}
+        ${st.status !== 'ended' ? `<span class="go-sub">${st.status === 'off' && ready.missing.length && ready.missing.length < ready.list.length ? `${esc(ready.missing.join(', '))} noch nicht bereit` : st.next ? `${numbers.get(st.next.id)} ${esc(st.next.title)}` : 'letzter Baustein'}</span>` : ''}
       </button>
       ${st.status === 'off' ? '' : `
       <div class="regie-more">
@@ -481,6 +487,28 @@ export async function viewLive(id, mode) {
         <ol class="lv-rows lv-list">${list}</ol>
       </section>
       ${atBottom || controls ? `<div class="lv-dock">${atBottom ? top : ''}${controls}</div>` : ''}
+    </div>`;
+}
+
+/**
+ * Welche Teams sind startklar? Jedes Team meldet sich auf seinem Gerät, die
+ * Regie sieht auf einen Blick, wer noch fehlt. Eigene Teams stehen oben.
+ */
+function readyHtml({ list, missing }, { teams, regie }) {
+  if (!list.length) return '';
+  const own = (t) => !regie && teams.some((x) => same(x, t));
+  const sorted = [...list].sort((a, b) => own(b.team) - own(a.team));
+  const head = !missing.length ? 'Alle Teams sind bereit' : missing.length === list.length ? 'Noch kein Team hat sich gemeldet' : `Es fehlt noch: ${esc(missing.join(', '))}`;
+  return `
+    <div class="lv-ready ${missing.length ? '' : 'all'}">
+      <p class="lv-ready-head"><strong>${head}</strong> <span class="muted">${list.length - missing.length} von ${list.length}</span></p>
+      <ul>${sorted.map(({ team, report }) => `
+        <li class="${report ? 'is-ready' : ''}" data-team="${esc(team)}">
+          ${teamPill(team)}
+          <span class="lv-ready-state">${report ? `${icon('check')} Bereit <span class="muted small">${esc(new Date(report.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }))}${report.by ? `, ${esc(report.by.name)}` : ''}</span>` : '<span class="muted">noch offen</span>'}</span>
+          ${!ctx.canEdit() ? '' : report ? '<button class="btn small" data-action="live-ready" data-ready="">Zurücknehmen</button>'
+    : `<button class="btn ${own(team) ? 'primary' : 'small'}" data-action="live-ready" data-ready="1" aria-label="${esc(team)} bereit melden">Bereit melden</button>`}
+        </li>`).join('')}</ul>
     </div>`;
 }
 
@@ -747,6 +775,12 @@ registerActions({
     $('#lv-rundown')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
   'live-fullscreen': () => setFullMode(!fullMode.on),
+  'live-ready': async (el) => {
+    el.disabled = true;
+    try {
+      await svc().setReady($('#live-view').dataset.event, { team: el.closest('[data-team]').dataset.team, ready: Boolean(el.dataset.ready) });
+    } finally { ctx.render(); }
+  },
   'live-next': () => control('next'),
   'live-prev': () => control('prev'),
   'live-next-line': () => control('nextLine'),

@@ -56,7 +56,7 @@ export function trashFiles(entries) {
   const attachments = [];
   for (const e of entries) {
     if (e.type === 'item') images.push(...(e.data?.images ?? []).map((img) => ({ id: img.id })));
-    if (e.type === 'article') attachments.push(...(e.data?.attachments ?? []).map((att) => ({ id: att.id })));
+    if (e.type === 'article' || e.type === 'event') attachments.push(...(e.data?.attachments ?? []).map((att) => ({ id: att.id })));
   }
   return { images, attachments };
 }

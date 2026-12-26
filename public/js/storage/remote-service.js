@@ -5,6 +5,20 @@
 // wenn sich etwas geändert hat oder die Regie im Live-Script weiterschaltet.
 // Klappt das nicht (alter Browser, Proxy), wird wie früher alle 5 Sekunden
 // nachgefragt.
+//
+// Es wird nur geladen, was sich geändert hat (Gegenstück: src/response-cache.js):
+//   - Jede geladene Antwort bleibt mit ihrer Revision im Arbeitsspeicher. Solange
+//     der Echtzeit-Kanal steht und keine neuere Revision gemeldet hat, wird
+//     sie ohne Anfrage wieder benutzt.
+//   - Sonst fragt das Gerät mit dem Fingerabdruck nach („kenne ich schon“).
+//   - Schaltet die Regie weiter, steht der neue Stand schon in der Meldung und wird
+//     direkt eingesetzt: kein Gerät lädt etwas nach.
+//   - Ist der Server weg, zeigt die App den zuletzt geladenen Stand weiter.
+
+const MAX_CACHE = 80;
+/** Diese Adressen hängen nicht an der Revision der Daten. */
+const NO_CACHE = /^\/(auth|system|backups|push|health|export|update)\b/;
+const OFFLINE_TEXT = 'Keine Verbindung zum Server. Bitte gleich noch einmal versuchen.';
 
 export class RemoteService {
   constructor(baseUrl = '') {
@@ -16,21 +30,88 @@ export class RemoteService {
     this.liveListeners = new Set();
     this.clockOffset = 0; // Serverzeit minus Gerätezeit (ms)
     this.token = null;
+    this.cache = new Map(); // Adresse -> { revision, tag, data }
+    this.missed = false; // konnte etwas nicht geladen werden, weil der Server weg war?
+    this.seen = null; // letzte Revision, die der Oberfläche gemeldet wurde
     this.onUnauthorized = null; // wird aufgerufen, wenn die Anmeldung abgelaufen ist
   }
 
-  setToken(token) { this.token = token; }
+  setToken(token) { if (token !== this.token) this.cache.clear(); this.token = token; }
 
   get kind() { return 'server'; }
 
-  static async isAvailable(baseUrl = '') {
+  /**
+   * Gibt es unter dieser Adresse einen Server?
+   *   'ja'    er antwortet
+   *   'nein'  hier liegt nur die App ohne Server (z. B. GitHub Pages)
+   *   'weg'   nicht erreichbar (WLAN weg, Server aus oder startet gerade neu)
+   */
+  static async probe(baseUrl = '', { timeoutMs = 6000 } = {}) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), timeoutMs);
     try {
-      const res = await fetch(`${baseUrl}/api/health`, { cache: 'no-store' });
-      return res.ok && (await res.json()).mode === 'server';
-    } catch { return false; }
+      const res = await fetch(`${baseUrl}/api/health`, { cache: 'no-store', signal: abort.signal });
+      if (res.status >= 500) return 'weg'; // der Proxy davor meldet: dahinter antwortet niemand
+      return res.ok && (await res.json().catch(() => ({}))).mode === 'server' ? 'ja' : 'nein';
+    } catch { return 'weg'; } finally { clearTimeout(timer); }
   }
 
-  async #call(method, path, body, { file, fileName } = {}) {
+  /** GET mit Gedächtnis. Liefert immer eine eigene Kopie, die Ansichten dürfen sie verändern. */
+  async #get(path) {
+    if (NO_CACHE.test(path)) return this.#call('GET', path);
+    const old = this.cache.get(path);
+    if (old && this.connected && old.revision === this.revision) return structuredClone(old.data);
+    const token = this.token;
+    let headers = {};
+    if (old) headers = path === '/events' ? { 'X-Kenne-Revision': String(old.revision) } : { 'X-Kenne-Stand': old.tag };
+    let res;
+    try {
+      // Im WLAN-Loch hängen Anfragen lange. Gibt es einen alten Stand, nur kurz darauf warten.
+      res = await this.#call('GET', path, undefined, { headers, raw: true, timeoutMs: old && !this.connected ? 5000 : 0 });
+    } catch (err) {
+      if (err.offline) this.missed = true;
+      if (err.offline && old) return structuredClone(old.data);
+      throw err;
+    }
+    let { data } = res;
+    if (old && res.unchanged) data = old.data;
+    else if (old && data?.aenderungen) {
+      const byId = new Map([...old.data, ...data.aenderungen.geaendert].map((e) => [e.id, e]));
+      data = data.aenderungen.reihenfolge.map((id) => byId.get(id));
+      // Darf nicht vorkommen. Falls doch: lieber alles neu holen als eine Lücke zeigen.
+      if (data.some((e) => !e)) { this.cache.delete(path); return this.#get(path); }
+    }
+    // Inzwischen kann die Regie weitergeschaltet haben: dann ist der Eintrag im Gedächtnis neuer.
+    const now = this.cache.get(path);
+    if (token === this.token && !(now && now !== old && now.revision > res.revision)) {
+      this.cache.delete(path); // ans Ende, damit Altes zuerst herausfällt
+      this.cache.set(path, { revision: res.revision, tag: res.tag, data });
+      if (this.cache.size > MAX_CACHE) this.cache.delete(this.cache.keys().next().value);
+    }
+    return structuredClone(data);
+  }
+
+  /**
+   * Die Regie hat geschaltet: neuen Live-Stand direkt einsetzen. Geht nur bei
+   * Einträgen, die genau eine Revision älter sind, sonst fehlt etwas dazwischen.
+   * `full`: Es hat sich mehr geändert (Show gestartet, beendet) – die
+   * Veranstaltung und der Verlauf werden dann nachgeladen.
+   */
+  #applyLive({ revision, eventId, live, full }) {
+    if (!revision) return;
+    for (const [path, entry] of this.cache) {
+      if (entry.revision !== revision - 1) continue;
+      if (path === '/events' || path === `/events/${eventId}`) {
+        if (full) continue;
+        const patch = (e) => (e.id === eventId ? { ...e, live } : e);
+        this.cache.set(path, { revision, tag: '', data: Array.isArray(entry.data) ? entry.data.map(patch) : patch(entry.data) });
+      } else if (!full || !path.startsWith('/history')) entry.revision = revision;
+    }
+  }
+
+  async #call(method, path, body, { file, fileName, headers = {}, raw = false, onOk, timeoutMs = 0 } = {}) {
+    const abort = new AbortController();
+    const timer = timeoutMs ? setTimeout(() => abort.abort(), timeoutMs) : null;
     const res = await fetch(`${this.baseUrl}/api${path}`, {
       method,
       headers: {
@@ -38,21 +119,34 @@ export class RemoteService {
         ...(file ? { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(fileName) }
           : body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+        ...headers,
       },
       body: file ?? (body !== undefined ? JSON.stringify(body) : undefined),
       cache: 'no-store',
+      signal: abort.signal,
+    }).finally(() => clearTimeout(timer)).catch(() => {
+      throw Object.assign(new Error(OFFLINE_TEXT), { offline: true });
     });
     const rev = res.headers.get('X-Revision');
-    if (rev !== null) this.revision = Number(rev);
+    const revision = rev === null ? null : Number(rev);
+    // Nie rückwärts: Eine langsame Antwort kann älter sein als die letzte Meldung.
+    if (revision !== null) {
+      this.revision = Math.max(this.revision ?? 0, revision);
+      // Eigene Änderung: Die Meldung dazu muss nicht noch einmal neu zeichnen. Fehlt etwas
+      // dazwischen, hat jemand anderes auch etwas geändert, dann kommt sie durch.
+      if (this.seen === null || (method !== 'GET' && revision === this.seen + 1)) this.seen = revision;
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = new Error(data.error ?? `Fehler ${res.status}`);
       err.status = res.status;
+      err.offline = [502, 503, 504].includes(res.status); // der Proxy erreicht den Server nicht
       err.current = data.current;
       if (res.status === 401 && this.token && !path.startsWith('/auth/')) this.onUnauthorized?.();
       throw err;
     }
-    if (method !== 'GET' && !path.startsWith('/auth/') && !path.startsWith('/push/')) this.#notify('self');
+    if (method !== 'GET' && !path.startsWith('/auth/') && !path.startsWith('/push/') && !path.startsWith('/update')) { onOk?.(data); this.#notify('self'); }
+    if (raw) return { data, revision, tag: res.headers.get('X-Stand') ?? '', unchanged: res.headers.has('X-Unveraendert') };
     return data;
   }
 
@@ -89,15 +183,26 @@ export class RemoteService {
       let msg;
       try { msg = JSON.parse(e.data); } catch { return; }
       if (msg.now) this.clockOffset = Date.parse(msg.now) - Date.now();
-      const before = this.revision;
-      if (msg.revision !== undefined) this.revision = msg.revision;
-      if (msg.type === 'live') {
-        this.#notifyLive(msg);
-      } else if (msg.type === 'hello') {
+      const before = this.seen;
+      if (msg.type === 'hello') {
+        // Kleinere Revision als bekannt: Auf dem Server liegt ein älterer Datenstand.
+        if (msg.revision < this.revision) this.cache.clear();
+        this.revision = msg.revision;
+        this.seen = msg.revision;
         // (Neu) verbunden: Was in der Zwischenzeit passiert ist, nachholen.
-        if (before !== null && before !== msg.revision) this.#notify('other');
+        // Auch wenn sich nichts geändert hat, aber eine Seite nicht laden konnte.
+        if ((before !== null && before !== msg.revision) || this.missed) { this.missed = false; this.#notify('other'); }
         this.#notifyLive({ type: 'resync' });
-      } else if (msg.type === 'change' && before !== msg.revision) {
+        return;
+      }
+      if (msg.revision !== undefined) {
+        this.revision = Math.max(this.revision ?? 0, msg.revision);
+        this.seen = Math.max(before ?? 0, msg.revision);
+      }
+      if (msg.type === 'live') {
+        this.#applyLive(msg);
+        this.#notifyLive(msg);
+      } else if (msg.type === 'change' && before !== this.seen) {
         this.#notify('other');
       }
     };
@@ -109,11 +214,12 @@ export class RemoteService {
     this.timer = setInterval(async () => {
       if (document.hidden || this.connected) return;
       try {
-        const before = this.revision;
-        const res = await fetch(`${this.baseUrl}/api/revision`, { cache: 'no-store' });
+        const before = this.seen;
+        const res = await fetch(`${this.baseUrl}/api/revision`, { cache: 'no-store', headers: this.token ? { Authorization: `Bearer ${this.token}` } : {} });
         if (!res.ok) return; // z. B. abgemeldet
         const { revision } = await res.json();
         this.revision = revision;
+        this.seen = revision;
         if (before !== null && revision !== before) { this.#notify('other'); this.#notifyLive({ type: 'resync' }); }
       } catch { /* offline – beim nächsten Mal wieder versuchen */ }
     }, 5000);
@@ -130,38 +236,38 @@ export class RemoteService {
 
   // Anmeldung & Benutzer
   /** -> { hasUsers, user, loginRequired, setupCode } */
-  authStatus() { return this.#call('GET', '/auth/status'); }
+  authStatus() { return this.#get('/auth/status'); }
   async hasUsers() { return (await this.#call('GET', '/auth/status')).hasUsers; }
   async userForToken() { return (await this.#call('GET', '/auth/status')).user; }
   setupFirstAdmin(input) { return this.#call('POST', '/auth/setup', input); }
   login(username, password) { return this.#call('POST', '/auth/login', { username, password }); }
   logout() { return this.#call('POST', '/auth/logout', {}); }
-  listUsers() { return this.#call('GET', '/users'); }
+  listUsers() { return this.#get('/users'); }
   createUser(input) { return this.#call('POST', '/users', input); }
   updateUser(id, input, version) { return this.#call('PUT', `/users/${id}`, { ...input, version }); }
 
   listHistory({ entityId, limit, before } = {}) {
     const q = new URLSearchParams(Object.entries({ entityId, limit, before }).filter(([, v]) => v !== undefined && v !== null));
-    return this.#call('GET', `/history?${q}`);
+    return this.#get(`/history?${q}`);
   }
 
-  listLocations() { return this.#call('GET', '/locations'); }
+  listLocations() { return this.#get('/locations'); }
   createLocation(input) { return this.#call('POST', '/locations', input); }
   updateLocation(id, input, version) { return this.#call('PUT', `/locations/${id}`, { ...input, version }); }
   deleteLocation(id, version) { return this.#call('DELETE', `/locations/${id}?version=${encodeURIComponent(version ?? '')}`); }
 
-  listItems() { return this.#call('GET', '/items'); }
+  listItems() { return this.#get('/items'); }
   /** Zustand des Servers für Einstellungen › Systemstatus. */
-  systemInfo() { return this.#call('GET', '/system'); }
-  getItem(id) { return this.#call('GET', `/items/${id}`); }
+  systemInfo() { return this.#get('/system'); }
+  getItem(id) { return this.#get(`/items/${id}`); }
   createItem(input) { return this.#call('POST', '/items', input); }
   updateItem(id, input, version) { return this.#call('PUT', `/items/${id}`, { ...input, version }); }
   deleteItem(id, version) { return this.#call('DELETE', `/items/${id}?version=${encodeURIComponent(version ?? '')}`); }
   adjustStock(id, input) { return this.#call('POST', `/items/${id}/stock`, input); }
   addToSet(setId, itemIds) { return this.#call('POST', `/items/${setId}/contents`, { itemIds }); }
 
-  listEvents() { return this.#call('GET', '/events'); }
-  getEvent(id) { return this.#call('GET', `/events/${id}`); }
+  listEvents() { return this.#get('/events'); }
+  getEvent(id) { return this.#get(`/events/${id}`); }
   createEvent(input) { return this.#call('POST', '/events', input); }
   updateEvent(id, input, version) { return this.#call('PUT', `/events/${id}`, { ...input, version }); }
   deleteEvent(id) { return this.#call('DELETE', `/events/${id}`); }
@@ -175,7 +281,7 @@ export class RemoteService {
   joinShift(eventId, shiftId, { userId } = {}) { return this.#call('POST', `/events/${eventId}/shifts/${shiftId}/join`, { userId }); }
   leaveShift(eventId, shiftId, { userId } = {}) { return this.#call('POST', `/events/${eventId}/shifts/${shiftId}/leave`, { userId }); }
   notifyEvent(eventId, { reminder = false } = {}) { return this.#call('POST', `/events/${eventId}/notify`, { reminder }); }
-  pushKey() { return this.#call('GET', '/push/key'); }
+  pushKey() { return this.#get('/push/key'); }
   pushStatus(endpoint) { return this.#call('POST', '/push/status', { endpoint }); }
   pushSubscribe(subscription) { return this.#call('POST', '/push/subscribe', { subscription }); }
   pushUnsubscribe(endpoint) { return this.#call('POST', '/push/unsubscribe', { endpoint }); }
@@ -185,15 +291,21 @@ export class RemoteService {
   addCue(eventId, input, { afterId } = {}) { return this.#call('POST', `/events/${eventId}/cues`, { ...input, afterId }); }
   updateCue(eventId, cueId, input, version) { return this.#call('PUT', `/events/${eventId}/cues/${cueId}`, { ...input, version }); }
   deleteCue(eventId, cueId) { return this.#call('DELETE', `/events/${eventId}/cues/${cueId}`); }
-  moveCue(eventId, cueId, toIndex) { return this.#call('POST', `/events/${eventId}/cues/${cueId}/move`, { toIndex }); }
+  moveCue(eventId, cueId, to) { return this.#call('POST', `/events/${eventId}/cues/${cueId}/move`, to && typeof to === 'object' ? to : { toIndex: to }); }
   duplicateCue(eventId, cueId) { return this.#call('POST', `/events/${eventId}/cues/${cueId}/duplicate`, {}); }
   copyScript(eventId, fromEventId) { return this.#call('POST', `/events/${eventId}/script/copy`, { fromEventId }); }
-  exportScript(eventId) { return this.#call('GET', `/events/${eventId}/script/export`); }
+  exportScript(eventId) { return this.#get(`/events/${eventId}/script/export`); }
   importScript(eventId, ablauf, { mode, fileName } = {}) { return this.#call('POST', `/events/${eventId}/script/import`, { ablauf, mode, fileName }); }
-  liveControl(eventId, input) { return this.#call('POST', `/events/${eventId}/live`, input); }
+  liveControl(eventId, input) {
+    return this.#call('POST', `/events/${eventId}/live`, input, { onOk: (r) => this.#applyLive({ ...r, eventId }) });
+  }
+  setReady(eventId, input) {
+    return this.#call('POST', `/events/${eventId}/ready`, input, { onOk: (r) => this.#applyLive({ ...r, eventId }) });
+  }
+  applyRunTimes(eventId, input) { return this.#call('POST', `/events/${eventId}/run-times`, input); }
 
   // Kanalbelegung
-  getPatchDefaults() { return this.#call('GET', '/patch-defaults'); }
+  getPatchDefaults() { return this.#get('/patch-defaults'); }
   setPatchDefaults(devices) { return this.#call('PUT', '/patch-defaults', { devices }); }
   createPatch(eventId, { fromEventId, devices } = {}) { return this.#call('POST', `/events/${eventId}/patch`, { fromEventId, devices }); }
   addPatchDevice(eventId, input) { return this.#call('POST', `/events/${eventId}/patch/devices`, input); }
@@ -207,12 +319,12 @@ export class RemoteService {
   moveMicRow(eventId, rowId, index) { return this.#call('PUT', `/events/${eventId}/mics/rows/${rowId}/position`, { index }); }
   copyMics(eventId, fromEventId, { withPeople = false } = {}) { return this.#call('POST', `/events/${eventId}/mics/copy`, { fromEventId, withPeople }); }
 
-  listVenues() { return this.#call('GET', '/venues'); }
-  getVenue(id) { return this.#call('GET', `/venues/${id}`); }
+  listVenues() { return this.#get('/venues'); }
+  getVenue(id) { return this.#get(`/venues/${id}`); }
   createVenue(input) { return this.#call('POST', '/venues', input); }
   updateVenue(id, input, version) { return this.#call('PUT', `/venues/${id}`, { ...input, version }); }
   deleteVenue(id) { return this.#call('DELETE', `/venues/${id}`); }
-  getStageTypes() { return this.#call('GET', '/stage-types'); }
+  getStageTypes() { return this.#get('/stage-types'); }
   setStageTypes(types) { return this.#call('PUT', '/stage-types', { types }); }
   createStagePlan(eventId, input) { return this.#call('POST', `/events/${eventId}/stage`, input); }
   updateStagePlan(eventId, planId, input, version) { return this.#call('PUT', `/events/${eventId}/stage/${planId}`, { ...input, version }); }
@@ -224,8 +336,8 @@ export class RemoteService {
   deleteStageElements(where, ids) { return this.#call('POST', `${boardPath(where)}/delete`, { ids }); }
   arrangeStageElement(where, id, to) { return this.#call('POST', `${boardPath(where)}/${id}/arrange`, { to }); }
 
-  listArticles() { return this.#call('GET', '/articles'); }
-  getArticle(id) { return this.#call('GET', `/articles/${id}`); }
+  listArticles() { return this.#get('/articles'); }
+  getArticle(id) { return this.#get(`/articles/${id}`); }
   createArticle(input) { return this.#call('POST', '/articles', input); }
   updateArticle(id, input, version) { return this.#call('PUT', `/articles/${id}`, { ...input, version }); }
   deleteArticle(id, version) { return this.#call('DELETE', `/articles/${id}?version=${encodeURIComponent(version ?? '')}`); }
@@ -234,6 +346,8 @@ export class RemoteService {
   // Datei-Anhänge: die Datei selbst wird hochgeladen, der Server speichert sie.
   uploadArticleAttachment(articleId, file) { return this.#call('POST', `/articles/${articleId}/attachments`, undefined, { file, fileName: file.name }); }
   removeArticleAttachment(articleId, attachmentId) { return this.#call('DELETE', `/articles/${articleId}/attachments/${attachmentId}`); }
+  uploadEventAttachment(eventId, file) { return this.#call('POST', `/events/${eventId}/attachments`, undefined, { file, fileName: file.name }); }
+  removeEventAttachment(eventId, attachmentId) { return this.#call('DELETE', `/events/${eventId}/attachments/${attachmentId}`); }
   attachmentUrl(att, { download = false } = {}) {
     return `${this.baseUrl}/api/attachments/${att.id}/${encodeURIComponent(att.name)}${download ? '?download' : ''}`;
   }
@@ -246,17 +360,23 @@ export class RemoteService {
   removeItemImage(itemId, imageId) { return this.#call('DELETE', `/items/${itemId}/images/${imageId}`); }
   imageUrl(imageId, variant = 'full') { return `${this.baseUrl}/api/images/${imageId}${variant === 'thumb' ? '?v=thumb' : ''}`; }
 
-  exportData() { return this.#call('GET', '/export'); }
+  exportData() { return this.#get('/export'); }
   importData(data) { return this.#call('POST', '/import', data); }
 
   // Papierkorb (abgelaufene Einträge räumt der Server selbst weg)
-  listTrash() { return this.#call('GET', '/trash'); }
+  listTrash() { return this.#get('/trash'); }
   restoreTrash(id) { return this.#call('POST', `/trash/${encodeURIComponent(id)}/restore`, {}); }
   deleteFromTrash(id = null) { return this.#call('DELETE', id ? `/trash/${encodeURIComponent(id)}` : '/trash'); }
   async purgeExpiredTrash() { return { removed: 0, images: [], attachments: [] }; }
 
+  // Update des Servers (nur Windows-EXE, nur Admins)
+  updateStatus() { return this.#call('GET', '/update'); }
+  checkUpdate() { return this.#call('POST', '/update/check', {}); }
+  installUpdate() { return this.#call('POST', '/update/install', {}); }
+  setAutostart(on) { return this.#call('PUT', '/update/autostart', { on }); }
+
   // Automatische Sicherungen (nur mit Server, nur Admins)
-  backupStatus() { return this.#call('GET', '/backups'); }
+  backupStatus() { return this.#get('/backups'); }
   setBackupSettings(settings) { return this.#call('PUT', '/backups/settings', settings); }
   createBackup() { return this.#call('POST', '/backups', {}); }
   restoreBackup(name) { return this.#call('POST', `/backups/${encodeURIComponent(name)}/restore`, {}); }

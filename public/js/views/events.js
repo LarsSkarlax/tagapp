@@ -1,7 +1,7 @@
 // Veranstaltungen › Termine: Liste und die Seite einer Veranstaltung.
 //
 // Eine Veranstaltung hat mehrere Abschnitte, sortiert wie die Arbeit abläuft:
-// Übersicht, Team, Geräte, Bühne, Kanäle, Mikrofone, Ablauf, Rückkontrolle.
+// Übersicht, Team, Geräte, Bühne, Kanäle, Mikrofone, Ablauf, Dateien, Rückkontrolle.
 // Am Computer stehen sie im Menü links (js/nav.js), am Handy als Liste auf der
 // Übersicht und als Reiter über den Abschnitten. Neue Funktionen – z. B. eine
 // Packliste – werden als weiterer Eintrag in SECTIONS ergänzt: { id, label,
@@ -29,6 +29,8 @@ import {
 import { sectionPatch } from './patch.js';
 import { sectionStage } from './stage.js';
 import { sectionMics } from './mics.js';
+import { sectionRuns, hasRuns } from './runs.js';
+import { filesBox } from './files.js';
 import { micsEnabled } from '../../shared/mics.js';
 
 let ctx; // { backend, render, handleError, canEdit }
@@ -45,8 +47,10 @@ const SECTIONS = [
   { id: 'kanaele', label: 'Kanäle', icon: 'sliders', render: sectionPatch },
   { id: 'mikrofone', label: 'Mikrofone', short: 'Mikros', icon: 'mic', render: sectionMics, when: micsEnabled },
   { id: 'ablauf', label: 'Ablauf', icon: 'list', render: sectionScript },
+  { id: 'dateien', label: 'Dateien', icon: 'clip', render: sectionFiles },
   { id: 'rueckkontrolle', label: 'Rückkontrolle', short: 'Kontrolle', icon: 'check-square', render: sectionReturnCheck },
   { id: 'verlauf', label: 'Verlauf', icon: 'clock', hidden: true, render: sectionHistory },
+  { id: 'zeiten', label: 'Echte Zeiten', icon: 'clock', hidden: true, render: sectionRuns, when: hasRuns },
 ];
 
 /** Abschnitte einer Veranstaltung (für die Schnellsuche und die Startseite). `when(event)`: nur falls eingeschaltet. */
@@ -227,7 +231,7 @@ export async function viewEvent(id, sectionId) {
     phoneTitle: overview ? event.title : section.label,
     phoneSub: esc(overview ? facts : event.title),
     visit: event.title,
-    back: overview ? { href: '#/veranstaltungen', label: 'Alle Veranstaltungen' } : { href: base, label: event.title, always: section.id === 'verlauf' },
+    back: overview ? { href: '#/veranstaltungen', label: 'Alle Veranstaltungen' } : { href: base, label: event.title, always: Boolean(section.hidden) },
     actions: eventActions(event, t),
     actionsClass: overview ? '' : 'd-only',
   })}
@@ -258,16 +262,24 @@ function eventActions(event, t = today()) {
     ${check ? `<a class="btn primary" href="#/veranstaltungen/${esc(event.id)}/rueckkontrolle">${icon('check-square')} Rückkontrolle</a>` : ''}`;
 }
 
+// --- Abschnitt: Dateien ---
+
+function sectionFiles(event) {
+  return `<div class="event-files">${filesBox({ type: 'event', id: event.id }, event.attachments) || '<p class="empty">Noch keine Dateien.</p>'}</div>`;
+}
+
 // --- Abschnitt: Übersicht ---
 
 /** „Stand der Vorbereitung“: je Abschnitt eine Zeile mit Haken, Stand und Knopf. */
 function preparation(event) {
   const base = `#/veranstaltungen/${esc(event.id)}`;
   const rows = visibleSections(event).filter((x) => x.id !== 'uebersicht').map((x) => ({ ...x, ...sectionState(event, x.id) }));
-  const done = rows.filter((x) => x.done).length;
+  // Dateien sind freiwillig: Ohne sie ist die Vorbereitung nicht unfertig.
+  const needed = rows.filter((x) => !x.optional || x.done);
+  const done = needed.filter((x) => x.done).length;
   return `
     <section class="panel prep">
-      <div class="panel-head"><h2>Stand der Vorbereitung</h2><span class="muted">${done} von ${rows.length} fertig</span></div>
+      <div class="panel-head"><h2>Stand der Vorbereitung</h2><span class="muted">${done} von ${needed.length} fertig</span></div>
       <ul class="rows">${rows.map((x) => {
     const button = !ctx.canEdit() ? `<a class="btn small" href="${base}/${x.id}">Ansehen</a>`
       : x.action ? `<button class="btn small" data-action="${x.action}">${x.button}</button>` : `<a class="btn small" href="${base}/${x.id}">${x.button}</a>`;

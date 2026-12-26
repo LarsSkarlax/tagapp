@@ -46,15 +46,26 @@ export class JsonFileStore {
   }
 
   /**
+   * Der aktuelle Stand ohne Kopie – nur zum Lesen, nichts daran ändern!
+   * Jede Änderung legt einen neuen Stand an, ein einmal geholter bleibt gleich.
+   */
+  async peek() {
+    await this.queue;
+    return this.load();
+  }
+
+  /**
    * Führt eine Änderung exklusiv aus. `fn` bekommt eine Arbeitskopie der
    * Daten und darf sie verändern. Wirft `fn` einen Fehler, wird nichts
    * gespeichert.
+   * `quiet`: Die Änderung geht die anderen Geräte nichts an (An- und Abmelden),
+   * die Revision bleibt deshalb gleich und niemand lädt neu.
    */
-  transaction(fn) {
+  transaction(fn, { quiet = false } = {}) {
     const run = this.queue.then(async () => {
       const draft = structuredClone(await this.load());
       const result = await fn(draft);
-      draft.revision = (draft.revision ?? 0) + 1;
+      if (!quiet) draft.revision = (draft.revision ?? 0) + 1;
       await this.#write(draft);
       this.cache = draft;
       return structuredClone(result);

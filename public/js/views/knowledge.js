@@ -1,17 +1,18 @@
 // Bereich „Wissen“: Anleitungen und Tipps der AG, z. B. „Mischpult einschalten“
 // oder „Funkstrecken koppeln“. Jede Anleitung kann mit Geräten/Sets verknüpft
 // werden und erscheint dann auch auf deren Seite. An Anleitungen lassen sich
-// Dateien hängen (PDF-Handbücher, Bilder, Szenen-Dateien …). Die erste
+// Dateien hängen (PDF-Handbücher, Bilder …, siehe files.js). Die erste
 // Anleitung „So funktioniert die App“ ist schon dabei (shared/guide.js).
 
-import { SUGGESTED_TEAMS, MAX_ATTACHMENTS_PER_ARTICLE, attachmentInfo, placeIndex } from '../../shared/inventory.js';
+import { SUGGESTED_TEAMS, placeIndex } from '../../shared/inventory.js';
 import { GUIDE_ID } from '../../shared/guide.js';
 import { renderMarkdown } from '../markdown.js';
 import { thumbHtml } from '../images.js';
-import { attachmentIcon, canPreview, fmtBytes } from '../attachments.js';
+import { filesBox, uploadFiles } from './files.js';
 import {
-  $, $$, esc, fmtDate, toast, confirmDialog, registerActions, registerChanges, groupBy, changedBy, historyHtml, loginHint, plural, trashToast, icon, box, pageHead,
+  $, $$, esc, toast, confirmDialog, registerActions, registerChanges, groupBy, changedBy, historyHtml, loginHint, plural, trashToast, icon, box, pageHead,
 } from '../ui.js';
+import { offerDraft, clearDraft, DRAFT_KEPT } from '../drafts.js';
 import { filterCheckList } from './inventory.js';
 
 const state = { search: '', topic: '' };
@@ -22,41 +23,6 @@ export function initKnowledge(context) {
   ctx = context;
   $('#article-form').addEventListener('submit', saveArticle);
   $('#article-delete').addEventListener('click', deleteArticle);
-  $('#attachment-input').addEventListener('change', (e) => {
-    const files = [...e.target.files];
-    e.target.value = '';
-    if (attachTarget) uploadFiles(attachTarget, files);
-  });
-  $('#attachment-dialog').addEventListener('close', () => { $('#attachment-dialog .file-frame').innerHTML = ''; });
-  initDropZone();
-}
-
-/** Am Computer: Dateien einfach auf die Seite einer Anleitung ziehen. */
-function initDropZone() {
-  const articleId = () => {
-    const [, page, id] = location.hash.split('/');
-    return page === 'wissen' && id && ctx.canEdit() ? decodeURIComponent(id) : null;
-  };
-  const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
-  let depth = 0;
-  document.addEventListener('dragenter', (e) => {
-    if (!hasFiles(e) || !articleId()) return;
-    depth += 1;
-    document.body.classList.add('dragging');
-  });
-  document.addEventListener('dragleave', () => {
-    depth = Math.max(0, depth - 1);
-    if (!depth) document.body.classList.remove('dragging');
-  });
-  document.addEventListener('dragover', (e) => { if (hasFiles(e) && articleId()) e.preventDefault(); });
-  document.addEventListener('drop', (e) => {
-    depth = 0;
-    document.body.classList.remove('dragging');
-    const id = articleId();
-    if (!id || !hasFiles(e)) return;
-    e.preventDefault();
-    uploadFiles(id, [...e.dataTransfer.files]);
-  });
 }
 
 /** Passt eine Anleitung zum Suchbegriff? */
@@ -127,7 +93,7 @@ async function viewArticle(id) {
     <div class="cols article">
       <article class="prose">${article.body ? renderMarkdown(article.body) : '<p class="muted">Noch kein Text.</p>'}</article>
       <div class="stack">
-        ${attachmentsHtml(article)}
+        ${filesBox({ type: 'article', id: article.id }, article.attachments)}
         ${linked.length ? box('Geräte dazu', `<ul class="rows">${linked.map((i) => `
           <li><a class="row-link" href="#/inventar/${esc(i.id)}">
             ${thumbHtml(i, 'small')}
@@ -136,100 +102,6 @@ async function viewArticle(id) {
         ${box('Verlauf', history ? historyHtml(history, { withEntity: false }) : loginHint('Um den Verlauf zu sehen,'))}
       </div>
     </div>`;
-}
-
-// ---------- Dateien ----------
-
-function attachmentsHtml(article) {
-  const list = article.attachments ?? [];
-  const edit = ctx.canEdit();
-  if (!list.length && !edit) return '';
-  const full = list.length >= MAX_ATTACHMENTS_PER_ARTICLE;
-  return box(`Dateien${list.length ? ` <span class="count">${list.length}</span>` : ''}`, `
-    ${list.length ? `<ul class="rows attachments">${list.map((att) => `
-      <li data-attachment-row="${esc(att.id)}">
-        <span class="row-ico">${icon(attachmentIcon(att))}</span>
-        <div class="row-main">
-          <strong>${esc(att.name)}</strong>
-          <span class="sub">${esc(fmtBytes(att.size))}${att.createdBy ? `, von ${esc(att.createdBy.name)}` : ''}, ${esc(fmtDate(att.createdAt))}<span class="missing-file" hidden>, Datei fehlt auf diesem Gerät</span></span>
-          <div class="file-actions">
-            ${canPreview(att) ? `<button class="btn small" data-action="show-attachment" data-article="${esc(article.id)}" data-id="${esc(att.id)}">Ansehen</button>`
-      : attachmentInfo(att.name).kind === 'pdf' ? `<a class="btn small" data-attachment="${esc(att.id)}" data-name="${esc(att.name)}" target="_blank" rel="noopener">Öffnen</a>` : ''}
-            <a class="btn small" data-attachment="${esc(att.id)}" data-name="${esc(att.name)}" data-download aria-label="${esc(att.name)} herunterladen">${icon('download')} Laden</a>
-            ${edit ? `<button class="btn small danger icon-only" data-action="delete-attachment" data-article="${esc(article.id)}" data-id="${esc(att.id)}" title="Löschen" aria-label="${esc(att.name)} löschen">${icon('trash')}</button>` : ''}
-          </div>
-        </div>
-      </li>`).join('')}
-    </ul>` : ''}
-    ${edit && !full ? `<p class="drop-hint muted">PDF-Handbücher, Fotos, Szenen-Dateien …${matchMedia('(pointer: fine)').matches ? ' Einfach hierher ziehen oder hinzufügen.' : ''} Bis zu ${MAX_ATTACHMENTS_PER_ARTICLE} Dateien, je höchstens 25 MB.</p>` : ''}`,
-  { more: edit && !full ? `<button class="btn small" data-action="add-attachment" data-id="${esc(article.id)}">${icon('plus')} Datei</button>` : '' });
-}
-
-/** Nach dem Zeichnen: Links auf die Dateien mit der richtigen Adresse versehen. */
-export async function hydrateAttachments(root, api) {
-  await Promise.all([...root.querySelectorAll('a[data-attachment]')].map(async (a) => {
-    const att = { id: a.dataset.attachment, name: a.dataset.name };
-    const download = a.hasAttribute('data-download');
-    const url = await api.url(att, { download }).catch(() => null);
-    if (!url) {
-      a.closest('[data-attachment-row]')?.querySelector('.missing-file')?.removeAttribute('hidden');
-      a.setAttribute('aria-disabled', 'true');
-      a.classList.add('disabled');
-      return;
-    }
-    a.href = url;
-    if (download) a.download = att.name;
-  }));
-}
-
-let attachTarget = null;
-
-async function uploadFiles(articleId, files) {
-  if (!files.length) return;
-  let done = 0;
-  for (const file of files) {
-    try {
-      toast(files.length > 1 ? `Lade ${done + 1} von ${files.length} hoch: ${file.name} …` : `Lade „${file.name}“ hoch …`);
-      await ctx.backend.attachments.add(articleId, file);
-      done += 1;
-    } catch (err) { ctx.handleError(err); }
-  }
-  if (done) toast(done === 1 ? 'Datei hinzugefügt.' : `${done} Dateien hinzugefügt.`);
-  await ctx.render();
-}
-
-async function showAttachment(articleId, attId) {
-  const article = await svc().getArticle(articleId);
-  const att = article.attachments.find((a) => a.id === attId);
-  if (!att) return;
-  const api = ctx.backend.attachments;
-  const [url, downloadUrl] = await Promise.all([api.url(att), api.url(att, { download: true })]);
-  if (!url) { toast('Diese Datei liegt nicht auf diesem Gerät.', 'error'); return; }
-  const dlg = $('#attachment-dialog');
-  const frame = $('.file-frame', dlg);
-  const { kind } = attachmentInfo(att.name);
-  if (kind === 'pdf') frame.innerHTML = `<iframe src="${esc(url)}" title="${esc(att.name)}"></iframe>`;
-  else if (kind === 'image') frame.innerHTML = `<img src="${esc(url)}" alt="${esc(att.name)}">`;
-  else if (kind === 'audio') frame.innerHTML = `<audio src="${esc(url)}" controls></audio>`;
-  else if (kind === 'video') frame.innerHTML = `<video src="${esc(url)}" controls playsinline></video>`;
-  else if (kind === 'text') {
-    frame.innerHTML = '<pre></pre>';
-    $('pre', frame).textContent = await fetch(url).then((r) => r.text()).catch(() => 'Die Datei konnte nicht gelesen werden.');
-  } else frame.innerHTML = '<p class="empty">Diese Datei kann die App nicht anzeigen. Bitte herunterladen.</p>';
-  $('#attachment-caption', dlg).textContent = `${att.name}, ${fmtBytes(att.size)}`;
-  $('#attachment-open', dlg).href = url;
-  const dl = $('#attachment-download', dlg);
-  dl.href = downloadUrl;
-  dl.download = att.name;
-  dlg.showModal();
-}
-
-async function deleteAttachment(articleId, attId) {
-  const article = await svc().getArticle(articleId);
-  const att = article.attachments.find((a) => a.id === attId);
-  if (!att || !(await confirmDialog(`„${att.name}“ wirklich löschen?`, 'Löschen', true))) return;
-  await ctx.backend.attachments.remove(articleId, attId);
-  toast('Datei gelöscht.');
 }
 
 // ---------- Schreiben ----------
@@ -272,15 +144,28 @@ async function openArticleDialog(id, preset = {}) {
   $('details', form).open = Boolean(preset.itemIds?.length);
   dlg.dataset.id = id ?? '';
   dlg.dataset.version = article.version ?? '';
+  offerDraft(dlg, {
+    id: id ?? 'neu',
+    read: () => articleInput(form),
+    write: (v) => {
+      for (const f of ['title', 'topic', 'body']) form.elements[f].value = v[f] ?? '';
+      for (const box of $$('[name=itemIds]', form)) box.checked = v.itemIds.includes(box.value);
+      updateItemCount();
+    },
+  });
   dlg.showModal();
   form.elements.title.focus();
+}
+
+function articleInput(form) {
+  const data = new FormData(form);
+  return { title: data.get('title'), topic: data.get('topic'), body: data.get('body'), itemIds: data.getAll('itemIds') };
 }
 
 async function saveArticle(e) {
   e.preventDefault();
   const dlg = $('#article-dialog');
-  const data = new FormData(e.target);
-  const input = { title: data.get('title'), topic: data.get('topic'), body: data.get('body'), itemIds: data.getAll('itemIds') };
+  const input = articleInput(e.target);
   try {
     const files = [...$('#article-files').files].filter((f) => f.size);
     let id = dlg.dataset.id;
@@ -290,11 +175,12 @@ async function saveArticle(e) {
       id = (await svc().createArticle(input)).id;
       location.hash = `#/wissen/${id}`;
     }
+    clearDraft(dlg);
     dlg.close();
     toast('Gespeichert.');
-    if (files.length) await uploadFiles(id, files);
+    if (files.length) await uploadFiles({ type: 'article', id }, files);
   } catch (err) {
-    if (err.status === 409) dlg.close();
+    if (err.status === 409) { dlg.close(); err.message += ` ${DRAFT_KEPT}`; }
     ctx.handleError(err);
   }
 }
@@ -306,6 +192,7 @@ async function deleteArticle() {
     const id = dlg.dataset.id;
     const res = await svc().deleteArticle(id, Number(dlg.dataset.version));
     await ctx.backend.attachments.purge(res.attachments);
+    clearDraft(dlg);
     dlg.close();
     trashToast(svc(), $('form', dlg).elements.title?.value ?? '', res.trashId ?? id, { onRestore: () => { location.hash = `#/wissen/${id}`; } });
     location.hash = '#/wissen';
@@ -316,9 +203,6 @@ registerActions({
   'new-article': (el) => openArticleDialog(null, el.dataset.item ? { itemIds: [el.dataset.item], topic: '' } : {}),
   'edit-article': (el) => openArticleDialog(el.dataset.id),
   'knowledge-topic': (el) => { state.topic = el.dataset.topic; ctx.render(); },
-  'add-attachment': (el) => { attachTarget = el.dataset.id; $('#attachment-input').click(); },
-  'show-attachment': (el) => showAttachment(el.dataset.article, el.dataset.id),
-  'delete-attachment': (el) => deleteAttachment(el.dataset.article, el.dataset.id),
   'restore-guide': async () => { const a = await svc().restoreGuide(); location.hash = `#/wissen/${a.id}`; },
 });
 

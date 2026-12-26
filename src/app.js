@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { InventoryService, MAX_ATTACHMENT_BYTES, attachmentInfo, canEditData } from '../public/shared/inventory.js';
+import { InventoryService, MAX_ATTACHMENT_BYTES, MAX_EVENT_FILE_BYTES, attachmentInfo, canEditData } from '../public/shared/inventory.js';
 import { inventoryToXlsx } from '../public/shared/excel-export.js';
 import { ImageStore, decodeJpegDataUrl } from './storage/ImageStore.js';
 import { AttachmentStore } from './storage/AttachmentStore.js';
@@ -11,6 +11,8 @@ import { PushService } from './push/PushService.js';
 import { shiftNotification } from '../public/shared/shifts.js';
 import { LoginGuard } from './login-guard.js';
 import { BackupService } from './backup/BackupService.js';
+import { APP_VERSION } from '../public/shared/releases.js';
+import { EventDelta, sendJson } from './response-cache.js';
 
 // Die fertige Windows-EXE packt die Dateien woanders hin und übergibt publicDir.
 const defaultPublicDir = () => path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -49,6 +51,7 @@ export function createApp(store, {
   publicRead = false, setupCode = null, trustProxy = false, loginGuard = new LoginGuard(),
   backupDir = path.join(path.dirname(path.resolve(imageDir)), 'sicherungen'), backups: backupService,
   publicDir = defaultPublicDir(),
+  updater, // (deps) => UpdateService, nur in der Windows-EXE
 } = {}) {
   const base = new InventoryService(store);
   const images = new ImageStore(imageDir);
@@ -58,6 +61,13 @@ export function createApp(store, {
   const backups = backupService ?? new BackupService({ store, imageDir, attachmentDir, dir: backupDir });
   const app = express();
   app.locals.liveHub = hub;
+  const update = updater?.({
+    backup: (by) => backups.create('vor-update', { by }),
+    // Ein vor Stunden vergessener Lauf zählt nicht als Show.
+    showRunning: async () => (await base.eventsSnapshot()).events
+      .some((e) => e.live?.status === 'running' && Date.now() - Date.parse(e.live.startedAt) < 12 * 3600 * 1000),
+  }) ?? null;
+  app.locals.update = update;
   app.locals.push = pushService;
   app.locals.backups = backups;
   // Papierkorb: Abgelaufenes endgültig löschen, samt Fotos und Anhängen.
@@ -111,8 +121,10 @@ export function createApp(store, {
       const header = tokenOf(req);
       const cookie = cookieOf(req);
       req.token = header ?? (req.method === 'GET' || req.method === 'HEAD' ? cookie : null);
-      req.user = await base.userForToken(req.token);
-      if (req.user && header && cookie !== header) setCookie(req, res, header); // ältere Anmeldungen bekommen das Cookie nachgereicht
+      let extended = false;
+      req.user = await base.userForToken(req.token, { onExtend: () => { extended = true; } });
+      // Ältere Anmeldungen bekommen das Cookie nachgereicht, verlängerte ein neues.
+      if (req.user && (extended || (header && cookie !== header))) setCookie(req, res, req.token);
       else if (!req.user && cookie && req.token === cookie) clearCookie(req, res);
       req.service = new InventoryService(store, { actor: () => req.user });
       if (!publicRead && !req.user && !OPEN.has(req.path)) throw Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 });
@@ -125,18 +137,25 @@ export function createApp(store, {
   // außerdem alle verbundenen Geräte sofort Bescheid (außer bei An-/Abmelden).
   const route = (fn, status = 200) => async (req, res, next) => {
     try {
+      if (req.method === 'GET') {
+        // Revision VOR dem Lesen: Kommt gerade eine Änderung dazwischen, holt das Gerät
+        // sie beim nächsten Mal, statt den alten Stand für den neuen zu halten.
+        res.set('X-Revision', String(await base.revision()));
+        await sendJson(req, res.status(status), await fn(req.service, req));
+        return;
+      }
       const body = await fn(req.service, req);
       const revision = await base.revision();
       res.set('X-Revision', String(revision));
       res.status(status).json(body);
-      if (req.method !== 'GET' && !req.path.startsWith('/api/auth/') && !req.path.startsWith('/api/push/') && !req.noChange) {
-        hub.publish(req.liveMessage ? { ...req.liveMessage, revision } : { type: 'change', revision });
+      if (!req.path.startsWith('/api/auth/') && !req.path.startsWith('/api/push/') && !req.noChange) {
+        hub.publish(req.liveMessage ?? { type: 'change', revision });
       }
     } catch (err) { next(err); }
   };
   const ver = (req) => req.body?.version ?? req.query.version;
 
-  app.get('/api/health', route(async () => ({ ok: true, mode: 'server' })));
+  app.get('/api/health', route(async () => ({ ok: true, mode: 'server', version: APP_VERSION })));
   // Für Einstellungen › Systemstatus: läuft der Server rund? Nur für Angemeldete,
   // auch wenn Lesen ohne Anmeldung erlaubt ist (PUBLIC_READ).
   const startedAt = new Date();
@@ -255,7 +274,13 @@ export function createApp(store, {
   });
 
   // Veranstaltungen
-  app.get('/api/events', route((s) => s.listEvents()));
+  const eventDelta = new EventDelta();
+  app.get('/api/events', route(async (s, req) => {
+    const snapshot = await s.eventsSnapshot();
+    const from = req.get('X-Kenne-Revision');
+    const delta = eventDelta.changes(snapshot, from === undefined ? NaN : Number(from));
+    return delta ? { aenderungen: delta } : snapshot.events;
+  }));
   app.get('/api/events/:id', route((s, req) => s.getEvent(req.params.id)));
   app.post('/api/events', route((s, req) => s.createEvent(req.body), 201));
   app.put('/api/events/:id', route((s, req) => s.updateEvent(req.params.id, req.body, ver(req))));
@@ -296,17 +321,22 @@ export function createApp(store, {
   app.post('/api/events/:id/cues', route((s, req) => s.addCue(req.params.id, req.body, { afterId: req.body?.afterId }), 201));
   app.put('/api/events/:id/cues/:cueId', route((s, req) => s.updateCue(req.params.id, req.params.cueId, req.body, ver(req))));
   app.delete('/api/events/:id/cues/:cueId', route((s, req) => s.deleteCue(req.params.id, req.params.cueId)));
-  app.post('/api/events/:id/cues/:cueId/move', route((s, req) => s.moveCue(req.params.id, req.params.cueId, req.body?.toIndex)));
+  app.post('/api/events/:id/cues/:cueId/move', route((s, req) => s.moveCue(req.params.id, req.params.cueId, req.body?.beforeId === undefined ? req.body?.toIndex : { beforeId: req.body.beforeId, withSection: Boolean(req.body.withSection) })));
   app.post('/api/events/:id/cues/:cueId/duplicate', route((s, req) => s.duplicateCue(req.params.id, req.params.cueId), 201));
   app.post('/api/events/:id/script/copy', route((s, req) => s.copyScript(req.params.id, req.body?.fromEventId)));
   // Austauschformat „Technik AG Ablauf“ (shared/ablauf.js, Schema unter /ablauf-schema.json)
   app.get('/api/events/:id/script/export', route((s, req) => s.exportScript(req.params.id)));
   app.post('/api/events/:id/script/import', route((s, req) => s.importScript(req.params.id, req.body?.ablauf, { mode: req.body?.mode, fileName: req.body?.fileName })));
+  // Der neue Live-Stand geht direkt an alle Geräte, sie müssen nichts nachladen.
+  const announceLive = (req, { id, live, revision, full }) => {
+    req.liveMessage = { type: 'live', eventId: id, live, revision, full };
+    return { id, live, revision, full };
+  };
   app.post('/api/events/:id/live', route(async (s, req) => {
-    const result = await s.liveControl(req.params.id, req.body);
-    req.liveMessage = { type: 'live', eventId: result.id, live: result.live };
-    return result;
+    return announceLive(req, await s.liveControl(req.params.id, req.body));
   }));
+  app.post('/api/events/:id/ready', route(async (s, req) => announceLive(req, await s.setReady(req.params.id, req.body))));
+  app.post('/api/events/:id/run-times', route((s, req) => s.applyRunTimes(req.params.id, req.body)));
 
   // Kanalbelegung (Mischpult, Stagebox …)
   app.get('/api/patch-defaults', route((s) => s.getPatchDefaults()));
@@ -378,32 +408,36 @@ export function createApp(store, {
 
   // Datei-Anhänge (PDF, Bilder …). Hochgeladen wird die Datei direkt als
   // Inhalt der Anfrage, der Name steht im Header X-File-Name.
-  const rawUpload = express.raw({ type: () => true, limit: MAX_ATTACHMENT_BYTES });
-  app.post('/api/articles/:id/attachments', (req, res, next) => {
-    // Erst die Anmeldung prüfen, dann die (große) Datei annehmen.
-    if (!req.user) return next(Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 }));
-    if (!canEditData(req.user)) return next(Object.assign(new Error('Als Gast kannst du nur lesen, nichts ändern.'), { status: 403 }));
-    return rawUpload(req, res, (err) => next(err?.type === 'entity.too.large'
-      ? Object.assign(new Error(`Die Datei ist zu groß (höchstens ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB).`), { status: 413 })
-      : err));
-  }, route(async (s, req) => {
-    const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    let name = '';
-    try { name = decodeURIComponent(req.get('x-file-name') ?? ''); } catch { /* bleibt leer */ }
-    const id = globalThis.crypto.randomUUID();
-    await files.put(id, bytes);
-    try {
-      return await s.addArticleAttachment(req.params.id, { id, name, size: bytes.length });
-    } catch (err) {
-      await files.delete(id);
-      throw err;
-    }
-  }, 201));
-  app.delete('/api/articles/:id/attachments/:attId', route(async (s, req) => {
-    const article = await s.removeArticleAttachment(req.params.id, req.params.attId);
-    await files.delete(req.params.attId);
-    return article;
-  }));
+  const fileRoutes = (base, maxBytes, add, remove) => {
+    const rawUpload = express.raw({ type: () => true, limit: maxBytes });
+    app.post(`${base}/:id/attachments`, (req, res, next) => {
+      // Erst die Anmeldung prüfen, dann die (große) Datei annehmen.
+      if (!req.user) return next(Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 }));
+      if (!canEditData(req.user)) return next(Object.assign(new Error('Als Gast kannst du nur lesen, nichts ändern.'), { status: 403 }));
+      return rawUpload(req, res, (err) => next(err?.type === 'entity.too.large'
+        ? Object.assign(new Error(`Die Datei ist zu groß (höchstens ${maxBytes / 1024 / 1024} MB).`), { status: 413 })
+        : err));
+    }, route(async (s, req) => {
+      const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      let name = '';
+      try { name = decodeURIComponent(req.get('x-file-name') ?? ''); } catch { /* bleibt leer */ }
+      const id = globalThis.crypto.randomUUID();
+      await files.put(id, bytes);
+      try {
+        return await add(s, req.params.id, { id, name, size: bytes.length });
+      } catch (err) {
+        await files.delete(id);
+        throw err;
+      }
+    }, 201));
+    app.delete(`${base}/:id/attachments/:attId`, route(async (s, req) => {
+      const owner = await remove(s, req.params.id, req.params.attId);
+      await files.delete(req.params.attId);
+      return owner;
+    }));
+  };
+  fileRoutes('/api/articles', MAX_ATTACHMENT_BYTES, (s, id, file) => s.addArticleAttachment(id, file), (s, id, attId) => s.removeArticleAttachment(id, attId));
+  fileRoutes('/api/events', MAX_EVENT_FILE_BYTES, (s, id, file) => s.addEventAttachment(id, file), (s, id, attId) => s.removeEventAttachment(id, attId));
   // Der Name am Ende der Adresse ist nur für den Browser (Titel/Download-Name).
   app.get(['/api/attachments/:attId', '/api/attachments/:attId/:name'], async (req, res, next) => {
     try {
@@ -464,6 +498,25 @@ export function createApp(store, {
     return { ...(await s.importData(data)), restoredFiles };
   }));
   app.delete('/api/backups/:name', route(async (s, req) => { await s.assertAdmin(); return backups.remove(req.params.name); }));
+
+  // Update der Windows-EXE (nur Admins, siehe update/UpdateService.js)
+  const updateRoute = (fn, status) => route(async (s, req) => {
+    await s.assertAdmin();
+    req.noChange = true; // an den Daten ändert sich nichts
+    if (!update) {
+      if (req.method === 'GET') return { supported: false };
+      throw Object.assign(new Error('Dieser Server lässt sich nicht aus der App heraus aktualisieren.'), { status: 400 });
+    }
+    return fn(req);
+  }, status);
+  app.get('/api/update', updateRoute(() => update.status()));
+  app.post('/api/update/check', updateRoute(() => update.check()));
+  app.post('/api/update/install', updateRoute((req) => update.install({ by: byOf(req) }), 202));
+  app.put('/api/update/autostart', updateRoute(async (req) => {
+    if (!update.autostart) throw Object.assign(new Error('Das geht nur unter Windows.'), { status: 400 });
+    await update.autostart.set(Boolean(req.body?.on));
+    return update.status();
+  }));
 
   // Sicherung & Excel
   app.get('/api/export', route((s) => s.exportData()));
