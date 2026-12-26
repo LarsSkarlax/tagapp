@@ -14,12 +14,12 @@ export const RELEASES = [
   {
     version: 31,
     date: '2026-12-25',
-    title: 'Bereit melden, echte Zeiten und nichts geht mehr verloren',
+    title: 'Bausteine ziehen, Dateien anhängen und Bereit melden',
     items: [
-      'Vor dem Start melden sich die Teams in der Live-Ansicht „Bereit“. Die Regie sieht sofort, wer noch fehlt.',
-      'Die App schreibt bei Probe und Show mit, wie lange jeder Baustein wirklich dauert. Unter „Echte Zeiten“ im Ablauf übernimmst du das als Dauer.',
-      'Dialoge fragen nach, bevor sie Eingaben verwerfen. Bausteine, Anleitungen und Notizen bleiben als Entwurf erhalten, auch wenn der Akku leer geht.',
-      'Ist der Server kurz weg, wartet die App und verbindet sich von selbst. Du bleibst angemeldet, auch länger als 30 Tage. Beim GO wird deutlich weniger geladen.',
+      'Im Ablauf ziehst du Bausteine am Griff an die richtige Stelle, mit dem Finger oder der Maus. Ein Akt nimmt alle seine Bausteine mit.',
+      'Jede Veranstaltung hat jetzt den Bereich „Dateien“: für Playbacks, Präsentationen, Rider oder den Raumplan, je bis 100 MB.',
+      'Vor dem Start melden sich die Teams „Bereit“. Die App schreibt mit, wie lange jeder Baustein wirklich dauert, und unter „Echte Zeiten“ übernimmst du das als Dauer.',
+      'Dialoge fragen nach, bevor sie Eingaben verwerfen, und behalten Entwürfe. Ist der Server kurz weg, wartet die App, und du bleibst angemeldet.',
       'Für Admins: Der Windows-Server lässt sich unter Systemstatus mit einem Klick aktualisieren und mit Windows starten.',
     ],
   },

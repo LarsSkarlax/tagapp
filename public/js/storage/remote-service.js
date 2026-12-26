@@ -291,7 +291,7 @@ export class RemoteService {
   addCue(eventId, input, { afterId } = {}) { return this.#call('POST', `/events/${eventId}/cues`, { ...input, afterId }); }
   updateCue(eventId, cueId, input, version) { return this.#call('PUT', `/events/${eventId}/cues/${cueId}`, { ...input, version }); }
   deleteCue(eventId, cueId) { return this.#call('DELETE', `/events/${eventId}/cues/${cueId}`); }
-  moveCue(eventId, cueId, toIndex) { return this.#call('POST', `/events/${eventId}/cues/${cueId}/move`, { toIndex }); }
+  moveCue(eventId, cueId, to) { return this.#call('POST', `/events/${eventId}/cues/${cueId}/move`, to && typeof to === 'object' ? to : { toIndex: to }); }
   duplicateCue(eventId, cueId) { return this.#call('POST', `/events/${eventId}/cues/${cueId}/duplicate`, {}); }
   copyScript(eventId, fromEventId) { return this.#call('POST', `/events/${eventId}/script/copy`, { fromEventId }); }
   exportScript(eventId) { return this.#get(`/events/${eventId}/script/export`); }
@@ -346,6 +346,8 @@ export class RemoteService {
   // Datei-Anhänge: die Datei selbst wird hochgeladen, der Server speichert sie.
   uploadArticleAttachment(articleId, file) { return this.#call('POST', `/articles/${articleId}/attachments`, undefined, { file, fileName: file.name }); }
   removeArticleAttachment(articleId, attachmentId) { return this.#call('DELETE', `/articles/${articleId}/attachments/${attachmentId}`); }
+  uploadEventAttachment(eventId, file) { return this.#call('POST', `/events/${eventId}/attachments`, undefined, { file, fileName: file.name }); }
+  removeEventAttachment(eventId, attachmentId) { return this.#call('DELETE', `/events/${eventId}/attachments/${attachmentId}`); }
   attachmentUrl(att, { download = false } = {}) {
     return `${this.baseUrl}/api/attachments/${att.id}/${encodeURIComponent(att.name)}${download ? '?download' : ''}`;
   }

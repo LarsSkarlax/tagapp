@@ -47,7 +47,7 @@
 
 import { hashPassword, verifyPassword, needsRehash, randomHex, sha256 } from './auth.js';
 import { GUIDE_ID, GUIDE_REVISION, guideArticle } from './guide.js';
-import { sanitizeCue, emptyLive, applyLiveAction, MAX_CUES, liveState } from './script.js';
+import { sanitizeCue, emptyLive, applyLiveAction, MAX_CUES, liveState, isSection } from './script.js';
 import { recordRun, runTimes } from './runs.js';
 import { readAblauf, exportAblauf, cueToExchange } from './ablauf.js';
 import { sanitizeShifts as checkShifts, addToShift as addShiftPerson } from './shifts.js';
@@ -99,6 +99,14 @@ export const MAX_IMAGES_PER_ITEM = 12;
 
 export const MAX_ATTACHMENTS_PER_ARTICLE = 20;
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024; // 25 MB pro Datei
+export const MAX_ATTACHMENTS_PER_EVENT = 40;
+export const MAX_EVENT_FILE_BYTES = 100 * 1024 * 1024; // Playbacks (WAV), Videos und Präsentationen sind größer
+
+/** Woran Dateien hängen können, und wie viele wie große. */
+export const ATTACHMENT_OWNERS = {
+  article: { list: 'articles', label: 'Anleitung', count: MAX_ATTACHMENTS_PER_ARTICLE, bytes: MAX_ATTACHMENT_BYTES },
+  event: { list: 'events', label: 'Veranstaltung', count: MAX_ATTACHMENTS_PER_EVENT, bytes: MAX_EVENT_FILE_BYTES },
+};
 
 // Dateitypen, die die App direkt anzeigen kann. Alles andere (z. B. Szenen-
 // Dateien vom Mischpult) lässt sich trotzdem anhängen und herunterladen.
@@ -1510,18 +1518,45 @@ export class InventoryService {
     });
   }
 
-  /** Schiebt einen Baustein an eine neue Stelle (0 = ganz oben). */
-  async moveCue(eventId, cueId, toIndex) {
+  /**
+   * Schiebt einen Baustein an eine neue Stelle. `to` ist entweder die Nummer
+   * (0 = ganz oben) oder { beforeId, withSection }: vor diesen Baustein, ohne
+   * `beforeId` ans Ende. `withSection`: ein Akt nimmt alle seine Bausteine mit.
+   */
+  async moveCue(eventId, cueId, to) {
+    if (to && typeof to === 'object') return this.#moveCueBefore(eventId, cueId, to);
+    const toIndex = to;
     const user = await this.#requireUser();
     return this.store.transaction((data) => {
       const event = find(data.events, eventId, 'Veranstaltung');
       const from = event.cues.findIndex((c) => c.id === cueId);
       if (from < 0) throw new NotFoundError('Baustein nicht gefunden.');
-      const to = Math.max(0, Math.min(event.cues.length - 1, Number.parseInt(toIndex, 10) || 0));
-      if (to === from) return event;
+      const index = Math.max(0, Math.min(event.cues.length - 1, Number.parseInt(toIndex, 10) || 0));
+      if (index === from) return event;
       const [cue] = event.cues.splice(from, 1);
-      event.cues.splice(to, 0, cue);
-      this.#cueLog(data, user, event, `Live-Script: „${cue.title}“ verschoben (${from + 1} → ${to + 1})`);
+      event.cues.splice(index, 0, cue);
+      this.#cueLog(data, user, event, `Live-Script: „${cue.title}“ verschoben (${from + 1} → ${index + 1})`);
+      return event;
+    });
+  }
+
+  async #moveCueBefore(eventId, cueId, { beforeId = null, withSection = false }) {
+    const user = await this.#requireUser();
+    return this.store.transaction((data) => {
+      const event = find(data.events, eventId, 'Veranstaltung');
+      const { cues } = event;
+      const from = cues.findIndex((c) => c.id === cueId);
+      if (from < 0) throw new NotFoundError('Baustein nicht gefunden.');
+      let end = from + 1;
+      if (withSection && isSection(cues[from])) while (end < cues.length && !isSection(cues[end])) end += 1;
+      const target = beforeId ? cues.findIndex((c) => c.id === beforeId) : cues.length;
+      if (target < 0) throw new NotFoundError('Der Ablauf wurde gerade geändert. Bitte noch einmal verschieben.');
+      if (target >= from && target <= end) return event; // bleibt, wo es ist
+      const moved = cues.splice(from, end - from);
+      const index = target > from ? target - moved.length : target;
+      cues.splice(index, 0, ...moved);
+      const more = moved.length - 1;
+      this.#cueLog(data, user, event, `Live-Script: „${moved[0].title}“${more ? ` mit ${more} ${more === 1 ? 'Baustein' : 'Bausteinen'}` : ''} verschoben (${from + 1} → ${index + 1})`);
       return event;
     });
   }
@@ -2321,45 +2356,55 @@ export class InventoryService {
   // Die Dateien selbst liegen im Browser in IndexedDB bzw. auf dem Server im
   // Ordner data/anhaenge. Sie sind nicht in der JSON-Sicherung enthalten.
 
-  async addArticleAttachment(articleId, { id, name, size } = {}) {
+  addArticleAttachment(articleId, file) { return this.#addAttachment('article', articleId, file); }
+  removeArticleAttachment(articleId, attachmentId) { return this.#removeAttachment('article', articleId, attachmentId); }
+  addEventAttachment(eventId, file) { return this.#addAttachment('event', eventId, file); }
+  removeEventAttachment(eventId, attachmentId) { return this.#removeAttachment('event', eventId, attachmentId); }
+
+  // Bei Veranstaltungen bleibt die Version gleich (wie beim Ablauf): Wer gerade
+  // die Angaben bearbeitet, soll wegen einer neuen Datei keinen Konflikt bekommen.
+  async #addAttachment(type, ownerId, { id, name, size } = {}) {
     const user = await this.#requireUser();
+    const { list, label, count, bytes: maxBytes } = ATTACHMENT_OWNERS[type];
     if (!/^[0-9a-f-]{36}$/.test(String(id ?? ''))) throw new ValidationError('Ungültige Datei-ID.');
     const cleanName = sanitizeFileName(name);
     const bytes = Number(size);
     if (!Number.isFinite(bytes) || bytes <= 0) throw new ValidationError('Die Datei ist leer.');
-    if (bytes > MAX_ATTACHMENT_BYTES) throw new ValidationError(`„${cleanName}“ ist zu groß (höchstens ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB).`);
+    if (bytes > maxBytes) throw new ValidationError(`„${cleanName}“ ist zu groß (höchstens ${maxBytes / 1024 / 1024} MB).`);
     return this.store.transaction((data) => {
-      const article = find(data.articles, articleId, 'Anleitung');
-      article.attachments ??= [];
-      if (article.attachments.length >= MAX_ATTACHMENTS_PER_ARTICLE) {
-        throw new ValidationError(`Höchstens ${MAX_ATTACHMENTS_PER_ARTICLE} Dateien pro Anleitung.`);
-      }
+      const owner = find(data[list], ownerId, label);
+      owner.attachments ??= [];
+      if (owner.attachments.length >= count) throw new ValidationError(`Höchstens ${count} Dateien pro ${label}.`);
       const ts = now();
-      article.attachments.push({ id, name: cleanName, type: attachmentInfo(cleanName).kind, size: bytes, createdAt: ts, createdBy: userRef(user) });
-      touch(article, user, ts);
-      this.#log(data, user, { type: 'article', entityId: articleId, entityName: article.title, action: 'attachment', text: `Datei angehängt: ${cleanName}` });
-      return article;
+      owner.attachments.push({ id, name: cleanName, type: attachmentInfo(cleanName).kind, size: bytes, createdAt: ts, createdBy: userRef(user) });
+      if (type === 'article') touch(owner, user, ts);
+      this.#log(data, user, { type, entityId: ownerId, entityName: owner.title, action: 'attachment', text: `Datei angehängt: ${cleanName}` });
+      return owner;
     });
   }
 
-  async removeArticleAttachment(articleId, attachmentId) {
+  async #removeAttachment(type, ownerId, attachmentId) {
     const user = await this.#requireUser();
+    const { list, label } = ATTACHMENT_OWNERS[type];
     return this.store.transaction((data) => {
-      const article = find(data.articles, articleId, 'Anleitung');
-      const att = (article.attachments ?? []).find((a) => a.id === attachmentId);
+      const owner = find(data[list], ownerId, label);
+      const att = (owner.attachments ?? []).find((a) => a.id === attachmentId);
       if (!att) throw new NotFoundError('Datei nicht gefunden.');
-      article.attachments = article.attachments.filter((a) => a.id !== attachmentId);
-      touch(article, user);
-      this.#log(data, user, { type: 'article', entityId: articleId, entityName: article.title, action: 'attachment', text: `Datei gelöscht: ${att.name}` });
-      return article;
+      owner.attachments = owner.attachments.filter((a) => a.id !== attachmentId);
+      if (type === 'article') touch(owner, user);
+      this.#log(data, user, { type, entityId: ownerId, entityName: owner.title, action: 'attachment', text: `Datei gelöscht: ${att.name}` });
+      return owner;
     });
   }
 
-  /** Sucht einen Anhang über alle Anleitungen (für das Ausliefern der Datei). */
+  /** Sucht einen Anhang über alle Anleitungen und Veranstaltungen (für das Ausliefern der Datei). */
   async findAttachment(attachmentId) {
-    for (const article of (await this.store.read()).articles) {
-      const att = (article.attachments ?? []).find((a) => a.id === attachmentId);
-      if (att) return att;
+    const data = await this.#peek();
+    for (const { list } of Object.values(ATTACHMENT_OWNERS)) {
+      for (const owner of data[list]) {
+        const att = (owner.attachments ?? []).find((a) => a.id === attachmentId);
+        if (att) return att;
+      }
     }
     return null;
   }
@@ -2538,7 +2583,7 @@ export class InventoryService {
     const keep = trashFiles(data.trash ?? []);
     const used = new Set([
       ...data.items.flatMap((i) => (i.images ?? []).map((x) => x.id)),
-      ...data.articles.flatMap((a) => (a.attachments ?? []).map((x) => x.id)),
+      ...[...data.articles, ...data.events].flatMap((a) => (a.attachments ?? []).map((x) => x.id)),
       ...keep.images.map((x) => x.id), ...keep.attachments.map((x) => x.id),
     ]);
     return { images: images.filter((x) => !used.has(x.id)), attachments: attachments.filter((x) => !used.has(x.id)) };

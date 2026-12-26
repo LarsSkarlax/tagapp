@@ -24,6 +24,32 @@ async function withScript() {
   return { s, mia, store, event };
 }
 
+test('Live-Script: Bausteine ziehen, ein Akt nimmt seine Bausteine mit', async () => {
+  const { s, event } = await withScript();
+  const [einlass, begruessung, band] = event.cues;
+  const titles = (e) => e.cues.map((c) => c.title).join(' ');
+  assert.equal(titles(await s.moveCue(event.id, band.id, { beforeId: einlass.id })), 'Band Einlass Begrüßung');
+  assert.equal(titles(await s.moveCue(event.id, band.id, { beforeId: begruessung.id })), 'Einlass Band Begrüßung');
+  assert.equal(titles(await s.moveCue(event.id, einlass.id, { beforeId: null })), 'Band Begrüßung Einlass');
+  assert.equal(titles(await s.moveCue(event.id, band.id, { beforeId: begruessung.id })), 'Band Begrüßung Einlass', 'schon dort');
+  assert.equal(titles(await s.moveCue(event.id, band.id, { beforeId: band.id })), 'Band Begrüßung Einlass');
+
+  const id = (e, title) => e.cues.find((c) => c.title === title).id;
+  let e = await s.addCue(event.id, { type: 'abschnitt', title: 'Akt1' }, { afterId: band.id });
+  e = await s.addCue(event.id, { type: 'abschnitt', title: 'Akt2' });
+  e = await s.addCue(event.id, { type: 'szene', title: 'Szene' });
+  assert.equal(titles(e), 'Band Akt1 Begrüßung Einlass Akt2 Szene');
+  e = await s.moveCue(event.id, id(e, 'Akt1'), { beforeId: null, withSection: true });
+  assert.equal(titles(e), 'Band Akt2 Szene Akt1 Begrüßung Einlass');
+  e = await s.moveCue(event.id, id(e, 'Akt1'), { beforeId: id(e, 'Akt2'), withSection: true });
+  assert.equal(titles(e), 'Band Akt1 Begrüßung Einlass Akt2 Szene');
+  e = await s.moveCue(event.id, id(e, 'Akt1'), { beforeId: id(e, 'Einlass'), withSection: true });
+  assert.equal(titles(e), 'Band Akt1 Begrüßung Einlass Akt2 Szene', 'nicht in sich selbst hinein');
+  const [log] = await s.listHistory({ entityId: event.id, limit: 1 });
+  assert.match(log.text, /„Akt1“ mit 2 Bausteinen verschoben/);
+  await assert.rejects(s.moveCue(event.id, band.id, { beforeId: 'weg' }), /gerade geändert/);
+});
+
 test('Live-Script: Bausteine anlegen, prüfen, sortieren', async () => {
   const { s, event } = await withScript();
   assert.deepEqual(event.cues.map((c) => c.title), ['Einlass', 'Begrüßung', 'Band']);

@@ -1642,8 +1642,8 @@ button.cue-main { cursor: pointer; min-height: 38px; align-content: center; bord
 .cue-section.has-color { padding-left: 12px; }
 .cue-section.has-color::before { left: 5px; }
 .section-toggle { width: 32px; }
-.section-toggle .ico { transform: rotate(-90deg); transition: transform .12s; }
-.section-toggle[aria-expanded="true"] .ico { transform: none; }
+.section-toggle .ico { transition: transform .12s; }
+.section-toggle[aria-expanded="true"] .ico { transform: rotate(90deg); }
 .compact .cue { min-height: 42px; padding-block: 2px; }
 .compact .cue-main { flex-wrap: nowrap; }
 .compact .cue-sub { flex: 0 0 auto; margin-left: auto; }
@@ -2263,3 +2263,39 @@ dialog.wide#cue-dialog textarea.script-text { min-height: 34vh; font-family: ui-
 
 /* ---------- Server aktualisieren ---------- */
 #server-update progress { display: block; width: 100%; height: 10px; accent-color: var(--accent); }
+
+/* ---------- Ablauf: Bausteine ziehen (js/views/cue-drag.js) ---------- */
+.can-edit :is(.cue, .cue-section, .cue-table-head) { padding-left: 30px; }
+.cue-grip {
+  position: absolute; left: 5px; top: 0; bottom: 0; width: 24px; display: grid; place-items: center; color: var(--muted); cursor: grab;
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.cue-grip .ico { width: 18px; height: 18px; pointer-events: none; }
+@media (hover: hover) { .cue-grip:hover { color: var(--text); } }
+.is-filtered .cue-grip { visibility: hidden; }
+.is-dragged { opacity: .35; }
+body.dragging-cue, body.dragging-cue * { cursor: grabbing !important; }
+.cue-ghost, .cue-drop { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; }
+.cue-ghost {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 18px; background: var(--card);
+  border: 1px solid var(--accent); border-radius: 12px; box-shadow: var(--shadow-md);
+}
+.cue-ghost strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cue-ghost .muted { flex: none; }
+.cue-drop { height: 3px; border-radius: 2px; background: var(--accent); }
+@media (max-width: 640px) {
+  /* Am Handy rechts, wo der Daumen ist */
+  .can-edit :is(.cue, .cue-section) { padding-left: 6px; }
+  .can-edit .cue-section.has-color { padding-left: 12px; }
+  .can-edit :is(.cue, .cue-section) .cue-main { padding-right: 40px; }
+  .cue-grip { left: auto; right: 0; bottom: auto; width: 46px; height: 50px; }
+  .cue-grip .ico { width: 22px; height: 22px; }
+}
+
+/* ---------- Veranstaltung: Dateien ---------- */
+.event-files { max-width: 860px; }
+@media (min-width: 700px) {
+  .event-files .attachments > li { align-items: center; }
+  .event-files .row-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; }
+  .event-files .file-actions { grid-column: 2; grid-row: 1 / 3; align-self: center; margin: 0; }
+}

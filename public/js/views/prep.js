@@ -71,6 +71,11 @@ const STATE = {
       text: `${plural(n, 'Baustein', 'Bausteine')}${empty ? `, ${empty} noch leer` : min ? `, ca. ${min} Minuten` : ''}`, button: 'Bearbeiten',
     };
   },
+  dateien(event) {
+    const n = event.attachments?.length ?? 0;
+    if (!n) return { optional: true, text: 'Noch keine Dateien', button: 'Hinzufügen' };
+    return { done: true, optional: true, badge: String(n), text: plural(n, 'Datei', 'Dateien'), button: 'Ansehen' };
+  },
   rueckkontrolle(event) {
     const s = summarizeReturnCheck(event);
     if (!s.total) return { text: 'Keine Geräte eingeplant', button: 'Ansehen' };
@@ -84,7 +89,7 @@ const STATE = {
   },
 };
 
-/** Stand eines Abschnitts: { done, text, button, action?, badge, tone }. */
+/** Stand eines Abschnitts: { done, text, button, action?, badge, tone, optional? }. */
 export const sectionState = (event, id) => ({ done: false, badge: '', tone: '', ...(STATE[id]?.(event) ?? {}) });
 
 /**

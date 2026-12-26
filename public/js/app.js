@@ -28,7 +28,7 @@ import { createBackend, ServerUnreachable } from './backend.js';
 import { canEditData, canRunRegie, ROLE_LABEL } from '../shared/inventory.js';
 import { applyTheme, toggleTheme, toggleContrast, isDark } from './theme.js';
 import { hydrateImages } from './images.js';
-import { hydrateAttachments } from './views/knowledge.js';
+import { initFiles, hydrateAttachments } from './views/files.js';
 import { $, $$, actions, changes, esc, toast, registerActions, initials, keepFocus, confirmDialog, renderGate, icon, setHintUser } from './ui.js';
 import { initSearch } from './views/search.js';
 import { initHome, viewHome } from './views/home.js';
@@ -403,7 +403,7 @@ async function start() {
     canRegie: () => canRunRegie(backend.session.user),
   };
   setHintUser(context.user);
-  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initMics, initStage, initMappe, initLive, initRuns, initServerUpdate, initDrafts, initKnowledge, initSettings, initTrash, initBackups, initStatus, initPalette, initNav]) init(context);
+  for (const init of [initSearch, initHome, initInventory, initStorage, initEvents, initTeam, initScript, initPatch, initMics, initStage, initMappe, initLive, initRuns, initServerUpdate, initDrafts, initFiles, initKnowledge, initSettings, initTrash, initBackups, initStatus, initPalette, initNav]) init(context);
   if (backend.kind === 'local') {
     await linkedFile.restore();
     // Speicher dauerhaft machen, damit der Browser die Daten nicht aufräumt.

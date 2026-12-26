@@ -158,6 +158,77 @@ test('Bereit melden, GO auf zwei Geräten, echte Zeiten', async ({ page: regie, 
   await context.close();
 });
 
+test('Bausteine am Griff ziehen, auch in einen zugeklappten Akt', async ({ page, server }) => {
+  await server.setup();
+  const event = await createShow(server);
+  await server.api('POST', `/events/${event.id}/cues`, { type: 'abschnitt', title: 'Akt 2' });
+  await server.api('POST', `/events/${event.id}/cues`, { type: 'szene', title: 'Balkon' });
+  await server.signIn(page);
+  await page.goto(`${server.url}/#/veranstaltungen/${event.id}/ablauf`);
+  const titles = page.locator('.cue-list .cue-title');
+  const row = (title) => page.locator('.cue-list > li', { hasText: title });
+  const drag = async (from, to, { part = 0.9, drop = true } = {}) => {
+    const a = await row(from).locator('.cue-grip').boundingBox();
+    const b = await row(to).boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x, b.y + b.height * part, { steps: 6 });
+    await expect(page.locator('.cue-ghost')).toContainText(from);
+    if (drop) await page.mouse.up();
+  };
+  await expect(titles).toHaveText(['Begrüßung', 'Chor', 'Zugabe', 'Akt 2', 'Balkon']);
+  await drag('Begrüßung', 'Zugabe');
+  await expect(titles).toHaveText(['Chor', 'Zugabe', 'Begrüßung', 'Akt 2', 'Balkon']);
+  await expect.poll(async () => (await server.api('GET', `/events/${event.id}`)).cues.map((c) => c.title)).toEqual(['Chor', 'Zugabe', 'Begrüßung', 'Akt 2', 'Balkon']);
+
+  // Esc bricht ab.
+  await drag('Begrüßung', 'Chor', { part: 0.1, drop: false });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.cue-ghost')).toHaveCount(0);
+  await page.mouse.up();
+  await expect(titles).toHaveText(['Chor', 'Zugabe', 'Begrüßung', 'Akt 2', 'Balkon']);
+
+  // Zugeklappter Akt: Der Baustein kommt ans Ende, der Akt klappt auf.
+  await row('Akt 2').locator('[data-action="toggle-section"]').click();
+  await expect(row('Balkon')).toBeHidden();
+  await drag('Chor', 'Akt 2');
+  await expect(titles).toHaveText(['Zugabe', 'Begrüßung', 'Akt 2', 'Balkon', 'Chor']);
+  await expect(row('Balkon')).toBeVisible();
+
+  // Der Akt nimmt seine Bausteine mit.
+  await server.api('POST', `/events/${event.id}/cues`, { type: 'abschnitt', title: 'Finale' });
+  await expect(titles).toHaveCount(6);
+  await drag('Akt 2', 'Finale');
+  await expect(titles).toHaveText(['Zugabe', 'Begrüßung', 'Finale', 'Akt 2', 'Balkon', 'Chor']);
+  const saved = await server.api('GET', `/events/${event.id}`);
+  expect(saved.cues.map((c) => c.title)).toEqual(['Zugabe', 'Begrüßung', 'Finale', 'Akt 2', 'Balkon', 'Chor']);
+});
+
+test('Dateien an der Veranstaltung: hochladen, ansehen, löschen', async ({ page, server }) => {
+  await server.setup();
+  const event = await createShow(server);
+  await server.signIn(page);
+  await page.goto(`${server.url}/#/veranstaltungen/${event.id}/dateien`);
+  await page.locator('#attachment-input').waitFor({ state: 'attached' });
+  const chooser = page.waitForEvent('filechooser');
+  await main(page).locator('[data-action="add-attachment"]').click();
+  await (await chooser).setFiles([
+    { name: 'Raumplan.txt', mimeType: 'text/plain', buffer: Buffer.from('Bühne links, Pult hinten') },
+    { name: 'Folien.pptx', mimeType: 'application/octet-stream', buffer: Buffer.from('PK') },
+  ]);
+  await expect(main(page).locator('.attachments > li')).toHaveCount(2);
+  await main(page).locator('[data-action="show-attachment"]').click();
+  await expect(page.locator('#attachment-dialog pre')).toHaveText('Bühne links, Pult hinten');
+  await page.keyboard.press('Escape');
+  const download = page.waitForEvent('download');
+  await main(page).locator('a[aria-label="Folien.pptx herunterladen"]').click();
+  expect((await download).suggestedFilename()).toBe('Folien.pptx');
+  await main(page).locator('[aria-label="Raumplan.txt löschen"]').click();
+  await page.locator('#confirm-ok').click();
+  await expect(main(page).locator('.attachments > li')).toHaveCount(1);
+  expect((await server.api('GET', `/events/${event.id}`)).attachments.map((a) => a.name)).toEqual(['Folien.pptx']);
+});
+
 test('Rückkontrolle abhaken und abschließen', async ({ page, server }) => {
   await server.setup();
   const item = await server.api('POST', '/items', { name: 'Funkmikro', quantity: 2, category: 'Ton' });

@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { InventoryService, MAX_ATTACHMENT_BYTES, attachmentInfo, canEditData } from '../public/shared/inventory.js';
+import { InventoryService, MAX_ATTACHMENT_BYTES, MAX_EVENT_FILE_BYTES, attachmentInfo, canEditData } from '../public/shared/inventory.js';
 import { inventoryToXlsx } from '../public/shared/excel-export.js';
 import { ImageStore, decodeJpegDataUrl } from './storage/ImageStore.js';
 import { AttachmentStore } from './storage/AttachmentStore.js';
@@ -321,7 +321,7 @@ export function createApp(store, {
   app.post('/api/events/:id/cues', route((s, req) => s.addCue(req.params.id, req.body, { afterId: req.body?.afterId }), 201));
   app.put('/api/events/:id/cues/:cueId', route((s, req) => s.updateCue(req.params.id, req.params.cueId, req.body, ver(req))));
   app.delete('/api/events/:id/cues/:cueId', route((s, req) => s.deleteCue(req.params.id, req.params.cueId)));
-  app.post('/api/events/:id/cues/:cueId/move', route((s, req) => s.moveCue(req.params.id, req.params.cueId, req.body?.toIndex)));
+  app.post('/api/events/:id/cues/:cueId/move', route((s, req) => s.moveCue(req.params.id, req.params.cueId, req.body?.beforeId === undefined ? req.body?.toIndex : { beforeId: req.body.beforeId, withSection: Boolean(req.body.withSection) })));
   app.post('/api/events/:id/cues/:cueId/duplicate', route((s, req) => s.duplicateCue(req.params.id, req.params.cueId), 201));
   app.post('/api/events/:id/script/copy', route((s, req) => s.copyScript(req.params.id, req.body?.fromEventId)));
   // Austauschformat „Technik AG Ablauf“ (shared/ablauf.js, Schema unter /ablauf-schema.json)
@@ -408,32 +408,36 @@ export function createApp(store, {
 
   // Datei-Anhänge (PDF, Bilder …). Hochgeladen wird die Datei direkt als
   // Inhalt der Anfrage, der Name steht im Header X-File-Name.
-  const rawUpload = express.raw({ type: () => true, limit: MAX_ATTACHMENT_BYTES });
-  app.post('/api/articles/:id/attachments', (req, res, next) => {
-    // Erst die Anmeldung prüfen, dann die (große) Datei annehmen.
-    if (!req.user) return next(Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 }));
-    if (!canEditData(req.user)) return next(Object.assign(new Error('Als Gast kannst du nur lesen, nichts ändern.'), { status: 403 }));
-    return rawUpload(req, res, (err) => next(err?.type === 'entity.too.large'
-      ? Object.assign(new Error(`Die Datei ist zu groß (höchstens ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB).`), { status: 413 })
-      : err));
-  }, route(async (s, req) => {
-    const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    let name = '';
-    try { name = decodeURIComponent(req.get('x-file-name') ?? ''); } catch { /* bleibt leer */ }
-    const id = globalThis.crypto.randomUUID();
-    await files.put(id, bytes);
-    try {
-      return await s.addArticleAttachment(req.params.id, { id, name, size: bytes.length });
-    } catch (err) {
-      await files.delete(id);
-      throw err;
-    }
-  }, 201));
-  app.delete('/api/articles/:id/attachments/:attId', route(async (s, req) => {
-    const article = await s.removeArticleAttachment(req.params.id, req.params.attId);
-    await files.delete(req.params.attId);
-    return article;
-  }));
+  const fileRoutes = (base, maxBytes, add, remove) => {
+    const rawUpload = express.raw({ type: () => true, limit: maxBytes });
+    app.post(`${base}/:id/attachments`, (req, res, next) => {
+      // Erst die Anmeldung prüfen, dann die (große) Datei annehmen.
+      if (!req.user) return next(Object.assign(new Error('Bitte zuerst anmelden.'), { status: 401 }));
+      if (!canEditData(req.user)) return next(Object.assign(new Error('Als Gast kannst du nur lesen, nichts ändern.'), { status: 403 }));
+      return rawUpload(req, res, (err) => next(err?.type === 'entity.too.large'
+        ? Object.assign(new Error(`Die Datei ist zu groß (höchstens ${maxBytes / 1024 / 1024} MB).`), { status: 413 })
+        : err));
+    }, route(async (s, req) => {
+      const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      let name = '';
+      try { name = decodeURIComponent(req.get('x-file-name') ?? ''); } catch { /* bleibt leer */ }
+      const id = globalThis.crypto.randomUUID();
+      await files.put(id, bytes);
+      try {
+        return await add(s, req.params.id, { id, name, size: bytes.length });
+      } catch (err) {
+        await files.delete(id);
+        throw err;
+      }
+    }, 201));
+    app.delete(`${base}/:id/attachments/:attId`, route(async (s, req) => {
+      const owner = await remove(s, req.params.id, req.params.attId);
+      await files.delete(req.params.attId);
+      return owner;
+    }));
+  };
+  fileRoutes('/api/articles', MAX_ATTACHMENT_BYTES, (s, id, file) => s.addArticleAttachment(id, file), (s, id, attId) => s.removeArticleAttachment(id, attId));
+  fileRoutes('/api/events', MAX_EVENT_FILE_BYTES, (s, id, file) => s.addEventAttachment(id, file), (s, id, attId) => s.removeEventAttachment(id, attId));
   // Der Name am Ende der Adresse ist nur für den Browser (Titel/Download-Name).
   app.get(['/api/attachments/:attId', '/api/attachments/:attId/:name'], async (req, res, next) => {
     try {

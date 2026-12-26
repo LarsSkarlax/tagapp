@@ -4,9 +4,9 @@ import path from 'node:path';
 const ID = /^[0-9a-f-]{36}$/;
 
 /**
- * Datei-Anhänge der Anleitungen (PDFs, Bilder …) als Dateien in einem Ordner
+ * Datei-Anhänge der Anleitungen und Veranstaltungen (PDFs, Playbacks …) als Dateien in einem Ordner
  * (Standard: data/anhaenge). Eine Datei pro Anhang: <id>.bin. Name und Typ
- * stehen in den Daten der Anleitung. Später z. B. durch einen Objektspeicher
+ * stehen in den Daten der Anleitung bzw. Veranstaltung. Später z. B. durch einen Objektspeicher
  * (S3 o. ä.) ersetzbar.
  */
 export class AttachmentStore {

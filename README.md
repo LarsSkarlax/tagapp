@@ -12,7 +12,7 @@ Links steht das Menü (auf dem Handy unten als Leiste, der Knopf „Menü“ öf
 | **Veranstaltungen** | Termine, Orte, Vorlagen (Kanalbelegung, Bühnen-Bausteine) |
 | **Inventar** | Geräte und Material, Lagerorte, Nachkaufen |
 | **Wissen** | Anleitungen |
-| **Aktuelle Veranstaltung** | Übersicht, Team, Geräte, Bühne, Kanäle, Mikrofone (wenn eingeschaltet), Ablauf, Rückkontrolle, jeweils mit Stand |
+| **Aktuelle Veranstaltung** | Übersicht, Team, Geräte, Bühne, Kanäle, Mikrofone (wenn eingeschaltet), Ablauf, Dateien, Rückkontrolle, jeweils mit Stand |
 
 Darunter **Einstellungen** (Dieses Gerät, Daten und Sicherung, Benutzer, Papierkorb, Verlauf, Systemstatus), das eigene Konto, die Studio-Uhr und Hell/Dunkel.
 
@@ -35,6 +35,7 @@ Darunter **Einstellungen** (Dieses Gerät, Daten und Sicherung, Benutzer, Papier
   - *Ablauf* (das Live-Script im Baukasten: Bausteine wie Einlass, Moderation, Musik, Umbau, Pause mit Uhrzeit, Dauer, Hinweis für alle und **Anweisungen je Team** – z. B. Licht „LX 12 – Bühne warm“, Ton „Funk 1 auf“). Während der Veranstaltung schaltet die **Regie** weiter (großer GO-Knopf, Tastatur oder Presenter-Fernbedienung), und alle Geräte zeigen in der **Live-Ansicht** sofort, was jetzt dran ist und was als Nächstes kommt – gefiltert nach den Team-Labels der Person, mit „Dein nächster Einsatz“. Mit „Nach unten“ rutscht die Leiste mit Uhrzeit und Blöcken an den unteren Rand, damit das Textbuch ganz oben steht. Ablauf aus einer anderen Veranstaltung übernehmen geht mit einem Klick. Für **Theater** gibt es Akte/Abschnitte (zuklappbar, mit Suche und Kompakt-Ansicht) und je Szene ein **Textbuch** mit dem Text der Rollen (`NAME: Text`, `(Regieanweisung)`, `@Licht (LX 14): Mondlicht`). Die Regie geht darin Zeile für Zeile weiter, alle Geräte scrollen mit; Schauspieler wählen ihre Rolle und sehen „Dein nächster Text“, die Technik „Gleich für dich“.
   - *Kanäle* (Kanalbelegung von **Mischpult und Stagebox**: beim Anlegen wählt man die Geräte aus – Standard-Geräte oder feste Vorlagen wie das **Allen&Heath SQ5** mit den echten Anschlussnamen (16× XLR, USB, ST3, ST1/ST2 rein; 12× XLR, A/B Out, AES Out raus). Pro Veranstaltung eine Tabelle je Gerät, welcher Ein- und Ausgang wofür benutzt wird – Verwendung, Gerät/Quelle mit Vorschlägen aus dem Inventar, 48 V, Notiz. Anzahl der Ein-/Ausgänge unter Veranstaltungen › Vorlagen bzw. pro Veranstaltung einstellbar, weitere Geräte wie eine zweite Stagebox ergänzbar, von einer anderen Veranstaltung übernehmen, drucken. Übersicht mit Geräte-Leiste, Filter Ein-/Ausgänge, einklappbaren Geräten und hohem Kontrast hell/dunkel.)
   - *Mikrofone* (nur wenn beim Anlegen oder Bearbeiten eingeschaltet, für größere Theaterstücke): Tabelle, wer welches Funkmikrofon trägt – Mikrofon (Vorschläge aus dem Inventar), Kanal, Person, Rolle (Vorschläge aus dem Textbuch), Szenen, Notiz. Mehrere Leute pro Mikrofon für Wechsel, Rollen ohne Mikrofon werden angezeigt, von einer anderen Veranstaltung übernehmen, drucken. In der Live-Ansicht sieht nur, wer das Team „Mikros“ wählt, je Szene die gebrauchten Mikrofone.
+  - *Dateien* (Playbacks, Präsentationen, Rider, Raumplan …, bis zu 40 mit je 100 MB, siehe „Fotos und Datei-Anhänge“)
   - *Rückkontrolle* (nach der Veranstaltung abhaken: ✓ vorhanden, ✗ fehlt, ! beschädigt, Anzahl zurück, Notiz; bei jedem Gerät steht, wer es wann markiert hat). Sets als Block mit „✓ Komplett da“. Bei Verbrauchsmaterial trägt man ein, wie viel zurückkommt – der Rest gilt als verbraucht und wird beim Abschließen vom Bestand abgebucht.
   - *Bühne* (Bühnenpläne): Orte wie Aula oder Forum werden einmal mit Größe und festen Dingen (Bühne, Publikum, Wände, Steckdosen, Anschlüsse, Traversen) angelegt. Pro Veranstaltung gibt es einen oder mehrere Pläne (z. B. Band, Theater Akt 2, Tanz-Formationen), auf denen man Bausteine frei verschiebt, dreht, in der Größe ändert und beschriftet – verknüpfbar mit Inventar und Kanalbelegung, mit Ebenen zum Ausblenden und Druck mit Legende. Orte stehen unter Veranstaltungen › Orte, die Bausteine selbst (Mikrofon, Monitor, Scheinwerfer, Person …) sind unter Veranstaltungen › Vorlagen frei erweiterbar.
   Weitere Bausteine (z. B. Packliste) werden in `public/js/views/events.js` als neuer Eintrag in `SECTIONS` ergänzt.
@@ -63,7 +64,7 @@ Push gibt es nur mit dem **gemeinsamen Server** (er verschickt die Nachrichten) 
 
 ## Fotos und Datei-Anhänge
 
-Fotos und die Dateien im Wissen werden **nur intern** gespeichert und sind weder im Excel-Export noch in der JSON-Sicherung enthalten (dort steht nur, welche Dateien es gibt):
+Fotos und die Dateien an Anleitungen und Veranstaltungen werden **nur intern** gespeichert und sind weder im Excel-Export noch in der JSON-Sicherung enthalten (dort steht nur, welche Dateien es gibt):
 - ohne Server im Browser (IndexedDB, getrennt von den übrigen Daten),
 - mit Server als Dateien in den Ordnern `data/bilder/` (änderbar mit `IMAGE_DIR`) und `data/anhaenge/` (änderbar mit `ATTACHMENT_DIR`).
 Mit Server sind sie in den automatischen Sicherungen enthalten (siehe unten).
@@ -196,11 +197,12 @@ public/                         Web-App (läuft im Browser, kein Build-Schritt n
   js/drafts.js                  Nachfrage vor dem Schließen, Entwürfe
   js/theme.js                   Hell/Dunkel
   js/images.js                  Fotos verkleinern, speichern, anzeigen
-  js/attachments.js             Datei-Anhänge im Wissen (lokal/Server)
+  js/attachments.js             Datei-Anhänge an Anleitungen und Veranstaltungen (lokal/Server)
   js/markdown.js                kleiner, sicherer Markdown-Leser für Anleitungen
   js/push.js                    Push-Benachrichtigungen auf diesem Gerät ein-/ausschalten
   js/views/                     ein Modul pro Bereich: home (Start), search, inventory, storage, events, team,
-                                script (Live-Script planen), live (Live-Ansicht + Regie), knowledge, settings
+                                script (Live-Script planen), cue-drag (Bausteine ziehen), live (Live-Ansicht + Regie),
+                                knowledge, files (Dateien an Anleitungen und Veranstaltungen), settings
   js/storage/local-store.js     Speicher im Browser (IndexedDB)
   js/storage/file-sync.js       JSON-Datei: Export/Import, Datei verbinden (Chrome/Edge), Teilen auf iPad
   js/storage/remote-service.js  spricht mit dem Server (REST)
@@ -252,7 +254,7 @@ Anmeldung über den Header `Authorization: Bearer <token>` (für GET auch über 
 | POST | `/api/events/:id/return-check/complete`, `/reopen` | Rückkontrolle abschließen (`bookConsumption`: Verbrauch abbuchen) / wieder öffnen |
 | POST | `/api/events/:id/cues` | Baustein ins Live-Script (`type`, `title`, `time`, `duration`, `notes`, `blocks: [{ team, ref, text }]`, Textbuch als `scriptText` oder `lines`, optional `afterId`) |
 | PUT/DELETE | `/api/events/:id/cues/:cueId` | Baustein ändern (mit `version`) / löschen |
-| POST | `/api/events/:id/cues/:cueId/move`, `/duplicate` | Baustein verschieben (`toIndex`) / kopieren |
+| POST | `/api/events/:id/cues/:cueId/move`, `/duplicate` | Baustein verschieben (`toIndex` oder `beforeId`, mit `withSection` samt allen Bausteinen des Akts) / kopieren |
 | POST | `/api/events/:id/script/copy` | Ablauf einer anderen Veranstaltung übernehmen (`fromEventId`) |
 | POST | `/api/events/:id/live` | Regie: `action` = `start`, `next`, `prev`, `goto` (`cueId`), `line` (`cueId`, `lineId`), `nextLine`, `prevLine`, `stop`, `reset`; `from`/`fromLine` = Cue/Zeile, auf der man stand |
 | POST | `/api/events/:id/ready` | vor dem Start: Team meldet sich bereit (`team`, `ready`) |
@@ -269,6 +271,7 @@ Anmeldung über den Header `Authorization: Bearer <token>` (für GET auch über 
 | GET/POST | `/api/articles`, GET/PUT/DELETE `/api/articles/:id` | Anleitungen (Wissen) |
 | POST | `/api/articles/restore-guide` | mitgelieferte Anleitung zur App wieder anlegen |
 | POST | `/api/articles/:id/attachments` | Datei anhängen (Inhalt roh als Body, Name im Header `X-File-Name`, max. 25 MB) |
+| POST/DELETE | `/api/events/:id/attachments[/:attId]` | dasselbe an einer Veranstaltung (max. 100 MB) |
 | DELETE | `/api/articles/:id/attachments/:attId` | Datei löschen |
 | GET | `/api/attachments/:attId[/:name][?download]` | Datei ansehen bzw. herunterladen |
 | POST | `/api/items/:id/images` | Foto hochladen (`full`/`thumb` als JPEG-Daten-URL) |

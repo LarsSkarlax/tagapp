@@ -416,3 +416,33 @@ test('API: Orte und Bühnenpläne', async () => {
   assert.equal((await api('DELETE', `/api/venues/${venue.id}`)).status, 200);
   assert.equal((await api('GET', `/api/events/${ev.id}`)).body.stage.plans[0].base.length, 4);
 });
+
+test('API: Dateien an einer Veranstaltung', async () => {
+  const ev = (await api('POST', '/api/events', { title: 'Mit Dateien' })).body;
+  const upload = (bytes, name, auth = token) => fetch(`${base}/api/events/${ev.id}/attachments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(name), ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
+    body: bytes,
+  });
+  assert.equal((await upload(Buffer.from('x'), 'a.mp3', null)).status, 401);
+  const wav = Buffer.alloc(30 * 1024 * 1024, 7); // größer als im Wissen erlaubt
+  const up = await upload(wav, 'Playback Szene 3.wav');
+  assert.equal(up.status, 201);
+  const [att] = (await up.json()).attachments;
+  // Safari spielt Ton und Video nur ab, wenn der Server auch Teile davon ausliefert.
+  const part = await fetch(`${base}/api/attachments/${att.id}/x.wav`, { headers: { Authorization: `Bearer ${token}`, Range: 'bytes=0-99' } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-type'), 'audio/wav');
+  assert.equal((await part.arrayBuffer()).byteLength, 100);
+  const stored = async () => (await readdir(path.join(dir, 'anhaenge'))).includes(`${att.id}.bin`);
+  assert.ok(await stored());
+  const del = await api('DELETE', `/api/events/${ev.id}/attachments/${att.id}`);
+  assert.deepEqual(del.body.attachments, []);
+  assert.equal(await stored(), false);
+
+  const cue = async (title, type = 'programm') => (await api('POST', `/api/events/${ev.id}/cues`, { title, type })).body.cues.at(-1).id;
+  const [a, , c] = [await cue('A'), await cue('B'), await cue('C')];
+  const moved = await api('POST', `/api/events/${ev.id}/cues/${c}/move`, { beforeId: a });
+  assert.deepEqual(moved.body.cues.map((x) => x.title), ['C', 'A', 'B']);
+  assert.deepEqual((await api('POST', `/api/events/${ev.id}/cues/${c}/move`, { beforeId: null })).body.cues.map((x) => x.title), ['A', 'B', 'C']);
+});
